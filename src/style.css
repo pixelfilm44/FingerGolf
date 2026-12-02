@@ -511,19 +511,12 @@ body,
 }
 
 .title-tagline {
-  margin-top: 10px;
+  margin: 10px 0 22px;
   font-size: 15px;
   font-weight: 800;
   letter-spacing: 0.06em;
   color: var(--accent);
   text-shadow: 0 2px 12px rgba(0, 0, 0, 0.35);
-}
-
-.title-desc {
-  margin: 12px 0 22px;
-  font-size: 14px;
-  line-height: 1.5;
-  color: var(--muted);
 }
 
 .title-actions,
@@ -1195,7 +1188,7 @@ body,
 }
 
 .unlock-summary {
-  margin: 0 0 14px;
+  margin: 0 0 20px;
   font-size: 14px;
   line-height: 1.48;
   color: var(--muted);

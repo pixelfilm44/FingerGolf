@@ -1415,18 +1415,53 @@ export function createLootChest(itemType = 'curve', rotY = 0) {
   group.add(beaconRing);
 
   let opened = false;
+  let removed = false;
   let lidAngle = 0;
+  let openElapsed = 0;
+
+  const removeFromScene = () => {
+    if (removed) return;
+    removed = true;
+    group.visible = false;
+    if (group.parent) {
+      group.parent.remove(group);
+    }
+    const disposedGeos = new Set();
+    const disposedMats = new Set();
+    group.traverse((obj) => {
+      if (obj.geometry && !disposedGeos.has(obj.geometry)) {
+        disposedGeos.add(obj.geometry);
+        obj.geometry.dispose();
+      }
+      if (obj.material) {
+        const mats = Array.isArray(obj.material) ? obj.material : [obj.material];
+        for (const m of mats) {
+          if (!disposedMats.has(m)) {
+            disposedMats.add(m);
+            m.dispose();
+          }
+        }
+      }
+    });
+  };
 
   group.userData.setOpened = (isOpen, instant = false) => {
     opened = isOpen;
-    if (instant) {
-      lidAngle = isOpen ? -1.18 : 0;
-      lidPivot.rotation.x = lidAngle;
-      beaconRing.visible = !isOpen;
+    if (isOpen) {
+      openElapsed = 0;
+    }
+    if (instant && isOpen) {
+      removeFromScene();
+    } else if (instant) {
+      lidAngle = 0;
+      lidPivot.rotation.x = 0;
+      beaconRing.visible = true;
     }
   };
 
-  group.userData.update = (realTime) => {
+  group.userData.update = (realTime, dt = 0.016) => {
+    if (removed || !group.visible) return;
+
     const targetLid = opened ? -1.18 : 0;
     lidAngle += (targetLid - lidAngle) * 0.16;
     lidPivot.rotation.x = lidAngle;
@@ -1442,7 +1477,21 @@ export function createLootChest(itemType = 'curve', rotY = 0) {
       );
     } else {
       beaconRing.visible = false;
-      chestBody.scale.set(1, 1, 1);
+      openElapsed += dt;
+      // Hold briefly so the lid-open & loot/empty reveal are visible, then shrink out and remove
+      const holdDuration = 0.55;
+      const vanishDuration = 0.28;
+      if (openElapsed < holdDuration) {
+        chestBody.scale.set(1, 1, 1);
+      } else {
+        const u = Math.min(1, (openElapsed - holdDuration) / vanishDuration);
+        const s = Math.max(0.001, 1 - u * u);
+        chestBody.scale.setScalar(s);
+        chestBody.position.y = u * 0.22;
+        if (u >= 1) {
+          removeFromScene();
+        }
+      }
     }
   };
 

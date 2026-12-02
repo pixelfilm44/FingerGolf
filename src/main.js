@@ -66,6 +66,7 @@ const weatherPill = document.getElementById('weather-pill');
 const wpIcon = document.getElementById('wp-icon');
 const wpLabel = document.getElementById('wp-label');
 const wpTags = document.getElementById('wp-tags');
+const wpWindBox = document.getElementById('wp-wind-box');
 const windArrowEl = document.getElementById('wind-arrow');
 const wpWindMph = document.getElementById('wp-wind-mph');
 const hudHoleNum = document.getElementById('hud-hole-num');
@@ -74,9 +75,6 @@ const hudPar = document.getElementById('hud-par');
 const hudTotal = document.getElementById('hud-total');
 const hudStrokes = document.getElementById('hud-strokes');
 
-const strikeCallout = document.getElementById('strike-callout');
-const strikeLabel = document.getElementById('strike-label');
-const strikeSub = document.getElementById('strike-sub');
 const toastEl = document.getElementById('toast');
 const powerMeter = document.getElementById('power-meter');
 const powerTier = document.getElementById('power-tier');
@@ -139,7 +137,6 @@ const unlockModal = document.getElementById('unlock-modal');
 const unlockOrb = document.getElementById('unlock-orb');
 const unlockTitle = document.getElementById('unlock-title');
 const unlockSummary = document.getElementById('unlock-summary');
-const unlockSteps = document.getElementById('unlock-steps');
 const btnUnlockEquip = document.getElementById('btn-unlock-equip');
 const btnUnlockSave = document.getElementById('btn-unlock-save');
 
@@ -287,7 +284,7 @@ let currentDiorama = null;
 let strokesThisHole = 0;
 let roundScores = new Array(COURSES.length).fill(null);
 
-let calloutTimer = null;
+let hasStartedPlaying = false;
 let toastTimer = null;
 let spinParticleAcc = 0;
 let sandParticleAcc = 0;
@@ -360,16 +357,30 @@ function showToast(text, duration = 1500, variant = 'danger') {
   toastTimer = setTimeout(() => toastEl.classList.add('hidden'), duration);
 }
 
+function updateBottomHint() {
+  if (mode !== 'playing' || swipe.isAiming) {
+    bottomHint.classList.add('hidden');
+    return;
+  }
+  if (swipe.lookMode) {
+    hintText.textContent = 'Drag to orbit';
+    bottomHint.classList.remove('hidden');
+    return;
+  }
+  if (!hasStartedPlaying) {
+    hintText.textContent = 'Pull back to aim • Release to shoot';
+    bottomHint.classList.remove('hidden');
+    return;
+  }
+  bottomHint.classList.add('hidden');
+}
+
 function updateWeatherHud() {
   const w = currentCourse?.weather;
-  const isCalmMorning =
-    !w ||
-    (w.timeOfDay === 'morning' &&
-      !w.rain &&
-      !(w.wind?.mph > 0) &&
-      !w.lightning &&
-      !w.lightningSpot);
-  if (mode !== 'playing' || isCalmMorning) {
+  const hasWeatherEffect =
+    Boolean(w) &&
+    (w.rain > 0 || w.wind?.mph > 0 || w.lightning || w.lightningSpot || w.sheltered);
+  if (mode !== 'playing' || !hasWeatherEffect) {
     weatherPill.classList.add('hidden');
     return;
   }
@@ -386,22 +397,23 @@ function updateWeatherHud() {
 
   const tags = [];
   if (w.sheltered) {
-    tags.push('SHELTERED HULL · FALLING DEBRIS');
+    tags.push('FALLING DEBRIS');
   } else {
     if (w.rain > 0) tags.push('SLIPPERY');
     if (w.lightningSpot) tags.push('⚡ STRIKE ZONE');
     else if (w.lightning) tags.push('STORM');
-    if (tags.length === 0) {
-      tags.push(w.timeOfDay === 'moonlit' ? 'MOONLIT NIGHT' : w.timeOfDay === 'sunset' ? 'DUSK' : 'DRY TURF');
-    }
   }
   wpTags.textContent = tags.join(' · ');
+  wpTags.classList.toggle('hidden', tags.length === 0);
   wpTags.classList.toggle('danger', Boolean(w.lightningSpot || w.sheltered));
   wpTags.classList.toggle('warn', !w.lightningSpot && !w.sheltered && (w.rain > 0 || w.lightning));
 
   const mph = w.wind?.mph || 0;
-  wpWindMph.textContent = mph > 0 ? `${mph} MPH` : 'CALM';
-  windArrowEl.style.opacity = mph > 0 ? '1' : '0.25';
+  wpWindBox.classList.toggle('hidden', mph <= 0);
+  if (mph > 0) {
+    wpWindMph.textContent = `${mph} MPH`;
+    windArrowEl.style.opacity = '1';
+  }
 }
 
 function syncWindCompassToCamera() {
@@ -462,36 +474,6 @@ const weatherSys = new WeatherSystem(scene, {
   },
 });
 
-function showStrikeCallout(power01, speed, spinY, ballType = 'standard') {
-  let label = 'SOFT PUTT';
-  if (ballType === 'cannon') {
-    label = 'CANNON BLAST!';
-  } else if (ballType === 'magic') {
-    label = 'MAGIC SHOT!';
-  } else if (ballType === 'curve') {
-    label = Math.abs(spinY) > 0.25 ? 'CURVE SHOT!' : 'ARCANE DRIVE';
-  } else if (power01 > 0.78) {
-    label = 'POWER SWING!';
-  } else if (power01 > 0.48) {
-    label = 'CRISP DRIVE';
-  } else if (power01 > 0.22) {
-    label = 'SMOOTH APPROACH';
-  }
-
-  const mph = Math.max(3, Math.round(speed * 2.1));
-  let sub = `${mph} MPH`;
-  if (ballType === 'cannon') sub += ' · OBSTACLE SMASHER';
-  else if (ballType === 'magic') sub += ' · WEATHERPROOF';
-  else if (spinY > 0.25) sub += ' · ↻ SLICE SPIN';
-  else if (spinY < -0.25) sub += ' · ↺ HOOK SPIN';
-
-  strikeLabel.textContent = label;
-  strikeSub.textContent = sub;
-  strikeCallout.classList.remove('hidden');
-  clearTimeout(calloutTimer);
-  calloutTimer = setTimeout(() => strikeCallout.classList.add('hidden'), 1450);
-}
-
 // ============================================================
 // SPECIAL PIRATE BALLS (CURVE, CANNON & MAGIC BALLS)
 // ============================================================
@@ -545,21 +527,13 @@ function armSpecialBall(type, { silent = false } = {}) {
       curveSlider.value = '60';
     }
     updateCurveReadout();
-    hintText.textContent = 'Curve Ball Armed: Set Hook ↺ / Slice ↻ spin, then pull back & release!';
-  } else if (armedBall === 'cannon') {
-    hintText.textContent = 'Cannon Ball Armed: Aim straight through bumpers, windmills, gates & sand!';
-  } else if (armedBall === 'magic') {
-    hintText.textContent = 'Magic Ball Armed: Defies wind, slippery rain & lightning craters!';
-  } else if (mode === 'playing') {
-    hintText.textContent = swipe.lookMode
-      ? 'Look Mode: Drag to orbit camera • Tap Eye icon to return to Swing Mode'
-      : currentCourse.hint;
   }
 
   if (!silent) {
     audio.playBallEquip(armedBall || 'standard');
   }
   updateSpecialHud();
+  updateBottomHint();
 }
 
 function updateSpecialHud() {
@@ -637,39 +611,24 @@ function showUnlockModal(itemType, fromHoleSunk = false) {
 
   unlockOrb.className = `unlock-orb ${itemType}`;
   if (itemType === 'curve') {
-    unlockTitle.textContent = 'CURVE BALL!';
+    unlockTitle.textContent = 'CURVE BALL';
     unlockSummary.textContent =
-      'Bend your golf ball mid-roll around corners, bumpers, and hazards using real Magnus spin!';
-    unlockSteps.innerHTML = `
-      <li><span>1.</span><span>Tap <strong>BALLS</strong> on the bottom-left to open your Ball Inventory and arm the Curve Ball.</span></li>
-      <li><span>2.</span><span>Slide the <strong>↺ Hook / Slice ↻</strong> bar to bend your glowing 3D aim line left or right.</span></li>
-      <li><span>3.</span><span>Pull back &amp; release to curve it in! <strong>Single-use</strong> — once fired, it cannot be used again.</span></li>
-    `;
+      'Slide the Hook / Slice bar to bend your shot around corners, bumpers, and hazards.';
   } else if (itemType === 'magic') {
-    unlockTitle.textContent = 'MAGIC BALL!';
+    unlockTitle.textContent = 'MAGIC BALL';
     unlockSummary.textContent =
-      'Enchanted pirate relic that defies weather and activates dungeon switches & braziers with an arcane aura!';
-    unlockSteps.innerHTML = `
-      <li><span>1.</span><span>Tap <strong>BALLS</strong> on the bottom-left to open your Ball Inventory and arm the Magic Ball.</span></li>
-      <li><span>2.</span><span>Defies <strong>wind, rain &amp; lightning</strong> — plus auto-lights <strong>Braziers</strong> and triggers <strong>switches &amp; seals</strong> from a wider radius!</span></li>
-      <li><span>3.</span><span><strong>Single-use</strong> — once fired, it cannot be used again.</span></li>
-    `;
+      'Defies wind, rain, and lightning while auto-triggering nearby braziers, switches, and seals.';
   } else {
-    unlockTitle.textContent = 'CANNON BALL!';
+    unlockTitle.textContent = 'CANNON BALL';
     unlockSummary.textContent =
-      'Heavy cast-iron pirate ordnance that blasts straight through obstacles, cracked walls, and sand traps!';
-    unlockSteps.innerHTML = `
-      <li><span>1.</span><span>Tap <strong>BALLS</strong> on the bottom-left to open your Ball Inventory and arm the Cannon Ball.</span></li>
-      <li><span>2.</span><span>Aim straight through <strong>bumpers, cracked walls, windmills, gates, capstans, or swinging anchors</strong> to smash them apart!</span></li>
-      <li><span>3.</span><span>Outer walls still keep you on the island. <strong>Single-use</strong> — once fired, it cannot be used again.</span></li>
-    `;
+      'Blasts straight through bumpers, cracked walls, windmills, gates, anchors, and sand.';
   }
 
   if (fromHoleSunk) {
-    btnUnlockEquip.textContent = 'SAVE IN BAG & CONTINUE →';
+    btnUnlockEquip.textContent = 'CONTINUE';
     btnUnlockSave.classList.add('hidden');
   } else {
-    btnUnlockEquip.textContent = 'EQUIP FOR NEXT SHOT';
+    btnUnlockEquip.textContent = 'EQUIP';
     btnUnlockSave.classList.remove('hidden');
   }
 
@@ -1029,7 +988,7 @@ const swipe = new SwipeController(canvas, camera, scene, {
   onAimUpdate({ active, cancelled, power01, mph, spinY = 0, ballMode = 'standard' }) {
     if (!active) {
       powerMeter.classList.add('hidden');
-      if (mode === 'playing') bottomHint.classList.remove('hidden');
+      updateBottomHint();
       updateSpecialHud();
       return;
     }
@@ -1083,6 +1042,7 @@ const swipe = new SwipeController(canvas, camera, scene, {
     if (!physics.strike(vx, vz, spinY, hopVy, strokesThisHole + 1, ballType)) return;
 
     strokesThisHole += 1;
+    hasStartedPlaying = true;
     swipe.showTutorialGhost = false;
 
     // Single-use consumption: once fired, the special ball can no longer be used!
@@ -1091,11 +1051,11 @@ const swipe = new SwipeController(canvas, camera, scene, {
       armedBall = null;
       isInventoryOpen = false;
       swipe.ballMode = 'standard';
-      hintText.textContent = currentCourse.hint;
     }
 
     updateHud();
     updateSpecialHud();
+    updateBottomHint();
 
     const hasSpin = Math.abs(spinY) > 0.25;
     if (ballType === 'cannon') {
@@ -1124,7 +1084,6 @@ const swipe = new SwipeController(canvas, camera, scene, {
       );
     }
 
-    showStrikeCallout(power01, speed, spinY, ballType);
     ballTrailPts.length = 0;
   },
 });
@@ -1202,19 +1161,11 @@ function loadHole(index, instantCam = false) {
     audio.playLightningCharge();
   }
 
-  swipe.showTutorialGhost = index === 0;
-  if (armedBall === 'curve') {
-    hintText.textContent = 'Curve Ball Armed: Set Hook ↺ / Slice ↻ spin, then pull back & release!';
-  } else if (armedBall === 'cannon') {
-    hintText.textContent = 'Cannon Ball Armed: Aim straight through bumpers, windmills, gates & sand!';
-  } else if (armedBall === 'magic') {
-    hintText.textContent = 'Magic Ball Armed: Defies wind, slippery rain & lightning craters!';
-  } else {
-    hintText.textContent = currentCourse.hint;
-  }
+  swipe.showTutorialGhost = !hasStartedPlaying && index === 0;
   updateHud();
   updateSpecialHud();
   updateWeatherHud();
+  updateBottomHint();
 }
 
 function startPlaying(holeIndex = 0) {
@@ -1226,7 +1177,6 @@ function startPlaying(holeIndex = 0) {
   unlockModal.classList.add('hidden');
   isUnlockModalOpen = false;
   hud.classList.remove('hidden');
-  bottomHint.classList.remove('hidden');
 
   mode = 'playing';
   swipe.enabled = true;
@@ -1238,6 +1188,7 @@ function showHoleComplete() {
   swipe.enabled = false;
   updateSpecialHud();
   updateWeatherHud();
+  updateBottomHint();
   const isLast = currentHoleIdx === COURSES.length - 1;
   const allPlayed = roundScores.every((s) => s !== null);
 
@@ -1258,6 +1209,7 @@ function showRoundComplete() {
   holeCompleteScreen.classList.add('hidden');
   updateSpecialHud();
   updateWeatherHud();
+  updateBottomHint();
 
   const total = roundScores.reduce((a, b) => a + (b ?? 0), 0);
   const diff = total - TOTAL_PAR;
@@ -1450,9 +1402,7 @@ document.getElementById('btn-recenter').addEventListener('click', () => {
 btnCamera.addEventListener('click', () => {
   swipe.lookMode = !swipe.lookMode;
   btnCamera.classList.toggle('active', swipe.lookMode);
-  hintText.textContent = swipe.lookMode
-    ? 'Look Mode: Drag to orbit camera • Tap Eye icon to return to Swing Mode'
-    : currentCourse.hint;
+  updateBottomHint();
 });
 
 document.getElementById('btn-sound').addEventListener('click', () => {

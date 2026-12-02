@@ -912,11 +912,12 @@ export function buildCourseDiorama(course, mats, openedChestIndices = new Set())
   // 5b. Playable On-Course Loot Chests
   if (course.chests && course.chests.length > 0) {
     course.chests.forEach((ch, idx) => {
+      if (openedChestIndices.has(idx)) {
+        chestRefs.push(null);
+        return;
+      }
       const chestMesh = createLootChest(ch.item, ch.rot ?? 0);
       chestMesh.position.set(ch.x, ch.y, ch.z);
-      if (openedChestIndices.has(idx)) {
-        chestMesh.userData.setOpened(true, true);
-      }
       root.add(chestMesh);
       chestRefs.push(chestMesh);
     });
@@ -1181,7 +1182,9 @@ export function buildCourseDiorama(course, mats, openedChestIndices = new Set())
 
     // Animate playable loot chests
     for (const ch of chestRefs) {
-      ch.userData.update(realTime);
+      if (ch) {
+        ch.userData.update(realTime, dt);
+      }
     }
 
     // Animate collectible mystery gems
