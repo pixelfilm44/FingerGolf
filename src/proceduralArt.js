@@ -729,6 +729,15 @@ export function createMaterialLibrary() {
       roughness: 0.15,
       metalness: 0.38,
     }),
+    wingBall: new THREE.MeshStandardMaterial({
+      color: new THREE.Color('#f0f9ff'),
+      normalMap: ballTex.normalMap,
+      normalScale: new THREE.Vector2(0.45, 0.45),
+      emissive: new THREE.Color('#38bdf8'),
+      emissiveIntensity: 0.38,
+      roughness: 0.14,
+      metalness: 0.3,
+    }),
     water: createWaterMaterial(),
   };
 }
@@ -1418,6 +1427,21 @@ export function createLootChest(itemType = 'curve', rotY = 0) {
   let removed = false;
   let lidAngle = 0;
   let openElapsed = 0;
+  let dropping = false;
+  let dropElapsed = 0;
+
+  group.userData.setHidden = (hidden) => {
+    group.visible = !hidden;
+  };
+
+  group.userData.dropIn = () => {
+    if (removed) return;
+    group.visible = true;
+    dropping = true;
+    dropElapsed = 0;
+    chestBody.position.y = 6.2;
+    beaconRing.visible = false;
+  };
 
   const removeFromScene = () => {
     if (removed) return;
@@ -1461,6 +1485,28 @@ export function createLootChest(itemType = 'curve', rotY = 0) {
 
   group.userData.update = (realTime, dt = 0.016) => {
     if (removed || !group.visible) return;
+
+    if (dropping) {
+      dropElapsed += dt;
+      const fallDur = 0.42;
+      const bounceDur = 0.22;
+      if (dropElapsed < fallDur) {
+        const u = dropElapsed / fallDur;
+        chestBody.position.y = 6.2 * (1 - u * u);
+        chestBody.scale.set(1 - u * 0.1, 1 + u * 0.18, 1 - u * 0.1);
+      } else if (dropElapsed < fallDur + bounceDur) {
+        const u = (dropElapsed - fallDur) / bounceDur;
+        const squash = Math.sin(u * Math.PI);
+        chestBody.position.y = 0;
+        chestBody.scale.set(1 + squash * 0.22, 1 - squash * 0.2, 1 + squash * 0.22);
+      } else {
+        dropping = false;
+        chestBody.position.y = 0;
+        chestBody.scale.set(1, 1, 1);
+        beaconRing.visible = !opened;
+      }
+      return;
+    }
 
     const targetLid = opened ? -1.18 : 0;
     lidAngle += (targetLid - lidAngle) * 0.16;

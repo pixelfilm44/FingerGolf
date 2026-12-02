@@ -134,6 +134,8 @@ const btnBallCannon = document.getElementById('btn-ball-cannon');
 const statusBallCannon = document.getElementById('status-ball-cannon');
 const btnBallMagic = document.getElementById('btn-ball-magic');
 const statusBallMagic = document.getElementById('status-ball-magic');
+const btnBallWing = document.getElementById('btn-ball-wing');
+const statusBallWing = document.getElementById('status-ball-wing');
 
 const unlockModal = document.getElementById('unlock-modal');
 const pauseModal = document.getElementById('pause-modal');
@@ -234,6 +236,35 @@ magicAuraGroup.add(magicRingA, magicRingB);
 magicAuraGroup.visible = false;
 scene.add(magicAuraGroup);
 
+// Fluttering 3D wings for the Wing Ball
+const wingBallGroup = new THREE.Group();
+const wingMat = new THREE.MeshStandardMaterial({
+  color: '#f8fafc',
+  emissive: '#7dd3fc',
+  emissiveIntensity: 0.45,
+  roughness: 0.25,
+  side: THREE.DoubleSide,
+});
+const wingShape = new THREE.Shape();
+wingShape.moveTo(0, 0);
+wingShape.quadraticCurveTo(0.14, 0.16, 0.3, 0.1);
+wingShape.quadraticCurveTo(0.24, -0.02, 0.12, -0.06);
+wingShape.closePath();
+const wingGeo = new THREE.ShapeGeometry(wingShape);
+const leftWingPivot = new THREE.Group();
+leftWingPivot.position.set(-BALL_RADIUS * 0.85, 0.03, 0);
+const leftWingMesh = new THREE.Mesh(wingGeo, wingMat);
+leftWingMesh.scale.x = -1;
+leftWingPivot.add(leftWingMesh);
+wingBallGroup.add(leftWingPivot);
+const rightWingPivot = new THREE.Group();
+rightWingPivot.position.set(BALL_RADIUS * 0.85, 0.03, 0);
+const rightWingMesh = new THREE.Mesh(wingGeo, wingMat);
+rightWingPivot.add(rightWingMesh);
+wingBallGroup.add(rightWingPivot);
+wingBallGroup.visible = false;
+scene.add(wingBallGroup);
+
 // Elemental Zelda puzzle ball auras (Fire Ball from Braziers & Electrified Ball from Storm Crater)
 const fireAuraMesh = new THREE.Mesh(
   new THREE.TorusGeometry(BALL_RADIUS * 1.44, 0.032, 8, 24),
@@ -301,6 +332,7 @@ let specialBalls = {
   curve: 'locked',  // 'locked' | 'ready' | 'active' | 'used'
   cannon: 'locked', // 'locked' | 'ready' | 'active' | 'used'
   magic: 'locked',  // 'locked' | 'ready' | 'active' | 'used'
+  wing: 'locked',   // 'locked' | 'ready' | 'active' | 'used'
 };
 let openedChestsByHole = {}; // holeId -> Set<number>
 let armedBall = null;        // null | 'curve' | 'cannon' | 'magic'
@@ -452,8 +484,7 @@ const weatherSys = new WeatherSystem(scene, {
     particles.emitLightningStrike(pos, false);
     if (mode === 'playing') {
       audio.playThunder(true);
-      shakeIntensity = 0.28;
-      showToast('⚡ Lightning Struck the Green! Avoid the Charged Crater!', 2200, 'lightning');
+      shakeIntensity = 0.34;
     }
   },
   onLightningBallZap(pos) {
@@ -465,7 +496,6 @@ const weatherSys = new WeatherSystem(scene, {
       audio.playLightningZap();
       shakeIntensity = 0.44;
       ballTrailPts.length = 0;
-      showToast('⚡ STRUCK BY LIGHTNING! Restarting Hole...', 1650, 'lightning');
       clearTimeout(lightningRestartTimer);
       lightningRestartTimer = setTimeout(() => {
         lightningRestartPending = false;
@@ -489,7 +519,7 @@ function getOpenedChestsForHole(holeId) {
 }
 
 function resetVoyageLoot() {
-  specialBalls = { curve: 'locked', cannon: 'locked', magic: 'locked' };
+  specialBalls = { curve: 'locked', cannon: 'locked', magic: 'locked', wing: 'locked' };
   openedChestsByHole = {};
   armedBall = null;
   isInventoryOpen = false;
@@ -525,7 +555,7 @@ function isSpecialBallAvailable(type) {
 }
 
 function consumeActiveSpecialBalls() {
-  for (const key of ['curve', 'cannon', 'magic']) {
+  for (const key of ['curve', 'cannon', 'magic', 'wing']) {
     if (specialBalls[key] === 'active') {
       specialBalls[key] = 'used';
       if (armedBall === key) {
@@ -573,6 +603,7 @@ function updateSpecialHud() {
   btnBallInventory.classList.toggle('armed-curve', armedBall === 'curve');
   btnBallInventory.classList.toggle('armed-cannon', armedBall === 'cannon');
   btnBallInventory.classList.toggle('armed-magic', armedBall === 'magic');
+  btnBallInventory.classList.toggle('armed-wing', armedBall === 'wing');
 
   const armedSub = armedBall && specialBalls[armedBall] === 'active' ? 'THIS HOLE' : 'ARMED';
   if (armedBall === 'curve') {
@@ -587,6 +618,10 @@ function updateSpecialHud() {
     invToggleOrb.className = 'sp-orb sp-orb-magic';
     invToggleLabel.textContent = 'MAGIC';
     invToggleSub.textContent = armedSub;
+  } else if (armedBall === 'wing') {
+    invToggleOrb.className = 'sp-orb sp-orb-wing';
+    invToggleLabel.textContent = 'WING';
+    invToggleSub.textContent = armedSub;
   } else {
     invToggleOrb.className = 'sp-orb sp-orb-bag';
     invToggleLabel.textContent = 'BALLS';
@@ -598,6 +633,7 @@ function updateSpecialHud() {
     { key: 'curve', btn: btnBallCurve, badge: statusBallCurve },
     { key: 'cannon', btn: btnBallCannon, badge: statusBallCannon },
     { key: 'magic', btn: btnBallMagic, badge: statusBallMagic },
+    { key: 'wing', btn: btnBallWing, badge: statusBallWing },
   ];
   let unlockedCount = 0;
   for (const { key, btn, badge } of rows) {
@@ -640,6 +676,10 @@ function showUnlockModal(itemType, fromHoleSunk = false) {
     unlockTitle.textContent = 'MAGIC BALL';
     unlockSummary.textContent =
       'Defies wind, rain, and lightning while auto-triggering nearby braziers, switches, and seals.';
+  } else if (itemType === 'wing') {
+    unlockTitle.textContent = 'WING BALL';
+    unlockSummary.textContent =
+      'Flies over water and gaps without falling in — and still drops cleanly into the cup.';
   } else {
     unlockTitle.textContent = 'CANNON BALL';
     unlockSummary.textContent =
@@ -720,11 +760,6 @@ function dropNextHauntedObstacle() {
     audio.playWreckageCrash();
     particles.emitWreckageCrash(impactPos);
     shakeIntensity = Math.max(shakeIntensity, 0.24);
-    showToast(
-      `☠️ ${obs.label || 'Wreckage'} Fell on Deck! (${fallenObstacleIndices.size}/${list.length})`,
-      1500,
-      'info'
-    );
   });
 }
 
@@ -754,7 +789,6 @@ const physics = new GolfPhysics({
 
     if (chest.item === 'empty') {
       audio.playEmptyChest();
-      showToast("Empty Chest! Fool's Gold!", 1700, 'info');
       return;
     }
 
@@ -764,16 +798,15 @@ const physics = new GolfPhysics({
     if (specialBalls[chest.item] === 'locked') {
       specialBalls[chest.item] = 'ready';
       pendingUnlockModal = chest.item;
-      const itemName =
-        chest.item === 'curve'
-          ? 'Curve Ball'
-          : chest.item === 'magic'
-          ? 'Magic Ball'
-          : 'Cannon Ball';
-      showToast(`Treasure Found! ${itemName} Unlocked!`, 1850, 'gold');
     }
     updateSpecialHud();
     saveRoundProgress(currentHoleIdx);
+  },
+  onChestDropped(chestIdx, ch) {
+    currentDiorama?.dropChest(chestIdx);
+    audio.playZeldaSecret();
+    particles.emitPuzzleBurst(new THREE.Vector3(ch.x, (ch.y ?? 0) + 0.35, ch.z), '#fde047');
+    shakeIntensity = Math.max(shakeIntensity, 0.16);
   },
   onGemCollect(gemIdx, gem, pos, count, total) {
     currentDiorama?.collectGem(gemIdx);
@@ -792,7 +825,6 @@ const physics = new GolfPhysics({
     if (info.type === 'floorSwitch') {
       audio.playSwitchClick();
       particles.emitPuzzleBurst(pos, '#fde047');
-      showToast('☀️ Sun Switch Pressed!', 1100, 'gold');
     } else if (info.type === 'fuseKeg') {
       audio.playCannonSmash();
       particles.emitCannonSmash(pos);
@@ -800,7 +832,6 @@ const physics = new GolfPhysics({
     } else if (info.type === 'brazier') {
       audio.playBrazierLight();
       particles.emitPuzzleBurst(pos, '#ff922b');
-      showToast('🔥 Brazier Lit!', 1100, 'gold');
     } else if (info.type === 'eyeSwitch') {
       audio.playSwitchClick();
       particles.emitPuzzleBurst(pos, '#34d399');
@@ -819,37 +850,30 @@ const physics = new GolfPhysics({
       audio.playSealBreak();
       particles.emitPuzzleBurst(pos, '#2dd4bf');
       shakeIntensity = Math.max(shakeIntensity, 0.2);
-      showToast(`👻 Cursed Seal Broken (${info.count}/${info.total})`, 1400, 'info');
     }
   },
   onCrystalToggle(state, index, pos) {
     currentDiorama?.setCrystalState(state);
     audio.playCrystalToggle(state === 'red');
     particles.emitPuzzleBurst(pos, state === 'red' ? '#f43f5e' : '#38bdf8');
-    showToast(state === 'red' ? '💎 Red Portcullis Lowered!' : '💎 Blue Portcullis Lowered!', 1200, 'info');
   },
   onBellRing(index, node, correct, progress, pos) {
     if (correct) {
       currentDiorama?.puzzleVis?.activateNode(index);
       audio.playBellNote(node.order);
       particles.emitPuzzleBurst(pos, '#fde047');
-      const num = node.order === 1 ? 'I' : node.order === 2 ? 'II' : 'III';
-      showToast(`🔔 Ship Bell ${num} Rung!`, 1100, 'gold');
     } else {
       currentDiorama?.puzzleVis?.resetBells(node.group);
       audio.playBellWrong();
-      showToast('🔔 Wrong Order! Ring I → II → III', 1400, 'info');
     }
   },
   onBallElement(element, pos) {
     if (element === 'fire') {
       audio.playBrazierLight();
       particles.emitFireTrail(pos);
-      showToast('🔥 Fire Ball! Light the unlit torches!', 1400, 'gold');
     } else if (element === 'electric') {
       audio.playLightningCharge();
       particles.emitElectricTrail(pos);
-      showToast('⚡ Ball Electrified! Strike the Storm Conduit!', 1400, 'info');
     }
   },
   onPuzzleSolved(action, pos) {
@@ -882,9 +906,6 @@ const physics = new GolfPhysics({
     if (action.clearLightning) {
       weatherSys.clearLightningCrater();
     }
-    if (action.message) {
-      showToast(action.message, 2200, 'gold');
-    }
   },
   onCannonSmash(kind, index, pos) {
     if (kind === 'bumper') {
@@ -897,7 +918,6 @@ const physics = new GolfPhysics({
     audio.playCannonSmash();
     particles.emitCannonSmash(pos);
     shakeIntensity = 0.34;
-    showToast('BOOM! Blasted Through!', 1050, 'gold');
   },
   onGroundBounce(strength01, surfType, pos) {
     if (surfType === 'sand') {
@@ -927,13 +947,9 @@ const physics = new GolfPhysics({
   onHazard(kind, pos) {
     strokesThisHole += 1;
     updateHud();
+    audio.playSplash();
     if (kind === 'water') {
-      audio.playSplash();
       particles.emitSplash(pos);
-      showToast('Walked the Plank! +1 Stroke');
-    } else {
-      audio.playSplash();
-      showToast('Lost at Sea! +1 Stroke');
     }
   },
   onMechanismStuck(stuckPos, teePos) {
@@ -942,7 +958,6 @@ const physics = new GolfPhysics({
     particles.emitReset(teePos);
     ballTrailPts.length = 0;
     swipe.cancelAim();
-    showToast('Stuck in Mechanism! Reset to Start', 1900, 'info');
     if (!flushPendingUnlockModal()) {
       updateSpecialHud();
     }
@@ -961,7 +976,6 @@ const physics = new GolfPhysics({
       if (finishedBallType === 'magic') {
         audio.playMagicShimmer();
         particles.emitTreasureOpen(physics.pos, 'magic');
-        showToast('✨ Magic Ball Defied the Storm!', 1800, 'gold');
       } else {
         weatherSys.strikeBall(physics.pos);
         return;
@@ -1051,6 +1065,9 @@ const swipe = new SwipeController(canvas, camera, scene, {
     } else if (ballMode === 'magic') {
       tier = '✨ MAGIC SHOT';
       color = '#34d399';
+    } else if (ballMode === 'wing') {
+      tier = '🪽 WING SHOT';
+      color = '#7dd3fc';
     } else if (ballMode === 'curve') {
       tier = spinY < -0.1 ? '↺ HOOK CURVE' : spinY > 0.1 ? '↻ SLICE CURVE' : 'CURVE BALL';
       color = spinY < -0.1 ? '#4cc9f0' : '#c77dff';
@@ -1085,7 +1102,7 @@ const swipe = new SwipeController(canvas, camera, scene, {
     swipe.showTutorialGhost = false;
 
     // Persist special ball for the rest of this hole until the player sinks it
-    if (ballType === 'curve' || ballType === 'cannon' || ballType === 'magic') {
+    if (ballType === 'curve' || ballType === 'cannon' || ballType === 'magic' || ballType === 'wing') {
       specialBalls[ballType] = 'active';
       isInventoryOpen = false;
     }
@@ -1107,6 +1124,12 @@ const swipe = new SwipeController(canvas, camera, scene, {
       particles.emitTreasureOpen(physics.pos, 'magic');
       shakeIntensity = Math.min(0.16, power01 * 0.12);
       ballTrailMat.color.set('#34d399');
+    } else if (ballType === 'wing') {
+      audio.playStrike(power01, false);
+      audio.playMagicShimmer();
+      particles.emitSpinSparkle(physics.pos, -1);
+      shakeIntensity = Math.min(0.14, power01 * 0.1);
+      ballTrailMat.color.set('#7dd3fc');
     } else {
       audio.playStrike(power01, hasSpin);
       particles.emitStrike(physics.pos, power01, hasSpin);
@@ -1202,6 +1225,7 @@ function restoreRoundProgress() {
     curve: p.specialBalls?.curve || 'locked',
     cannon: p.specialBalls?.cannon || 'locked',
     magic: p.specialBalls?.magic || 'locked',
+    wing: p.specialBalls?.wing || 'locked',
   };
   openedChestsByHole = {};
   if (p.openedChestsByHole && typeof p.openedChestsByHole === 'object') {
@@ -1277,9 +1301,13 @@ function loadHole(index, instantCam = false) {
   ballTrailPts.length = 0;
   resetCameraToHole(currentCourse, instantCam);
 
-  // Hole 17 Cinematic Lightning Intro: pan camera to the strike spot, show the bolt hit, then return to tee & start!
+  // Hole 17 Cinematic Lightning Intro: start at tee, swoop camera to the back green for the strike, hold on crater, then glide back to tee!
   if (mode === 'playing' && currentCourse.weather?.lightningSpot) {
-    lightningIntroTimer = 2.65;
+    camState.currentLook.set(currentCourse.tee.x, currentCourse.tee.y + 0.2, currentCourse.tee.z);
+    camState.targetLook.copy(camState.currentLook);
+    camState.distance = 15.5 * portraitDistanceScale();
+    camState.targetDistance = camState.distance;
+    lightningIntroTimer = 3.25;
     lightningIntroReturning = false;
     swipe.enabled = false;
     audio.playLightningCharge();
@@ -1548,6 +1576,11 @@ btnBallMagic.addEventListener('click', () => {
   armSpecialBall(armedBall === 'magic' ? null : 'magic');
 });
 
+btnBallWing.addEventListener('click', () => {
+  if (physics.state !== 'ready' || !isSpecialBallAvailable('wing')) return;
+  armSpecialBall(armedBall === 'wing' ? null : 'wing');
+});
+
 curveSlider.addEventListener('input', () => {
   updateCurveReadout();
 });
@@ -1581,7 +1614,6 @@ btnUnlockSave.addEventListener('click', () => {
 document.getElementById('btn-restart').addEventListener('click', () => {
   if (mode !== 'playing') return;
   loadHole(currentHoleIdx, false);
-  showToast('Hole Reset', 900);
 });
 
 document.getElementById('btn-recenter').addEventListener('click', () => {
@@ -1662,6 +1694,8 @@ function animate(now) {
       ? mats.cannonBall
       : visualBallType === 'magic'
       ? mats.magicBall
+      : visualBallType === 'wing'
+      ? mats.wingBall
       : mats.ball;
   if (ballMesh.material !== targetMat) {
     ballMesh.material = targetMat;
@@ -1693,6 +1727,21 @@ function animate(now) {
     magicRingA.rotation.y = realTime * 2.8;
     magicRingB.rotation.y = -realTime * 3.6;
     magicRingB.rotation.z = realTime * 1.9;
+  }
+
+  wingBallGroup.visible = ballMesh.visible && visualBallType === 'wing';
+  if (wingBallGroup.visible) {
+    wingBallGroup.position.copy(physics.pos);
+    const flapSpeed = physics.state === 'moving' ? 18 : 6.5;
+    const flapAmp = physics.state === 'moving' ? 0.58 : 0.22;
+    const flap = Math.sin(realTime * flapSpeed) * flapAmp;
+    leftWingPivot.rotation.z = -flap;
+    rightWingPivot.rotation.z = flap;
+    if (physics.state === 'moving' && Math.hypot(physics.vel.x, physics.vel.z) > 0.2) {
+      wingBallGroup.rotation.y = Math.atan2(physics.vel.x, physics.vel.z);
+    } else {
+      wingBallGroup.rotation.y = camState.yaw;
+    }
   }
 
   fireAuraMesh.visible = ballMesh.visible && physics.ballElement === 'fire';
@@ -1803,9 +1852,9 @@ function animate(now) {
   lightningFlashEl.style.opacity = (flash * 0.42).toFixed(3);
 
   // Advance Hole 17 Cinematic Lightning Intro Cutscene
-  if (lightningIntroTimer > 0 && mode === 'playing' && holesModal.classList.contains('hidden')) {
+  if (lightningIntroTimer > 0 && mode === 'playing' && !isPaused && holesModal.classList.contains('hidden')) {
     lightningIntroTimer = Math.max(0, lightningIntroTimer - realDt);
-    if (lightningIntroTimer <= 0.65 && !lightningIntroReturning) {
+    if (lightningIntroTimer <= 0.95 && !lightningIntroReturning) {
       lightningIntroReturning = true;
       resetCameraToHole(currentCourse, false);
     }
@@ -1832,13 +1881,13 @@ function animate(now) {
     camState.targetPitch = 0.62;
     camState.targetDistance = 14.5 * portraitDistanceScale();
     camState.targetLook.set(0, 0.2, 0);
-  } else if (lightningIntroTimer > 0.65 && currentCourse.weather?.lightningSpot) {
-    // Frame the lightning strike spot clearly so the player sees the bolt & crater!
+  } else if (lightningIntroTimer > 0.95 && currentCourse.weather?.lightningSpot) {
+    // Swoop close to the back of the course so the lightning bolt & smoking crater fill the view!
     const spot = currentCourse.weather.lightningSpot;
-    camState.targetYaw = 0.34;
-    camState.targetPitch = 0.56;
-    camState.targetDistance = 11.2 * portraitDistanceScale();
-    camState.targetLook.set(spot.x, spot.y + 0.55, spot.z);
+    camState.targetYaw = 0.42;
+    camState.targetPitch = 0.44;
+    camState.targetDistance = 8.6 * portraitDistanceScale();
+    camState.targetLook.set(spot.x, spot.y + 0.6, spot.z - 0.8);
   } else if (physics.isSlowMo) {
     // Dramatic low-angle zoom between ball and cup!
     camState.targetLook.set(

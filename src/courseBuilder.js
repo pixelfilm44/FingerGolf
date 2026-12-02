@@ -919,6 +919,9 @@ export function buildCourseDiorama(course, mats, openedChestIndices = new Set())
       }
       const chestMesh = createLootChest(ch.item, ch.rot ?? 0);
       chestMesh.position.set(ch.x, ch.y, ch.z);
+      if (ch.dropOnAllPiratesKnocked) {
+        chestMesh.userData.setHidden(true);
+      }
       root.add(chestMesh);
       chestRefs.push(chestMesh);
     });
@@ -1277,6 +1280,12 @@ export function buildCourseDiorama(course, mats, openedChestIndices = new Set())
     }
   };
 
+  const dropChest = (index) => {
+    if (chestRefs[index]) {
+      chestRefs[index].userData.dropIn();
+    }
+  };
+
   const smashBumper = (index) => {
     if (bumperMeshes[index]) {
       bumperMeshes[index].visible = false;
@@ -1336,6 +1345,7 @@ export function buildCourseDiorama(course, mats, openedChestIndices = new Set())
     update,
     pulseBumper,
     openChest,
+    dropChest,
     collectGem,
     revealCup,
     smashBumper,

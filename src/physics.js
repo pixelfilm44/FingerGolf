@@ -175,8 +175,10 @@ export class GolfPhysics {
     this.slowMoFactor = 1.0;
     this.isSlowMo = false;
     this.currentStroke = 0;
-    this.activeBallType = 'standard'; // 'standard' | 'curve' | 'cannon'
+    this.activeBallType = 'standard'; // 'standard' | 'curve' | 'cannon' | 'magic' | 'wing'
     this.openedChests = new Set();
+    this.hiddenChests = new Set();
+    this.wingCruiseY = BALL_RADIUS;
     this.collectedGems = new Set();
     this.cupRevealed = true;
     this.cupSealed = false;
@@ -242,6 +244,15 @@ export class GolfPhysics {
     this.currentStroke = 0;
     this.activeBallType = 'standard';
     this.openedChests = new Set(openedChestIndices);
+    this.hiddenChests = new Set();
+    this.wingCruiseY = course.tee.y + BALL_RADIUS;
+    if (course.chests) {
+      course.chests.forEach((ch, idx) => {
+        if (ch.dropOnAllPiratesKnocked && !this.openedChests.has(idx)) {
+          this.hiddenChests.add(idx);
+        }
+      });
+    }
     this.collectedGems.clear();
     this.cupRevealed = !course.hiddenCup;
     this.cupSealed = Boolean(course.cupSealed);
@@ -580,11 +591,24 @@ export class GolfPhysics {
       const targetY = ground.y + BALL_RADIUS;
 
       if (ground.surf.type === 'water') {
-        if (this.pos.y <= targetY + 0.05) {
+        if (this.activeBallType === 'wing') {
+          // Wing Ball soars right over water without falling in!
+          const cruiseY = Math.max(this.wingCruiseY + 0.35, targetY + 0.45);
+          this.pos.y += (cruiseY - this.pos.y) * Math.min(1, dt * 10);
+          this.vel.y = Math.max(0, this.vel.y * Math.exp(-8 * dt));
+          const hs = Math.hypot(this.vel.x, this.vel.z);
+          if (hs > 0.05 && hs < 2.6) {
+            const boost = 2.6 / hs;
+            this.vel.x *= boost;
+            this.vel.z *= boost;
+          }
+          this.grounded = false;
+        } else if (this.pos.y <= targetY + 0.05) {
           this.triggerHazard('water');
           return;
         }
       } else if (this.pos.y <= targetY + 0.025) {
+        this.wingCruiseY = targetY;
         const vn = this.vel.x * ground.nx + this.vel.y * ground.ny + this.vel.z * ground.nz;
 
         this.pos.y = targetY;
@@ -662,6 +686,22 @@ export class GolfPhysics {
         this.grounded = false;
       }
     } else if (!overCup) {
+      if (this.activeBallType === 'wing') {
+        // Wing Ball flies over gaps/holes without falling into the abyss!
+        const island = course.island || { cx: 0, cz: 0, rx: 12, rz: 16 };
+        const farOut = Math.hypot(this.pos.x - island.cx, this.pos.z - island.cz) > Math.max(island.rx, island.rz) + 5.5;
+        if (!farOut) {
+          const cruiseY = this.wingCruiseY + 0.38;
+          this.pos.y += (cruiseY - this.pos.y) * Math.min(1, dt * 10);
+          this.vel.y = Math.max(0, this.vel.y * Math.exp(-8 * dt));
+          const hs = Math.hypot(this.vel.x, this.vel.z);
+          if (hs > 0.05 && hs < 2.6) {
+            const boost = 2.6 / hs;
+            this.vel.x *= boost;
+            this.vel.z *= boost;
+          }
+        }
+      }
       this.grounded = false;
     }
 
@@ -1185,7 +1225,7 @@ export class GolfPhysics {
     if (!chests || chests.length === 0) return;
 
     for (let i = 0; i < chests.length; i++) {
-      if (this.openedChests.has(i)) continue;
+      if (this.openedChests.has(i) || this.hiddenChests.has(i)) continue;
       const ch = chests[i];
       if (this.pos.y < ch.y - 0.25 || this.pos.y > ch.y + 0.95) continue;
 
@@ -1744,6 +1784,17 @@ export class GolfPhysics {
           this.bounceOffCircle(p.x, p.z, hitDist, 0.55);
         }
         this.cb.onPirateKnocked?.(i, new THREE.Vector3(p.x, p.y + 0.35, p.z));
+        // If all pirates on the course are now knocked out, drop any reward chests!
+        if (this.hiddenChests.size > 0 && this.pirates.every((q) => q.state === 'knocked')) {
+          const toDrop = Array.from(this.hiddenChests);
+          for (const ci of toDrop) {
+            this.hiddenChests.delete(ci);
+            const ch = this.course.chests?.[ci];
+            if (ch) {
+              this.cb.onChestDropped?.(ci, ch);
+            }
+          }
+        }
         continue;
       }
 
@@ -1809,27 +1860,77 @@ export class GolfPhysics {
 
         const tryMove = (nx, nz) => {
           if (Math.hypot(nx - cup.x, nz - cup.z) < 0.56) return null;
-          const hit = queryGround(this.course, nx, p.y + BALL_RADIUS, nz, this.openGates);
+          const baseY = p.baseY ?? p.homeY;
+          const hit = queryGround(this.course, nx, baseY + 0.3, nz, this.openGates);
           if (!hit || hit.surf.type === 'water') return null;
-          if (Math.abs(hit.y - p.y) > 0.25) return null;
-          return hit.y;
+          if (Math.abs(hit.y - baseY) > 0.28) return null;
+
+          // Keep pirates strictly inside course borders (never walk over ledges or walls)
+          const edgePad = p.r * 0.65;
+          for (const [ox, oz] of [[edgePad, 0], [-edgePad, 0], [0, edgePad], [0, -edgePad]]) {
+            const eh = queryGround(this.course, nx + ox, hit.y + 0.3, nz + oz, this.openGates);
+            if (!eh || eh.surf.type === 'water' || Math.abs(eh.y - hit.y) > 0.3) return null;
+          }
+
+          // Block walking over any course border wall segment at the pirate's deck height
+          const wallClear = p.r + 0.08;
+          for (const w of this.course.walls || []) {
+            const wy = w.y ?? 0;
+            const wh = w.h ?? 0.55;
+            if (hit.y + 0.55 < wy || hit.y > wy + wh + 0.1) continue;
+            const sx = w.x2 - w.x1;
+            const sz = w.z2 - w.z1;
+            const lenSq = sx * sx + sz * sz;
+            if (lenSq < 1e-6) continue;
+            const t = Math.max(0, Math.min(1, ((nx - w.x1) * sx + (nz - w.z1) * sz) / lenSq));
+            const cx = w.x1 + sx * t;
+            const cz = w.z1 + sz * t;
+            if (Math.hypot(nx - cx, nz - cz) < wallClear) return null;
+          }
+
+          // Allow pirates to climb over obstacles on the green (bumpers & fallen wreckage!)
+          let climbY = hit.y;
+          for (let bi = 0; bi < (this.course.bumpers?.length || 0); bi++) {
+            if (this.destroyedBumpers.has(bi)) continue;
+            const b = this.course.bumpers[bi];
+            if (Math.abs((b.y ?? 0) - hit.y) < 0.4 && Math.hypot(nx - b.x, nz - b.z) < b.r + p.r * 0.65) {
+              climbY = Math.max(climbY, hit.y + 0.52);
+            }
+          }
+          for (const fi of this.activeFallingObstacles) {
+            if (this.destroyedFallingObstacles.has(fi)) continue;
+            const obs = this.course.fallingObstacles?.[fi];
+            if (!obs || Math.abs((obs.y ?? 0) - hit.y) > 0.4) continue;
+            if (obs.kind === 'crate') {
+              if (Math.abs(nx - obs.x) < obs.w * 0.5 + p.r * 0.5 && Math.abs(nz - obs.z) < obs.d * 0.5 + p.r * 0.5) {
+                climbY = Math.max(climbY, hit.y + (obs.h ?? 0.65));
+              }
+            } else if (obs.r && Math.hypot(nx - obs.x, nz - obs.z) < obs.r + p.r * 0.5) {
+              climbY = Math.max(climbY, hit.y + 0.52);
+            }
+          }
+
+          return { groundY: hit.y, displayY: climbY };
         };
 
-        let nextY = tryMove(p.x + vx, p.z + vz);
-        if (nextY !== null) {
+        let res = tryMove(p.x + vx, p.z + vz);
+        if (res !== null) {
           p.x += vx;
           p.z += vz;
-          p.y = nextY;
+          p.baseY = res.groundY;
+          p.y += (res.displayY - p.y) * Math.min(1, dt * 12);
           p.curSpeed = moveSpeed;
           p.yaw = Math.atan2(vx, vz);
-        } else if ((nextY = tryMove(p.x + vx, p.z)) !== null) {
+        } else if ((res = tryMove(p.x + vx, p.z)) !== null) {
           p.x += vx;
-          p.y = nextY;
+          p.baseY = res.groundY;
+          p.y += (res.displayY - p.y) * Math.min(1, dt * 12);
           p.curSpeed = moveSpeed * 0.7;
           p.yaw = Math.atan2(vx, 0);
-        } else if ((nextY = tryMove(p.x, p.z + vz)) !== null) {
+        } else if ((res = tryMove(p.x, p.z + vz)) !== null) {
           p.z += vz;
-          p.y = nextY;
+          p.baseY = res.groundY;
+          p.y += (res.displayY - p.y) * Math.min(1, dt * 12);
           p.curSpeed = moveSpeed * 0.7;
           p.yaw = Math.atan2(0, vz);
         } else {

@@ -821,6 +821,12 @@ body,
   box-shadow: 0 0 0 2px rgba(52, 211, 153, 0.38), var(--shadow);
 }
 
+.inv-toggle-btn.armed-wing {
+  border-color: #7dd3fc;
+  background: rgba(12, 74, 110, 0.92);
+  box-shadow: 0 0 0 2px rgba(125, 211, 252, 0.42), var(--shadow);
+}
+
 .inv-toggle-meta {
   display: flex;
   flex-direction: column;
@@ -948,6 +954,11 @@ body,
   background: rgba(6, 95, 70, 0.68);
 }
 
+.inv-item.armed.inv-wing {
+  border-color: #7dd3fc;
+  background: rgba(7, 89, 133, 0.72);
+}
+
 .inv-item.locked,
 .inv-item.used {
   opacity: 0.48;
@@ -1030,6 +1041,11 @@ body,
 .sp-orb-magic {
   background: radial-gradient(circle at 30% 28%, #fef08a, #34d399 50%, #047857 100%);
   box-shadow: 0 0 12px rgba(52, 211, 153, 0.85);
+}
+
+.sp-orb-wing {
+  background: radial-gradient(circle at 32% 28%, #ffffff, #bae6fd 52%, #0284c7 100%);
+  box-shadow: 0 0 12px rgba(125, 211, 252, 0.9);
 }
 
 .sp-name {
@@ -1167,6 +1183,11 @@ body,
 .unlock-orb.magic {
   background: radial-gradient(circle at 30% 28%, #fef08a, #34d399 52%, #047857 100%);
   box-shadow: 0 0 24px rgba(52, 211, 153, 0.88);
+}
+
+.unlock-orb.wing {
+  background: radial-gradient(circle at 30% 28%, #ffffff, #bae6fd 52%, #0284c7 100%);
+  box-shadow: 0 0 24px rgba(125, 211, 252, 0.92);
 }
 
 .unlock-title {

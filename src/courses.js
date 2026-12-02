@@ -1163,7 +1163,7 @@ export const COURSES = [
     id: 17,
     name: 'Bastion Windmill',
     par: 4,
-    hint: 'Strike the Storm Conduit with a firm shot (or Magic Ball) to halt the Mill & clear the crater!',
+    hint: '',
     tee: { x: 0, y: 0, z: 6.6 },
     cup: { x: 0, y: 0.8, z: -6.2, radius: 0.36 },
     camera: { yaw: 0.28, pitch: 0.68, distance: 18.8, target: [0, 0.55, -0.4] },
@@ -1193,6 +1193,9 @@ export const COURSES = [
       { x: -1.65, y: 0.8, z: -4.0, r: 0.44, bounce: 1.25 },
       { x: 1.65, y: 0.8, z: -4.0, r: 0.44, bounce: 1.25 },
     ],
+    chests: [
+      { x: 0.0, y: 0.8, z: -4.8, r: 0.52, item: 'wing', rot: 0, dropOnAllPiratesKnocked: true },
+    ],
     puzzleNodes: [
       {
         kind: 'stormConduit',
@@ -1203,7 +1206,6 @@ export const COURSES = [
         action: {
           freezeMoverIndices: [0, 1],
           clearLightning: true,
-          message: '⚡ Storm Conduit Powered! Mill Halted & Crater Cleared!',
         },
       },
     ],
@@ -1535,13 +1537,11 @@ const HOLE_PIRATES = {
   17: [
     { x: 1.4, y: 0.8, z: -5.2, aggroRadius: 7.5, speed: 0.9 },
     { x: -1.4, y: 0.8, z: -5.2, aggroRadius: 7.5, speed: 0.86 },
-    { x: 1.4, y: 0, z: 4.0, aggroRadius: 6.5, speed: 0.84 },
   ],
   18: [
     { x: 1.8, y: 0, z: 0.6, aggroRadius: 7.2, speed: 0.88 },
     { x: -1.3, y: 0.9, z: -10.4, aggroRadius: 7.2, speed: 0.88 },
     { x: 1.1, y: 1.5, z: -16.8, aggroRadius: 7.5, speed: 0.92 },
-    { x: -1.1, y: 1.5, z: -16.8, aggroRadius: 7.5, speed: 0.9 },
   ],
 };
 
