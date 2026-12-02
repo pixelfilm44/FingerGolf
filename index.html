@@ -6,16 +6,17 @@
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
   <meta name="theme-color" content="#165a96" />
-  <title>Pirate Finger Golf — 18-Hole 3D Diorama Mini-Golf</title>
-  <script type="module" crossorigin src="./assets/index-DA2acI7r.js"></script>
-  <link rel="stylesheet" crossorigin href="./assets/index-B01l9_a7.css">
+  <title>Golf Realms — Mini Golf with a twist</title>
+  <script type="module" crossorigin src="./assets/index-DeQVd7Km.js"></script>
+  <link rel="stylesheet" crossorigin href="./assets/index-CwLToGJq.css">
 </head>
 <body>
   <div id="app">
     <canvas id="game-canvas"></canvas>
 
-    <!-- Slow-mo golden vignette -->
+    <!-- Slow-mo golden vignette & Lightning screen flash -->
     <div id="slowmo-vignette" class="hidden"></div>
+    <div id="lightning-flash"></div>
 
     <!-- Top Gameplay HUD -->
     <header id="hud" class="hud hidden">
@@ -72,6 +73,25 @@
       </div>
     </header>
 
+    <!-- Weather & Live Camera-Relative Wind Compass Pill -->
+    <div id="weather-pill" class="weather-pill hidden">
+      <div class="wp-main">
+        <span id="wp-icon" class="wp-icon">☀️</span>
+        <div class="wp-text">
+          <div id="wp-label" class="wp-label">Sunlit Morning</div>
+          <div id="wp-tags" class="wp-tags">DRY TURF</div>
+        </div>
+      </div>
+      <div id="wp-wind-box" class="wp-wind-box">
+        <div class="wind-dial" aria-label="Wind direction">
+          <svg id="wind-arrow" class="wind-arrow" viewBox="0 0 24 24" width="18" height="18" fill="none">
+            <path d="M12 3L18 13H14V21H10V13H6L12 3Z" fill="currentColor"/>
+          </svg>
+        </div>
+        <span id="wp-wind-mph" class="wp-wind-mph">CALM</span>
+      </div>
+    </div>
+
     <!-- Live Strike Callout & Toast -->
     <div id="strike-callout" class="strike-callout hidden">
       <div id="strike-label" class="strike-label">CRISP DRIVE</div>
@@ -91,6 +111,35 @@
       </div>
     </div>
 
+    <!-- Special Ball HUD Dock & Curve Ball Spin Control -->
+    <div id="special-hud" class="special-hud hidden">
+      <div id="curve-controls" class="curve-controls hidden">
+        <div class="curve-header">
+          <button id="btn-spin-left" class="curve-end-btn" type="button">↺ HOOK</button>
+          <span id="curve-readout" class="curve-readout">SLICE ↻ 60%</span>
+          <button id="btn-spin-right" class="curve-end-btn" type="button">SLICE ↻</button>
+        </div>
+        <input id="curve-slider" class="curve-slider" type="range" min="-100" max="100" step="5" value="60" aria-label="Curve spin amount" />
+      </div>
+
+      <div id="special-bag" class="special-bag">
+        <button id="btn-ball-curve" class="special-pill special-curve hidden" type="button">
+          <span class="sp-orb sp-orb-curve"></span>
+          <span class="sp-meta">
+            <span class="sp-name">Curve Ball</span>
+            <span id="status-ball-curve" class="sp-status">1 LEFT · TAP TO ARM</span>
+          </span>
+        </button>
+        <button id="btn-ball-cannon" class="special-pill special-cannon hidden" type="button">
+          <span class="sp-orb sp-orb-cannon"></span>
+          <span class="sp-meta">
+            <span class="sp-name">Cannon Ball</span>
+            <span id="status-ball-cannon" class="sp-status">1 LEFT · TAP TO ARM</span>
+          </span>
+        </button>
+      </div>
+    </div>
+
     <!-- Bottom Mode Hint -->
     <div id="bottom-hint" class="bottom-hint hidden">
       <div id="hint-text">Pull back for power • Slide left/right to aim • Release to shoot</div>
@@ -99,16 +148,35 @@
     <!-- Title Screen Overlay (over live 3D rotating pirate diorama) -->
     <section id="title-screen" class="overlay-screen">
       <div class="title-card">
-        <div class="title-eyebrow">PIRATE COVE · 18-HOLE 3D MINI-GOLF</div>
-        <h1 class="game-title">PIRATE<br/><span>GOLF</span></h1>
+        <div class="title-eyebrow">REALM I · PIRATE COVE · 18 HOLES</div>
+        <h1 class="game-title">GOLF<br/><span>REALMS</span></h1>
+        <div class="title-tagline">Mini Golf with a twist</div>
         <p class="title-desc">
-          Pull back anywhere to dial in shot power, slide left or right to line up your aim, and chart all 18 tropical pirate cove holes!
+          Pull back to aim, raid treasure chests for Curve &amp; Cannon Balls, and brave crosswinds, rain-slick greens, and moonlit lightning storms!
         </p>
         <div class="title-actions">
           <button id="btn-play" class="primary-btn">PLAY 18 HOLES</button>
           <button id="btn-title-holes" class="secondary-btn">SELECT HOLE</button>
         </div>
         <div id="best-score-banner" class="best-banner hidden"></div>
+      </div>
+    </section>
+
+    <!-- Special Ball Unlock & Explainer Modal -->
+    <section id="unlock-modal" class="overlay-screen hidden">
+      <div class="modal-card unlock-card">
+        <div id="unlock-badge" class="unlock-badge">
+          <div id="unlock-orb" class="unlock-orb"></div>
+        </div>
+        <div class="modal-kicker">PIRATE TREASURE FOUND!</div>
+        <h2 id="unlock-title" class="verdict-title unlock-title">CURVE BALL!</h2>
+        <div class="unlock-tag">SINGLE-USE SPECIAL BALL</div>
+        <p id="unlock-summary" class="unlock-summary"></p>
+        <ul id="unlock-steps" class="unlock-steps"></ul>
+        <div class="modal-actions">
+          <button id="btn-unlock-equip" class="primary-btn">EQUIP FOR NEXT SHOT</button>
+          <button id="btn-unlock-save" class="secondary-btn">SAVE IN BAG FOR LATER</button>
+        </div>
       </div>
     </section>
 
