@@ -1669,15 +1669,19 @@ export class GolfPhysics {
       const step = 0.85;
       for (let gx = s.x - halfW; gx <= s.x + halfW; gx += step) {
         for (let gz = s.z - halfD; gz <= s.z + halfD; gz += step) {
-          const hit = this.sampleSurface(gx, gz, (s.y0 + s.y1) * 0.5 + BALL_RADIUS);
+          const hit = queryGround(this.course, gx, (s.y0 + s.y1) * 0.5 + BALL_RADIUS, gz, this.openGates);
           if (!hit || hit.surf.type === 'water') continue;
           // Ensure surrounding 4 neighbors are also walkable (safe margin from ledges/water)
           const safeMargin = 0.42;
+          const n1 = queryGround(this.course, gx + safeMargin, hit.y + BALL_RADIUS, gz, this.openGates);
+          const n2 = queryGround(this.course, gx - safeMargin, hit.y + BALL_RADIUS, gz, this.openGates);
+          const n3 = queryGround(this.course, gx, hit.y + BALL_RADIUS, gz + safeMargin, this.openGates);
+          const n4 = queryGround(this.course, gx, hit.y + BALL_RADIUS, gz - safeMargin, this.openGates);
           if (
-            !this.sampleSurface(gx + safeMargin, gz, hit.y + BALL_RADIUS) ||
-            !this.sampleSurface(gx - safeMargin, gz, hit.y + BALL_RADIUS) ||
-            !this.sampleSurface(gx, gz + safeMargin, hit.y + BALL_RADIUS) ||
-            !this.sampleSurface(gx, gz - safeMargin, hit.y + BALL_RADIUS)
+            !n1 || n1.surf.type === 'water' ||
+            !n2 || n2.surf.type === 'water' ||
+            !n3 || n3.surf.type === 'water' ||
+            !n4 || n4.surf.type === 'water'
           ) {
             continue;
           }
@@ -1805,7 +1809,7 @@ export class GolfPhysics {
 
         const tryMove = (nx, nz) => {
           if (Math.hypot(nx - cup.x, nz - cup.z) < 0.56) return null;
-          const hit = this.sampleSurface(nx, nz, p.y + BALL_RADIUS);
+          const hit = queryGround(this.course, nx, p.y + BALL_RADIUS, nz, this.openGates);
           if (!hit || hit.surf.type === 'water') return null;
           if (Math.abs(hit.y - p.y) > 0.25) return null;
           return hit.y;
