@@ -720,8 +720,59 @@ export function createMaterialLibrary() {
       roughness: 0.42,
       metalness: 0.82,
     }),
+    magicBall: new THREE.MeshStandardMaterial({
+      map: createMagicBallTexture(),
+      normalMap: ballTex.normalMap,
+      normalScale: new THREE.Vector2(0.55, 0.55),
+      emissive: new THREE.Color('#10b981'),
+      emissiveIntensity: 0.42,
+      roughness: 0.15,
+      metalness: 0.38,
+    }),
     water: createWaterMaterial(),
   };
+}
+
+/** Iridescent emerald-gold celestial texture for the weather-defying Magic Ball */
+export function createMagicBallTexture() {
+  const size = 256;
+  const canvas = document.createElement('canvas');
+  canvas.width = size;
+  canvas.height = size;
+  const ctx = canvas.getContext('2d');
+
+  const grad = ctx.createLinearGradient(0, 0, size, size);
+  grad.addColorStop(0, '#059669');
+  grad.addColorStop(0.5, '#14b8a6');
+  grad.addColorStop(1, '#f59e0b');
+  ctx.fillStyle = grad;
+  ctx.fillRect(0, 0, size, size);
+
+  // Shimmering golden arcane ribbons & star flecks
+  for (let i = 0; i < 6; i++) {
+    ctx.strokeStyle = i % 2 === 0 ? 'rgba(255, 243, 176, 0.78)' : 'rgba(167, 243, 208, 0.65)';
+    ctx.lineWidth = i % 2 === 0 ? 10 : 6;
+    ctx.beginPath();
+    ctx.moveTo(0, i * 44);
+    ctx.bezierCurveTo(size * 0.35, i * 44 + 28, size * 0.65, i * 44 - 24, size, i * 44 + 14);
+    ctx.stroke();
+  }
+
+  const rng = createRng(888);
+  ctx.fillStyle = '#fffbeb';
+  for (let s = 0; s < 36; s++) {
+    const sx = rng() * size;
+    const sy = rng() * size;
+    const r = 1.8 + rng() * 2.6;
+    ctx.beginPath();
+    ctx.arc(sx, sy, r, 0, Math.PI * 2);
+    ctx.fill();
+  }
+
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
+  return tex;
 }
 
 /** Swirling arcane violet/cyan vortex texture for the Curve Ball */
@@ -1261,17 +1312,16 @@ export function createTreasureChest(scale = 1, rotY = 0) {
 }
 
 /**
- * Interactive Playable Loot Chest placed on the fairway.
- * Starts closed with a pulsing golden beacon ring & floating item preview orb;
- * pops smoothly open with a golden coin hoard when struck by the golf ball!
+ * Interactive Playable Mystery Loot Chest placed on the fairway.
+ * All chests look identical from the outside (no floating reveal above it!)
+ * so players cannot tell whether it holds a special ball or is an empty decoy until struck.
  */
 export function createLootChest(itemType = 'curve', rotY = 0) {
   const group = new THREE.Group();
-  const isCurve = itemType === 'curve';
-  const themeColor = isCurve ? '#c77dff' : '#ff6b35';
-  const accentColor = isCurve ? '#4cc9f0' : '#ffd166';
+  const isEmpty = itemType === 'empty';
 
   const woodMat = new THREE.MeshStandardMaterial({ color: '#5c2e14', roughness: 0.62 });
+  const darkInsideMat = new THREE.MeshStandardMaterial({ color: '#24140a', roughness: 0.92 });
   const goldMat = new THREE.MeshStandardMaterial({
     color: '#ffd859',
     emissive: '#d48906',
@@ -1279,12 +1329,13 @@ export function createLootChest(itemType = 'curve', rotY = 0) {
     roughness: 0.22,
     metalness: 0.82,
   });
+  // Unified mystery amber-gold clasp gem (never spoils what's inside!)
   const gemMat = new THREE.MeshStandardMaterial({
-    color: themeColor,
-    emissive: themeColor,
-    emissiveIntensity: 0.9,
+    color: '#ffe066',
+    emissive: '#f59f00',
+    emissiveIntensity: 0.85,
     roughness: 0.16,
-    metalness: 0.25,
+    metalness: 0.35,
   });
 
   const chestBody = new THREE.Group();
@@ -1298,7 +1349,7 @@ export function createLootChest(itemType = 'curve', rotY = 0) {
   base.receiveShadow = true;
   chestBody.add(base);
 
-  // Gleaming gold trim bands & glowing gem clasp
+  // Gleaming gold trim bands & mystery lockplate
   for (const sx of [-0.31, 0.31]) {
     const band = new THREE.Mesh(new THREE.BoxGeometry(0.075, 0.44, 0.54), goldMat);
     band.position.set(sx, 0.22, 0);
@@ -1312,11 +1363,17 @@ export function createLootChest(itemType = 'curve', rotY = 0) {
   claspGem.position.set(0, 0.32, 0.31);
   chestBody.add(claspGem);
 
-  // Inner gold coin mound (revealed when lid flips open)
-  const coinMound = new THREE.Mesh(new THREE.SphereGeometry(0.29, 10, 8), goldMat);
-  coinMound.scale.set(1.12, 0.46, 0.7);
-  coinMound.position.set(0, 0.4, 0);
-  chestBody.add(coinMound);
+  // Interior: empty dark hollow for decoys, or gleaming gold coin mound for real loot!
+  if (isEmpty) {
+    const hollow = new THREE.Mesh(new THREE.BoxGeometry(0.64, 0.04, 0.38), darkInsideMat);
+    hollow.position.set(0, 0.415, 0);
+    chestBody.add(hollow);
+  } else {
+    const coinMound = new THREE.Mesh(new THREE.SphereGeometry(0.29, 10, 8), goldMat);
+    coinMound.scale.set(1.12, 0.46, 0.7);
+    coinMound.position.set(0, 0.4, 0);
+    chestBody.add(coinMound);
+  }
 
   // Hinged domed lid (starts closed at rotation.x = 0, opens to -1.18)
   const lidPivot = new THREE.Group();
@@ -1344,9 +1401,9 @@ export function createLootChest(itemType = 'curve', rotY = 0) {
   }
   chestBody.add(lidPivot);
 
-  // Pulsing ground beacon ring around the playable chest
+  // Unified golden pulsing ground beacon ring (no spoiler colors!)
   const ringMat = new THREE.MeshBasicMaterial({
-    color: accentColor,
+    color: '#ffd166',
     transparent: true,
     opacity: 0.72,
     side: THREE.DoubleSide,
@@ -1357,49 +1414,6 @@ export function createLootChest(itemType = 'curve', rotY = 0) {
   beaconRing.position.y = 0.02;
   group.add(beaconRing);
 
-  // Floating miniature item preview hovering above the chest
-  const previewGroup = new THREE.Group();
-  previewGroup.position.set(0, 1.08, 0);
-  if (isCurve) {
-    const orb = new THREE.Mesh(
-      new THREE.SphereGeometry(0.15, 16, 12),
-      new THREE.MeshStandardMaterial({
-        color: '#9d4edd',
-        emissive: '#7b2cbf',
-        emissiveIntensity: 0.75,
-        roughness: 0.2,
-      })
-    );
-    const swirl = new THREE.Mesh(
-      new THREE.TorusGeometry(0.23, 0.028, 8, 22),
-      new THREE.MeshBasicMaterial({ color: '#4cc9f0' })
-    );
-    swirl.rotation.x = Math.PI * 0.35;
-    previewGroup.add(orb, swirl);
-  } else {
-    const cball = new THREE.Mesh(
-      new THREE.SphereGeometry(0.16, 14, 12),
-      new THREE.MeshStandardMaterial({
-        color: '#25292e',
-        roughness: 0.4,
-        metalness: 0.85,
-      })
-    );
-    const fuse = new THREE.Mesh(
-      new THREE.CylinderGeometry(0.022, 0.026, 0.14, 6),
-      new THREE.MeshStandardMaterial({ color: '#c49d68', roughness: 0.9 })
-    );
-    fuse.position.set(0, 0.18, 0);
-    fuse.rotation.z = -0.25;
-    const spark = new THREE.Mesh(
-      new THREE.OctahedronGeometry(0.06, 0),
-      new THREE.MeshBasicMaterial({ color: '#ff922b' })
-    );
-    spark.position.set(0.03, 0.26, 0);
-    previewGroup.add(cball, fuse, spark);
-  }
-  group.add(previewGroup);
-
   let opened = false;
   let lidAngle = 0;
 
@@ -1409,7 +1423,6 @@ export function createLootChest(itemType = 'curve', rotY = 0) {
       lidAngle = isOpen ? -1.18 : 0;
       lidPivot.rotation.x = lidAngle;
       beaconRing.visible = !isOpen;
-      previewGroup.visible = !isOpen;
     }
   };
 
@@ -1422,8 +1435,6 @@ export function createLootChest(itemType = 'curve', rotY = 0) {
       const pulse = 1 + Math.sin(realTime * 4.2) * 0.09;
       beaconRing.scale.setScalar(pulse);
       ringMat.opacity = 0.45 + Math.sin(realTime * 4.2) * 0.28;
-      previewGroup.position.y = 1.06 + Math.sin(realTime * 3.4) * 0.11;
-      previewGroup.rotation.y = realTime * 1.9;
       chestBody.scale.set(
         1 + Math.sin(realTime * 3.2) * 0.025,
         1 - Math.sin(realTime * 3.2) * 0.025,
@@ -1431,7 +1442,6 @@ export function createLootChest(itemType = 'curve', rotY = 0) {
       );
     } else {
       beaconRing.visible = false;
-      previewGroup.visible = false;
       chestBody.scale.set(1, 1, 1);
     }
   };

@@ -505,6 +505,9 @@ export class ProceduralAudio {
     } else if (type === 'cannon') {
       osc.frequency.setValueAtTime(220, t);
       osc.frequency.exponentialRampToValueAtTime(95, t + 0.12);
+    } else if (type === 'magic') {
+      osc.frequency.setValueAtTime(523.25, t);
+      osc.frequency.exponentialRampToValueAtTime(1046.5, t + 0.18);
     } else {
       osc.frequency.setValueAtTime(520, t);
       osc.frequency.exponentialRampToValueAtTime(360, t + 0.08);
@@ -610,5 +613,92 @@ export class ProceduralAudio {
     osc.stop(t + 0.32);
 
     this.playThunder(true);
+  }
+
+  /** Playful descending hollow creak when opening an empty decoy chest */
+  playEmptyChest() {
+    this.vibrate([12, 30, 18]);
+    if (this.muted) return;
+    this.unlock();
+    if (!this.ctx) return;
+
+    const t = this.ctx.currentTime;
+    const notes = [330, 277.18, 220];
+    notes.forEach((freq, idx) => {
+      const start = t + idx * 0.11;
+      const osc = this.ctx.createOscillator();
+      osc.type = 'triangle';
+      osc.frequency.setValueAtTime(freq, start);
+      osc.frequency.exponentialRampToValueAtTime(freq * 0.88, start + 0.12);
+      const g = this.ctx.createGain();
+      g.gain.setValueAtTime(0.14, start);
+      g.gain.exponentialRampToValueAtTime(0.001, start + 0.16);
+      osc.connect(g);
+      g.connect(this.ctx.destination);
+      osc.start(start);
+      osc.stop(start + 0.18);
+    });
+  }
+
+  /** Shimmering emerald-gold arcane chime for Magic Ball strike / storm shield */
+  playMagicShimmer() {
+    this.vibrate([14, 18, 22]);
+    if (this.muted) return;
+    this.unlock();
+    if (!this.ctx) return;
+
+    const t = this.ctx.currentTime;
+    const notes = [659.25, 880, 1174.66, 1567.98];
+    notes.forEach((freq, idx) => {
+      const start = t + idx * 0.045;
+      const osc = this.ctx.createOscillator();
+      osc.type = 'sine';
+      osc.frequency.setValueAtTime(freq, start);
+      const g = this.ctx.createGain();
+      g.gain.setValueAtTime(0.001, start);
+      g.gain.linearRampToValueAtTime(0.12, start + 0.015);
+      g.gain.exponentialRampToValueAtTime(0.001, start + 0.36);
+      osc.connect(g);
+      g.connect(this.ctx.destination);
+      osc.start(start);
+      osc.stop(start + 0.38);
+    });
+  }
+
+  /** Heavy splintering timber crash when haunted ship wreckage slams onto the deck */
+  playWreckageCrash() {
+    this.vibrate([22, 18, 30]);
+    if (this.muted || !this.ctx) return;
+    const t = this.ctx.currentTime;
+
+    // Low hollow wooden deck thud
+    const thud = this.ctx.createOscillator();
+    thud.type = 'triangle';
+    thud.frequency.setValueAtTime(140, t);
+    thud.frequency.exponentialRampToValueAtTime(44, t + 0.22);
+    const tg = this.ctx.createGain();
+    tg.gain.setValueAtTime(0.28, t);
+    tg.gain.exponentialRampToValueAtTime(0.001, t + 0.25);
+    thud.connect(tg);
+    tg.connect(this.ctx.destination);
+    thud.start(t);
+    thud.stop(t + 0.26);
+
+    // Splintering wood crack noise
+    const src = this.ctx.createBufferSource();
+    src.buffer = this.noiseBuffer;
+    const filter = this.ctx.createBiquadFilter();
+    filter.type = 'bandpass';
+    filter.frequency.setValueAtTime(720, t);
+    filter.frequency.exponentialRampToValueAtTime(240, t + 0.22);
+    filter.Q.value = 1.2;
+    const ng = this.ctx.createGain();
+    ng.gain.setValueAtTime(0.26, t);
+    ng.gain.exponentialRampToValueAtTime(0.001, t + 0.24);
+    src.connect(filter);
+    filter.connect(ng);
+    ng.connect(this.ctx.destination);
+    src.start(t);
+    src.stop(t + 0.26);
   }
 }

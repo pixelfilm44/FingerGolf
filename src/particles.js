@@ -151,9 +151,25 @@ export class ParticleSystem {
   }
 
   emitTreasureOpen(pos, itemType = 'curve') {
+    if (itemType === 'empty') {
+      // Dusty cobweb puff for decoy empty chests!
+      this.spawnBurst(pos, {
+        count: 16,
+        colors: ['#868e96', '#adb5bd', '#495057'],
+        speed: 2.2,
+        up: 2.8,
+        life: 0.72,
+        shape: 'sphere',
+        gravity: 4.5,
+        scale: 0.95,
+      });
+      return;
+    }
     const themeCols =
       itemType === 'curve'
         ? ['#ffd859', '#c77dff', '#4cc9f0', '#fff3bf']
+        : itemType === 'magic'
+        ? ['#34d399', '#fde047', '#6ee7b7', '#ffffff']
         : ['#ffd859', '#ff6b35', '#ff922b', '#fff3bf'];
     this.spawnBurst(pos, {
       count: 34,
@@ -164,6 +180,43 @@ export class ParticleSystem {
       shape: 'box',
       gravity: 11,
       scale: 1.05,
+    });
+  }
+
+  emitMagicSparkle(pos) {
+    this.spawnBurst(pos, {
+      count: 2,
+      colors: ['#34d399', '#fde047', '#ffffff'],
+      speed: 1.0,
+      up: 1.4,
+      life: 0.48,
+      shape: 'sphere',
+      gravity: 1.2,
+      scale: 0.65,
+    });
+  }
+
+  emitWreckageCrash(pos) {
+    // Splintered dark ship timber + eerie ghostly deck dust
+    this.spawnBurst(pos, {
+      count: 20,
+      colors: ['#5c361d', '#3b2416', '#8c6239'],
+      speed: 4.4,
+      up: 4.8,
+      life: 0.78,
+      shape: 'box',
+      gravity: 13,
+      scale: 1.05,
+    });
+    this.spawnBurst(pos, {
+      count: 10,
+      colors: ['#5eead4', '#94a3b8', '#cbd5e1'],
+      speed: 2.6,
+      up: 2.4,
+      life: 0.65,
+      shape: 'sphere',
+      gravity: 3.5,
+      scale: 0.9,
     });
   }
 

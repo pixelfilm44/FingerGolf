@@ -522,6 +522,237 @@ function buildPendulum(m, mats) {
   return { root, swingGroup, axis };
 }
 
+/** Build sculpted open-cutaway Haunted Ghost Galleon Hull framing Hole 18 */
+function buildHauntedShipHull(mats) {
+  const group = new THREE.Group();
+  const hullDark = new THREE.MeshStandardMaterial({ color: '#2b1d16', roughness: 0.86, flatShading: true });
+  const hullMid = new THREE.MeshStandardMaterial({ color: '#3f2a1e', roughness: 0.82, flatShading: true });
+  const ghostGlow = new THREE.MeshStandardMaterial({
+    color: '#5eead4',
+    emissive: '#14b8a6',
+    emissiveIntensity: 1.2,
+    roughness: 0.2,
+  });
+
+  // Tapered ship hull deck apron & lower hull
+  const hullShape = new THREE.Shape();
+  hullShape.moveTo(-3.9, -13.0);
+  hullShape.lineTo(3.9, -13.0);
+  hullShape.lineTo(4.35, -3.5);
+  hullShape.lineTo(4.35, 6.2);
+  hullShape.lineTo(3.75, 11.4);
+  hullShape.lineTo(0, 14.8); // Sharp ship prow at z = -14.8 (shape +Y maps to -Z after rotateX)
+  hullShape.lineTo(-3.75, 11.4);
+  hullShape.lineTo(-4.35, 6.2);
+  hullShape.lineTo(-4.35, -3.5);
+  hullShape.closePath();
+
+  const hullGeo = new THREE.ExtrudeGeometry(hullShape, {
+    depth: 1.55,
+    bevelEnabled: true,
+    bevelThickness: 0.16,
+    bevelSize: 0.14,
+    bevelSegments: 2,
+  });
+  hullGeo.rotateX(-Math.PI / 2);
+  hullGeo.translate(0, -1.78, 0);
+  const hullMesh = new THREE.Mesh(hullGeo, hullDark);
+  hullMesh.receiveShadow = true;
+  hullMesh.castShadow = true;
+  group.add(hullMesh);
+
+  // Tapered underside keel spine
+  const keel = new THREE.Mesh(new THREE.BoxGeometry(1.1, 1.35, 25.5), hullDark);
+  keel.position.set(0, -2.35, -0.5);
+  keel.castShadow = true;
+  group.add(keel);
+
+  // Ornate bowsprit spar jutting out the front prow
+  const bowsprit = new THREE.Mesh(new THREE.CylinderGeometry(0.1, 0.22, 5.2, 8), hullMid);
+  bowsprit.rotation.x = Math.PI / 2 - 0.28;
+  bowsprit.position.set(0, 1.55, -15.6);
+  bowsprit.castShadow = true;
+  group.add(bowsprit);
+
+  // Raised stern castle frame & glowing ghostly stern windows behind the tee
+  const sternWall = new THREE.Mesh(new THREE.BoxGeometry(7.2, 1.65, 0.45), hullMid);
+  sternWall.position.set(0, 0.65, 12.6);
+  sternWall.castShadow = true;
+  group.add(sternWall);
+  for (const wx of [-2.1, -0.7, 0.7, 2.1]) {
+    const win = new THREE.Mesh(new THREE.BoxGeometry(0.72, 0.62, 0.52), ghostGlow);
+    win.position.set(wx, 0.75, 12.6);
+    group.add(win);
+  }
+
+  // 6 pairs of open-cutaway curved ship ribs framing port & starboard gunwales
+  // (open overhead so the camera has a crystal-clear unobstructed view of the deck!)
+  const ribZPositions = [10.0, 5.8, 1.6, -2.6, -6.6, -10.2];
+  const lanterns = [];
+  let ghostLights = 0;
+
+  for (let i = 0; i < ribZPositions.length; i++) {
+    const rz = ribZPositions[i];
+    const baseY = rz < -3.8 ? 0.85 : 0;
+    const xOut = rz < -9.5 ? 3.35 : 3.72;
+
+    for (const side of [-1, 1]) {
+      const rib = new THREE.Group();
+      rib.position.set(side * xOut, baseY, rz);
+
+      // Lower upright timber
+      const post = new THREE.Mesh(new THREE.BoxGeometry(0.32, 1.9, 0.34), hullMid);
+      post.position.set(0, 0.88, 0);
+      post.rotation.z = -side * 0.14;
+      post.castShadow = true;
+      rib.add(post);
+
+      // Upper inward-curving cutaway rafter stub
+      const arch = new THREE.Mesh(new THREE.BoxGeometry(0.28, 1.35, 0.3), hullDark);
+      arch.position.set(-side * 0.38, 2.22, 0);
+      arch.rotation.z = side * 0.56;
+      arch.castShadow = true;
+      rib.add(arch);
+
+      // Iron rib strap
+      const strap = new THREE.Mesh(new THREE.BoxGeometry(0.38, 0.16, 0.38), mats.iron);
+      strap.position.set(-side * 0.08, 1.68, 0);
+      rib.add(strap);
+
+      // Swaying ghostly emerald lantern on alternating ribs
+      if (i % 2 === 0) {
+        const lPivot = new THREE.Group();
+        lPivot.position.set(-side * 0.65, 2.48, 0);
+
+        const chain = new THREE.Mesh(new THREE.CylinderGeometry(0.02, 0.02, 0.45, 5), mats.iron);
+        chain.position.y = -0.22;
+        lPivot.add(chain);
+
+        const housing = new THREE.Mesh(new THREE.CylinderGeometry(0.14, 0.11, 0.32, 6), ghostGlow);
+        housing.position.y = -0.54;
+        lPivot.add(housing);
+
+        const cap = new THREE.Mesh(new THREE.ConeGeometry(0.18, 0.14, 6), mats.iron);
+        cap.position.y = -0.35;
+        lPivot.add(cap);
+
+        if (ghostLights < 2 && side === (i === 0 ? -1 : 1)) {
+          const pt = new THREE.PointLight('#2dd4bf', 2.6, 13.0, 1.5);
+          pt.position.set(0, -0.6, 0);
+          lPivot.add(pt);
+          ghostLights++;
+        }
+
+        rib.add(lPivot);
+        lanterns.push({ pivot: lPivot, phase: i * 1.4 + side });
+      }
+
+      group.add(rib);
+    }
+  }
+
+  return { group, lanterns };
+}
+
+/** Build a falling haunted ship wreckage obstacle mesh (barrel, beam, crate, or keg) */
+function buildFallingObstacleMesh(obs, mats) {
+  const root = new THREE.Group();
+  const baseY = obs.y ?? 0;
+
+  if (obs.kind === 'barrel') {
+    const barrels = createBarrelCluster(1.12, Math.round(Math.abs(obs.x * 17 + obs.z * 31)));
+    root.add(barrels);
+    root.position.set(obs.x, baseY, obs.z);
+  } else if (obs.kind === 'keg') {
+    const keg = buildBumper({ x: 0, y: 0, z: 0, r: obs.r ?? 0.48 }, mats);
+    root.add(keg);
+    root.position.set(obs.x, baseY, obs.z);
+  } else if (obs.kind === 'crate') {
+    const w = obs.w ?? 1.25;
+    const d = obs.d ?? 1.05;
+    const h = obs.h ?? 0.72;
+    const body = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), mats.darkWood);
+    body.position.y = h * 0.5;
+    body.castShadow = true;
+    body.receiveShadow = true;
+    root.add(body);
+
+    // Diagonal wood cross-brace & iron corner straps
+    const brace = new THREE.Mesh(new THREE.BoxGeometry(w + 0.04, 0.11, d + 0.04), mats.wallCap);
+    brace.position.y = h * 0.5;
+    root.add(brace);
+
+    const ironTrim = new THREE.Mesh(new THREE.BoxGeometry(w + 0.05, 0.09, d + 0.05), mats.iron);
+    ironTrim.position.y = h - 0.07;
+    root.add(ironTrim);
+
+    // Subtle cursed emerald rune clasp on top
+    const rune = new THREE.Mesh(
+      new THREE.OctahedronGeometry(0.1, 0),
+      new THREE.MeshStandardMaterial({
+        color: '#5eead4',
+        emissive: '#14b8a6',
+        emissiveIntensity: 0.9,
+        roughness: 0.2,
+      })
+    );
+    rune.position.y = h + 0.08;
+    root.add(rune);
+
+    root.position.set(obs.x, baseY, obs.z);
+  } else if (obs.kind === 'beam') {
+    const dx = obs.x2 - obs.x1;
+    const dz = obs.z2 - obs.z1;
+    const len = Math.hypot(dx, dz);
+    const thick = obs.thick ?? 0.34;
+    const h = obs.h ?? 0.52;
+
+    const beam = new THREE.Mesh(new THREE.BoxGeometry(len, h, thick), mats.darkWood);
+    beam.position.y = h * 0.5;
+    beam.castShadow = true;
+    beam.receiveShadow = true;
+    root.add(beam);
+
+    // Iron bands near both ends of the fallen mast beam
+    for (const endFrac of [-0.36, 0.36]) {
+      const band = new THREE.Mesh(new THREE.BoxGeometry(0.14, h + 0.04, thick + 0.05), mats.iron);
+      band.position.set(len * endFrac, h * 0.5, 0);
+      root.add(band);
+    }
+
+    root.position.set((obs.x1 + obs.x2) * 0.5, baseY, (obs.z1 + obs.z2) * 0.5);
+    root.rotation.y = -Math.atan2(dz, dx);
+  }
+
+  // Impact drop shadow ring on the deck while falling
+  const shadowR = obs.kind === 'beam' ? 0.95 : obs.kind === 'crate' ? 0.82 : 0.62;
+  const shadowMat = new THREE.MeshBasicMaterial({
+    color: '#070b12',
+    transparent: true,
+    opacity: 0.55,
+    depthWrite: false,
+  });
+  const shadowDisc = new THREE.Mesh(new THREE.CircleGeometry(shadowR, 20), shadowMat);
+  shadowDisc.rotation.x = -Math.PI / 2;
+  const cx = obs.kind === 'beam' ? (obs.x1 + obs.x2) * 0.5 : obs.x;
+  const cz = obs.kind === 'beam' ? (obs.z1 + obs.z2) * 0.5 : obs.z;
+  shadowDisc.position.set(cx, baseY + 0.025, cz);
+  shadowDisc.visible = false;
+
+  root.visible = false;
+  return {
+    def: obs,
+    mesh: root,
+    shadowDisc,
+    shadowMat,
+    baseY,
+    state: 'hidden', // 'hidden' | 'falling' | 'landed' | 'smashed'
+    dropElapsed: 0,
+    squash: 0,
+    onLanded: null,
+  };
+}
+
 /** Build entire 3D pirate island diorama group for a hole */
 export function buildCourseDiorama(course, mats, openedChestIndices = new Set()) {
   const root = new THREE.Group();
@@ -529,10 +760,18 @@ export function buildCourseDiorama(course, mats, openedChestIndices = new Set())
   const bumperMeshes = [];
   const moverRefs = [];
   const chestRefs = [];
+  const fallingRefs = [];
   const torchProps = [];
+  let ghostLanterns = [];
 
-  // 1. Floating island sculpted rock/soil base
-  root.add(buildFloatingIslandBase(course.island, course.cup, mats, course.id));
+  // 1. Floating island base — OR open-cutaway Haunted Ghost Galleon Hull!
+  if (course.hauntedShip) {
+    const ship = buildHauntedShipHull(mats);
+    root.add(ship.group);
+    ghostLanterns = ship.lanterns;
+  } else {
+    root.add(buildFloatingIslandBase(course.island, course.cup, mats, course.id));
+  }
 
   // 2. Surfaces
   for (const surf of course.surfaces) {
@@ -628,6 +867,16 @@ export function buildCourseDiorama(course, mats, openedChestIndices = new Set())
       }
       root.add(chestMesh);
       chestRefs.push(chestMesh);
+    });
+  }
+
+  // 5c. Pre-built Haunted Ship Falling Wreckage Obstacles (hidden until dropped!)
+  if (course.fallingObstacles && course.fallingObstacles.length > 0) {
+    course.fallingObstacles.forEach((obs) => {
+      const ref = buildFallingObstacleMesh(obs, mats);
+      root.add(ref.mesh);
+      root.add(ref.shadowDisc);
+      fallingRefs.push(ref);
     });
   }
 
@@ -778,10 +1027,50 @@ export function buildCourseDiorama(course, mats, openedChestIndices = new Set())
   }
 
   // Per-frame diorama updater
-  const update = (courseTime, realTime, ballPos) => {
+  const update = (courseTime, realTime, ballPos, dt = 0.016) => {
     mats.water.uniforms.uTime.value = realTime;
     for (const bm of boostMeshes) {
       bm.material.map.offset.y = -(realTime * 1.45) % 1;
+    }
+
+    // Sway haunted ship ghostly lanterns
+    for (const gl of ghostLanterns) {
+      gl.pivot.rotation.z = Math.sin(realTime * 1.9 + gl.phase) * 0.12;
+      gl.pivot.rotation.x = Math.cos(realTime * 1.5 + gl.phase) * 0.08;
+    }
+
+    // Animate falling haunted ship wreckage dropping from the rafters
+    for (let i = 0; i < fallingRefs.length; i++) {
+      const fr = fallingRefs[i];
+      if (fr.state === 'falling') {
+        fr.dropElapsed += dt;
+        const dur = 0.42;
+        const u = Math.min(1, fr.dropElapsed / dur);
+        // Accelerating gravity fall
+        const dropHeight = (1 - u * u) * 9.5;
+        fr.mesh.position.y = fr.baseY + dropHeight;
+        fr.shadowDisc.visible = true;
+        fr.shadowDisc.scale.setScalar(0.35 + u * 0.7);
+        fr.shadowMat.opacity = 0.18 + u * 0.48;
+
+        if (u >= 1) {
+          fr.state = 'landed';
+          fr.mesh.position.y = fr.baseY;
+          fr.shadowDisc.visible = false;
+          fr.squash = 1.0;
+          const cb = fr.onLanded;
+          fr.onLanded = null;
+          cb?.(i);
+        }
+      } else if (fr.state === 'landed' && fr.squash > 0.001) {
+        fr.squash *= 0.82;
+        const s = fr.squash;
+        fr.mesh.scale.set(1 + s * 0.22, 1 - s * 0.18, 1 + s * 0.22);
+        if (fr.squash <= 0.002) {
+          fr.squash = 0;
+          fr.mesh.scale.set(1, 1, 1);
+        }
+      }
     }
 
     // Animate moving pirate mechanisms in exact sync with physics courseTime
@@ -861,5 +1150,35 @@ export function buildCourseDiorama(course, mats, openedChestIndices = new Set())
     }
   };
 
-  return { root, update, pulseBumper, openChest, smashBumper, smashMover };
+  const dropFallingObstacle = (index, onLanded) => {
+    const fr = fallingRefs[index];
+    if (!fr || fr.state !== 'hidden') return false;
+    fr.state = 'falling';
+    fr.dropElapsed = 0;
+    fr.onLanded = onLanded;
+    fr.mesh.visible = true;
+    fr.mesh.position.y = fr.baseY + 9.5;
+    fr.shadowDisc.visible = true;
+    return true;
+  };
+
+  const smashFallingObstacle = (index) => {
+    const fr = fallingRefs[index];
+    if (fr) {
+      fr.state = 'smashed';
+      fr.mesh.visible = false;
+      fr.shadowDisc.visible = false;
+    }
+  };
+
+  return {
+    root,
+    update,
+    pulseBumper,
+    openChest,
+    smashBumper,
+    smashMover,
+    dropFallingObstacle,
+    smashFallingObstacle,
+  };
 }

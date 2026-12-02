@@ -543,6 +543,9 @@ export const COURSES = [
       { x1: -2.8, z1: -6.2, x2: 2.8, z2: -6.2, y: 0 },
     ],
     bumpers: [],
+    chests: [
+      { x: -1.5, y: 0, z: 3.4, r: 0.52, item: 'empty', rot: 0.45 },
+    ],
     movers: [
       {
         kind: 'pendulum',
@@ -620,6 +623,9 @@ export const COURSES = [
     bumpers: [
       { x: 0.7, y: 0, z: -0.55, r: 0.4, bounce: 1.25 },
       { x: -0.7, y: 0, z: 0.55, r: 0.4, bounce: 1.25 },
+    ],
+    chests: [
+      { x: 3.6, y: 0, z: 2.0, r: 0.52, item: 'magic', rot: -0.5 },
     ],
     movers: [],
     scenery: [
@@ -816,6 +822,9 @@ export const COURSES = [
     bumpers: [
       { x: -1.4, y: 0.85, z: 0.85, r: 0.44, bounce: 1.25 },
       { x: 1.4, y: 0.85, z: 0.85, r: 0.44, bounce: 1.25 },
+    ],
+    chests: [
+      { x: 1.55, y: 0, z: 5.5, r: 0.52, item: 'empty', rot: -0.5 },
     ],
     movers: [
       {
@@ -1073,122 +1082,111 @@ export const COURSES = [
   },
 
   // =========================================================================
-  // HOLE 18: Blackbeard's Hoard (Par 5) — Epic 18th-Hole Pirate Grand Finale!
+  // HOLE 18: The Ghost Galleon (Long Par 5) — Inside a Haunted Ship!
+  // Wreckage crashes down from the rafters after every stroke, tightening
+  // the deck while always preserving a navigable path to the captain's cup!
   // =========================================================================
   {
     id: 18,
-    name: "Blackbeard's Hoard",
+    name: 'The Ghost Galleon',
     par: 5,
-    hint: 'Past the anchor bridge, capstan fort & turbo plank to Blackbeard’s treasure!',
-    tee: { x: -3.4, y: 0, z: 7.5 },
-    cup: { x: 3.2, y: 0.1, z: -11.3, radius: 0.36 },
-    camera: { yaw: 0.32, pitch: 0.72, distance: 22.0, target: [0.0, 0.4, -2.0] },
-    island: { cx: 0.0, cz: -1.8, rx: 8.6, rz: 13.8, baseY: -0.78 },
+    hauntedShip: true,
+    hint: 'Inside the Haunted Galleon — wreckage falls after every stroke! Reach the bow fast!',
+    tee: { x: 0, y: 0, z: 10.6 },
+    cup: { x: 0, y: 0.85, z: -10.8, radius: 0.36 },
+    camera: { yaw: 0.24, pitch: 0.72, distance: 21.5, target: [0.0, 0.45, 2.5] },
+    island: { cx: 0.0, cz: -0.2, rx: 6.2, rz: 14.5, baseY: -0.35 },
     surfaces: [
-      // Lagoon framing anchor bridge & treasure island
-      { type: 'water', x: -3.4, z: 3.1, w: 7.4, d: 4.8, y0: -0.52, y1: -0.52 },
-      { type: 'water', x: -1.6, z: -9.8, w: 6.4, d: 6.4, y0: -0.52, y1: -0.52 },
-      // Stage 1: Harbor Dock Tee
-      { type: 'green', x: -3.4, z: 7.4, w: 4.2, d: 3.4, y0: 0, y1: 0 },
-      // Stage 2: Swinging Anchor Timber Bridge
-      { type: 'wood', x: -3.4, z: 3.1, w: 2.8, d: 5.4, y0: 0, y1: 0 },
-      // Stage 3: Uphill Fort Ramp
-      { type: 'green', x: -3.4, z: -0.7, w: 3.4, d: 2.2, y0: 0.75, y1: 0, slopeAxis: 'z' },
-      // Stage 4: Skull Fort Capstan Courtyard
-      { type: 'green', x: -0.2, z: -4.0, w: 9.8, d: 4.4, y0: 0.75, y1: 0.75 },
-      { type: 'sand', x: 0.7, z: -2.4, w: 2.0, d: 1.2, y0: 0.75, y1: 0.75 },
-      // Stage 5: Turbo Downhill Gangplank to Treasure Island
-      { type: 'wood', x: 3.2, z: -7.5, w: 2.8, d: 2.6, y0: 0.1, y1: 0.75, slopeAxis: 'z' },
+      // Stage 1: Aft Cargo Hold (Tee)
+      { type: 'wood', x: 0, z: 8.75, w: 5.6, d: 6.5, y0: 0, y1: 0 },
+      // Stage 2: Mid-Ship Gun Deck + fast timber runner
+      { type: 'wood', x: 0, z: 2.0, w: 6.4, d: 7.0, y0: 0, y1: 0 },
+      { type: 'fast', x: 0, z: 2.0, w: 2.0, d: 5.4, y0: 0, y1: 0 },
+      // Stage 3: Quarterdeck Companionway Ramp
+      { type: 'wood', x: 0, z: -3.0, w: 4.4, d: 3.0, y0: 0.85, y1: 0, slopeAxis: 'z' },
+      // Stage 4: Captain's Quarterdeck (Tapered Ship Bow)
       {
-        type: 'boost',
-        x: 3.2,
-        z: -7.4,
-        w: 1.5,
-        d: 1.8,
-        y0: 0.24,
-        y1: 0.69,
-        slopeAxis: 'z',
-        boostDir: [0, -1],
-        boostForce: 8.5,
+        type: 'green',
+        x: 0,
+        z: -8.5,
+        w: 6.0,
+        d: 8.0,
+        y0: 0.85,
+        y1: 0.85,
+        poly: [
+          [-3.0, -4.5],
+          [3.0, -4.5],
+          [3.0, -10.5],
+          [1.5, -12.5],
+          [-1.5, -12.5],
+          [-3.0, -10.5],
+        ],
       },
-      // Stage 6: Blackbeard's Treasure Island Green
-      { type: 'green', x: 3.2, z: -11.0, w: 5.2, d: 4.4, y0: 0.1, y1: 0.1 },
     ],
     walls: [
-      // Stage 1: Dock walls
-      { x1: -5.5, z1: 9.1, x2: -1.3, z2: 9.1, y: 0 },
-      { x1: -5.5, z1: 9.1, x2: -5.5, z2: 5.7, y: 0 },
-      { x1: -1.3, z1: 9.1, x2: -1.3, z2: 5.7, y: 0 },
-      { x1: -5.5, z1: 5.7, x2: -4.8, z2: 5.7, y: 0 },
-      { x1: -1.3, z1: 5.7, x2: -2.0, z2: 5.7, y: 0 },
-      // Stage 2: Bridge rails
-      { x1: -4.8, z1: 5.7, x2: -4.8, z2: 0.4, y: 0, h: 0.36 },
-      { x1: -2.0, z1: 5.7, x2: -2.0, z2: 0.4, y: 0, h: 0.36 },
-      // Stage 3: Uphill ramp walls
-      { x1: -5.1, z1: 0.4, x2: -4.8, z2: 0.4, y: 0 },
-      { x1: -2.0, z1: 0.4, x2: -1.7, z2: 0.4, y: 0 },
-      { x1: -5.1, z1: 0.4, x2: -5.1, z2: -1.8, y: 0, h: 1.25 },
-      { x1: -1.7, z1: 0.4, x2: -1.7, z2: -1.8, y: 0, h: 1.25 },
-      // Stage 4: Fort Courtyard with 45° bouncy back-left corner
-      { x1: -5.1, z1: -1.8, x2: -5.1, z2: -4.6, y: 0.75 },
-      { x1: -5.1, z1: -4.6, x2: -3.5, z2: -6.2, y: 0.75, bouncy: true },
-      { x1: -3.5, z1: -6.2, x2: 1.8, z2: -6.2, y: 0.75 },
-      { x1: -1.7, z1: -1.8, x2: 4.7, z2: -1.8, y: 0.75 },
-      { x1: 4.7, z1: -1.8, x2: 4.7, z2: -6.2, y: 0.75 },
-      { x1: 4.7, z1: -6.2, x2: 4.6, z2: -6.2, y: 0.75 },
-      // Stage 5: Downhill plank rails
-      { x1: 1.8, z1: -6.2, x2: 1.8, z2: -8.8, y: 0.1, h: 1.1 },
-      { x1: 4.6, z1: -6.2, x2: 4.6, z2: -8.8, y: 0.1, h: 1.1 },
-      // Stage 6: Treasure Island Green walls
-      { x1: 0.6, z1: -8.8, x2: 1.8, z2: -8.8, y: 0.1 },
-      { x1: 4.6, z1: -8.8, x2: 5.8, z2: -8.8, y: 0.1 },
-      { x1: 0.6, z1: -8.8, x2: 0.6, z2: -13.2, y: 0.1 },
-      { x1: 5.8, z1: -8.8, x2: 5.8, z2: -13.2, y: 0.1 },
-      { x1: 0.6, z1: -13.2, x2: 5.8, z2: -13.2, y: 0.1 },
+      // Aft Cargo Hold gunwales
+      { x1: -2.8, z1: 12.0, x2: 2.8, z2: 12.0, y: 0 },
+      { x1: -2.8, z1: 12.0, x2: -2.8, z2: 5.5, y: 0 },
+      { x1: 2.8, z1: 12.0, x2: 2.8, z2: 5.5, y: 0 },
+      // Step-out shoulders to Gun Deck
+      { x1: -2.8, z1: 5.5, x2: -3.2, z2: 5.5, y: 0 },
+      { x1: 2.8, z1: 5.5, x2: 3.2, z2: 5.5, y: 0 },
+      // Mid Gun Deck gunwales
+      { x1: -3.2, z1: 5.5, x2: -3.2, z2: -1.5, y: 0 },
+      { x1: 3.2, z1: 5.5, x2: 3.2, z2: -1.5, y: 0 },
+      // Step-in bulkheads to Companionway Ramp
+      { x1: -3.2, z1: -1.5, x2: -2.2, z2: -1.5, y: 0 },
+      { x1: 3.2, z1: -1.5, x2: 2.2, z2: -1.5, y: 0 },
+      // Companionway Ramp tall timber walls
+      { x1: -2.2, z1: -1.5, x2: -2.2, z2: -4.5, y: 0, h: 1.35 },
+      { x1: 2.2, z1: -1.5, x2: 2.2, z2: -4.5, y: 0, h: 1.35 },
+      // Quarterdeck entry shoulders
+      { x1: -3.0, z1: -4.5, x2: -2.2, z2: -4.5, y: 0.85 },
+      { x1: 2.2, z1: -4.5, x2: 3.0, z2: -4.5, y: 0.85 },
+      // Captain's Quarterdeck gunwales + bouncy tapered bow timbers
+      { x1: -3.0, z1: -4.5, x2: -3.0, z2: -10.5, y: 0.85 },
+      { x1: 3.0, z1: -4.5, x2: 3.0, z2: -10.5, y: 0.85 },
+      { x1: -3.0, z1: -10.5, x2: -1.5, z2: -12.5, y: 0.85, bouncy: true },
+      { x1: 3.0, z1: -10.5, x2: 1.5, z2: -12.5, y: 0.85, bouncy: true },
+      { x1: -1.5, z1: -12.5, x2: 1.5, z2: -12.5, y: 0.85 },
     ],
-    bumpers: [
-      { x: 2.6, y: 0.75, z: -4.1, r: 0.44, bounce: 1.25 },
-    ],
+    bumpers: [],
     movers: [
       {
-        kind: 'pendulum',
-        x: -3.4,
+        kind: 'gate',
+        x1: -1.65,
+        z1: 1.2,
+        x2: 1.65,
+        z2: 1.2,
         y: 0,
-        z: 3.1,
-        axis: 'x',
-        pivotHeight: 2.55,
-        armLen: 2.32,
-        bobRadius: 0.38,
-        maxAngle: 0.78,
-        freq: 1.45,
+        w: 1.35,
+        d: 0.36,
+        h: 0.56,
+        freq: 1.15,
         phase: 0,
-        frameSpan: 1.85,
-      },
-      {
-        kind: 'turnstile',
-        x: -1.4,
-        y: 0.75,
-        z: -4.0,
-        len: 1.5,
-        thick: 0.24,
-        h: 0.55,
-        omega: 1.05,
-        arms: 4,
       },
     ],
+    // Staggered haunted ship wreckage that crashes onto the deck after each stroke!
+    // Guaranteed >= 1.4u clear path through every section even when all 8 have fallen.
+    fallingObstacles: [
+      { kind: 'barrel', label: 'Rum Barrels', x: -1.1, y: 0, z: 6.2, r: 0.52 },
+      { kind: 'beam', label: 'Mast Beam', x1: 0.45, z1: 3.6, x2: 2.55, z2: 2.2, y: 0, thick: 0.34, h: 0.52 },
+      { kind: 'crate', label: 'Cursed Crate', x: -1.35, y: 0, z: -0.2, w: 1.3, d: 1.1, h: 0.72 },
+      { kind: 'keg', label: 'Powder Keg', x: 1.0, y: 0.85, z: -6.0, r: 0.48, bounce: 1.35 },
+      { kind: 'beam', label: 'Broken Spar', x1: -2.6, z1: -7.7, x2: -0.55, z2: -6.9, y: 0.85, thick: 0.34, h: 0.52 },
+      { kind: 'crate', label: 'Cargo Crate', x: 1.4, y: 0, z: 7.4, w: 1.2, d: 1.05, h: 0.72 },
+      { kind: 'barrel', label: 'Grog Barrels', x: 0.0, y: 0.85, z: -8.6, r: 0.5 },
+      { kind: 'keg', label: 'Powder Keg', x: -1.45, y: 0, z: 3.4, r: 0.46, bounce: 1.35 },
+    ],
     scenery: [
-      { type: 'palm', x: 1.8, y: -0.1, z: 5.4, scale: 1.25, variant: 0 },
-      { type: 'palm', x: 6.4, y: -0.05, z: -12.0, scale: 1.25, variant: 1 },
-      { type: 'palm', x: -6.4, y: 0.2, z: -5.4, scale: 1.15, variant: 2 },
-      { type: 'skullRock', x: -2.6, y: -0.42, z: -10.4, scale: 1.4, rot: 0.5 },
-      { type: 'shipwreck', x: 2.4, y: -0.45, z: 1.8, scale: 1.15, rot: -0.6 },
-      { type: 'chest', x: 6.4, y: 0.0, z: -9.6, scale: 1.2, rot: -1.1 },
-      { type: 'chest', x: 0.1, y: 0.0, z: -13.8, scale: 1.15, rot: 0.4 },
-      { type: 'cannon', x: 6.0, y: 0.25, z: -3.6, scale: 1.15, rot: -1.5 },
-      { type: 'cannon', x: -6.2, y: -0.1, z: 7.4, scale: 1.1, rot: 0.7 },
-      { type: 'torch', x: 0.2, y: 0.05, z: -12.8, scale: 1.0 },
-      { type: 'torch', x: 6.2, y: 0.05, z: -12.8, scale: 1.0 },
-      { type: 'barrel', x: -0.2, y: -0.1, z: 7.2, scale: 1.1 },
+      { type: 'cannon', x: -3.9, y: 0.05, z: 3.2, scale: 1.05, rot: 1.55 },
+      { type: 'cannon', x: 3.9, y: 0.05, z: 0.4, scale: 1.05, rot: -1.55 },
+      { type: 'barrel', x: -3.7, y: 0.0, z: 9.2, scale: 1.05 },
+      { type: 'chest', x: 3.8, y: 0.85, z: -9.8, scale: 1.05, rot: -1.1 },
+      { type: 'chest', x: -3.8, y: 0.85, z: -9.8, scale: 1.05, rot: 1.1 },
+      { type: 'skullRock', x: 0, y: 0.85, z: -13.6, scale: 0.95, rot: 0 },
+      { type: 'shipwreck', x: -4.6, y: -0.35, z: -2.6, scale: 1.1, rot: 0.3 },
+      { type: 'shipwreck', x: 4.6, y: -0.35, z: 6.4, scale: 1.0, rot: -0.4 },
     ],
   },
 ];
@@ -1228,7 +1226,16 @@ const VOYAGE_WEATHER = {
     wind: { x: -0.8, z: -0.6, mph: 12 },
     lightningSpot: { x: 0.0, y: 0.8, z: -3.2, r: 1.2 },
   },
-  18: { timeOfDay: 'tempest',  condition: 'storm',  icon: '⛈️', label: 'Midnight Tempest', rain: 1.0,  lightning: true,  wind: { x: 0.92, z: -0.4,  mph: 15 } },
+  18: {
+    timeOfDay: 'tempest',
+    condition: 'storm',
+    icon: '👻',
+    label: 'Haunted Galleon',
+    rain: 0.0,
+    lightning: true,
+    sheltered: true,
+    wind: { x: 0, z: 0, mph: 0 },
+  },
 };
 
 COURSES.forEach((c) => {

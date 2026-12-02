@@ -450,6 +450,8 @@ export class SwipeController {
         this.haloMat.color.set(this.curveSpinNormalized < -0.05 ? '#4cc9f0' : '#c77dff');
       } else if (this.ballMode === 'cannon') {
         this.haloMat.color.set('#ff6b35');
+      } else if (this.ballMode === 'magic') {
+        this.haloMat.color.set('#34d399');
       } else {
         this.haloMat.color.set('#a8ffcf');
       }
@@ -471,6 +473,8 @@ export class SwipeController {
         col = new THREE.Color(spinY < -0.08 ? '#4cc9f0' : spinY > 0.08 ? '#c77dff' : '#b197fc');
       } else if (this.ballMode === 'cannon') {
         col = new THREE.Color().setHSL(0.06 - p * 0.05, 0.96, 0.54);
+      } else if (this.ballMode === 'magic') {
+        col = new THREE.Color('#34d399').lerp(new THREE.Color('#fde047'), p * 0.55);
       } else {
         col = new THREE.Color().setHSL(0.43 - p * 0.42, 0.92, 0.58);
       }

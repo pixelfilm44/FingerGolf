@@ -111,16 +111,29 @@ const btnCamera = document.getElementById('btn-camera');
 const iconSoundOn = document.getElementById('icon-sound-on');
 const iconSoundOff = document.getElementById('icon-sound-off');
 
-const specialHud = document.getElementById('special-hud');
+const curveDock = document.getElementById('curve-dock');
 const curveControls = document.getElementById('curve-controls');
 const curveSlider = document.getElementById('curve-slider');
 const curveReadout = document.getElementById('curve-readout');
 const btnSpinLeft = document.getElementById('btn-spin-left');
 const btnSpinRight = document.getElementById('btn-spin-right');
+
+const ballInventory = document.getElementById('ball-inventory');
+const ballInventoryDrawer = document.getElementById('ball-inventory-drawer');
+const btnBallInventory = document.getElementById('btn-ball-inventory');
+const btnCloseInventory = document.getElementById('btn-close-inventory');
+const invToggleOrb = document.getElementById('inv-toggle-orb');
+const invToggleLabel = document.getElementById('inv-toggle-label');
+const invToggleSub = document.getElementById('inv-toggle-sub');
+const invCountBadge = document.getElementById('inv-count-badge');
+const invEmptyState = document.getElementById('inv-empty-state');
+
 const btnBallCurve = document.getElementById('btn-ball-curve');
 const statusBallCurve = document.getElementById('status-ball-curve');
 const btnBallCannon = document.getElementById('btn-ball-cannon');
 const statusBallCannon = document.getElementById('status-ball-cannon');
+const btnBallMagic = document.getElementById('btn-ball-magic');
+const statusBallMagic = document.getElementById('status-ball-magic');
 
 const unlockModal = document.getElementById('unlock-modal');
 const unlockOrb = document.getElementById('unlock-orb');
@@ -206,6 +219,21 @@ const curveAuraMesh = new THREE.Mesh(
 curveAuraMesh.visible = false;
 scene.add(curveAuraMesh);
 
+// Twin counter-rotating emerald & gold arcane rings for the Magic Ball
+const magicAuraGroup = new THREE.Group();
+const magicRingA = new THREE.Mesh(
+  new THREE.TorusGeometry(BALL_RADIUS * 1.52, 0.022, 8, 28),
+  new THREE.MeshBasicMaterial({ color: '#34d399', transparent: true, opacity: 0.88 })
+);
+const magicRingB = new THREE.Mesh(
+  new THREE.TorusGeometry(BALL_RADIUS * 1.32, 0.018, 8, 24),
+  new THREE.MeshBasicMaterial({ color: '#fde047', transparent: true, opacity: 0.85 })
+);
+magicRingB.rotation.x = Math.PI * 0.5;
+magicAuraGroup.add(magicRingA, magicRingB);
+magicAuraGroup.visible = false;
+scene.add(magicAuraGroup);
+
 const blobShadow = new THREE.Mesh(
   new THREE.PlaneGeometry(BALL_RADIUS * 2.7, BALL_RADIUS * 2.7),
   new THREE.MeshBasicMaterial({
@@ -249,21 +277,25 @@ let toastTimer = null;
 let spinParticleAcc = 0;
 let sandParticleAcc = 0;
 let cannonSmokeAcc = 0;
+let magicParticleAcc = 0;
 let shakeIntensity = 0;
 
 // Special Pirate Balls Inventory (per-voyage, single-use once unlocked!)
 let specialBalls = {
   curve: 'locked',  // 'locked' | 'ready' | 'used'
   cannon: 'locked', // 'locked' | 'ready' | 'used'
+  magic: 'locked',  // 'locked' | 'ready' | 'used'
 };
 let openedChestsByHole = {}; // holeId -> Set<number>
-let armedBall = null;        // null | 'curve' | 'cannon'
-let pendingUnlockModal = null; // null | 'curve' | 'cannon'
+let armedBall = null;        // null | 'curve' | 'cannon' | 'magic'
+let isInventoryOpen = false;
+let pendingUnlockModal = null; // null | 'curve' | 'cannon' | 'magic'
 let isUnlockModalOpen = false;
 let deferHoleCompleteForUnlock = false;
 let activeUnlockItem = null;
 let lightningRestartPending = false;
 let lightningRestartTimer = null;
+let fallenObstacleIndices = new Set();
 
 // Smooth damped spherical camera rig
 const camState = {
@@ -335,15 +367,19 @@ function updateWeatherHud() {
   wpLabel.textContent = w.label || 'Sunlit Cove';
 
   const tags = [];
-  if (w.rain > 0) tags.push('SLIPPERY');
-  if (w.lightningSpot) tags.push('⚡ STRIKE ZONE');
-  else if (w.lightning) tags.push('STORM');
-  if (tags.length === 0) {
-    tags.push(w.timeOfDay === 'moonlit' ? 'MOONLIT NIGHT' : w.timeOfDay === 'sunset' ? 'DUSK' : 'DRY TURF');
+  if (w.sheltered) {
+    tags.push('SHELTERED HULL · FALLING DEBRIS');
+  } else {
+    if (w.rain > 0) tags.push('SLIPPERY');
+    if (w.lightningSpot) tags.push('⚡ STRIKE ZONE');
+    else if (w.lightning) tags.push('STORM');
+    if (tags.length === 0) {
+      tags.push(w.timeOfDay === 'moonlit' ? 'MOONLIT NIGHT' : w.timeOfDay === 'sunset' ? 'DUSK' : 'DRY TURF');
+    }
   }
   wpTags.textContent = tags.join(' · ');
-  wpTags.classList.toggle('danger', Boolean(w.lightningSpot));
-  wpTags.classList.toggle('warn', !w.lightningSpot && (w.rain > 0 || w.lightning));
+  wpTags.classList.toggle('danger', Boolean(w.lightningSpot || w.sheltered));
+  wpTags.classList.toggle('warn', !w.lightningSpot && !w.sheltered && (w.rain > 0 || w.lightning));
 
   const mph = w.wind?.mph || 0;
   wpWindMph.textContent = mph > 0 ? `${mph} MPH` : 'CALM';
@@ -412,6 +448,8 @@ function showStrikeCallout(power01, speed, spinY, ballType = 'standard') {
   let label = 'SOFT PUTT';
   if (ballType === 'cannon') {
     label = 'CANNON BLAST!';
+  } else if (ballType === 'magic') {
+    label = 'MAGIC SHOT!';
   } else if (ballType === 'curve') {
     label = Math.abs(spinY) > 0.25 ? 'CURVE SHOT!' : 'ARCANE DRIVE';
   } else if (power01 > 0.78) {
@@ -425,6 +463,7 @@ function showStrikeCallout(power01, speed, spinY, ballType = 'standard') {
   const mph = Math.max(3, Math.round(speed * 2.1));
   let sub = `${mph} MPH`;
   if (ballType === 'cannon') sub += ' · OBSTACLE SMASHER';
+  else if (ballType === 'magic') sub += ' · WEATHERPROOF';
   else if (spinY > 0.25) sub += ' · ↻ SLICE SPIN';
   else if (spinY < -0.25) sub += ' · ↺ HOOK SPIN';
 
@@ -436,7 +475,7 @@ function showStrikeCallout(power01, speed, spinY, ballType = 'standard') {
 }
 
 // ============================================================
-// SPECIAL PIRATE BALLS (CURVE BALL & CANNON BALL)
+// SPECIAL PIRATE BALLS (CURVE, CANNON & MAGIC BALLS)
 // ============================================================
 function getOpenedChestsForHole(holeId) {
   if (!openedChestsByHole[holeId]) {
@@ -446,9 +485,10 @@ function getOpenedChestsForHole(holeId) {
 }
 
 function resetVoyageLoot() {
-  specialBalls = { curve: 'locked', cannon: 'locked' };
+  specialBalls = { curve: 'locked', cannon: 'locked', magic: 'locked' };
   openedChestsByHole = {};
   armedBall = null;
+  isInventoryOpen = false;
   pendingUnlockModal = null;
   isUnlockModalOpen = false;
   deferHoleCompleteForUnlock = false;
@@ -479,6 +519,7 @@ function updateCurveReadout() {
 function armSpecialBall(type, { silent = false } = {}) {
   if (type !== null && specialBalls[type] !== 'ready') return;
   armedBall = type;
+  isInventoryOpen = false;
   swipe.ballMode = armedBall || 'standard';
 
   if (armedBall === 'curve') {
@@ -489,6 +530,8 @@ function armSpecialBall(type, { silent = false } = {}) {
     hintText.textContent = 'Curve Ball Armed: Set Hook ↺ / Slice ↻ spin, then pull back & release!';
   } else if (armedBall === 'cannon') {
     hintText.textContent = 'Cannon Ball Armed: Aim straight through bumpers, windmills, gates & sand!';
+  } else if (armedBall === 'magic') {
+    hintText.textContent = 'Magic Ball Armed: Defies wind, slippery rain & lightning craters!';
   } else if (mode === 'playing') {
     hintText.textContent = swipe.lookMode
       ? 'Look Mode: Drag to orbit camera • Tap Eye icon to return to Swing Mode'
@@ -502,42 +545,74 @@ function armSpecialBall(type, { silent = false } = {}) {
 }
 
 function updateSpecialHud() {
-  const hasAny = specialBalls.curve !== 'locked' || specialBalls.cannon !== 'locked';
-  const showDock = mode === 'playing' && hasAny && !isUnlockModalOpen && !swipe.isAiming;
-  specialHud.classList.toggle('hidden', !showDock);
+  const showInventory = mode === 'playing' && !isUnlockModalOpen && !swipe.isAiming;
+  ballInventory.classList.toggle('hidden', !showInventory);
+  if (!showInventory) {
+    isInventoryOpen = false;
+  }
+  ballInventoryDrawer.classList.toggle('hidden', !showInventory || !isInventoryOpen);
 
-  // Curve Ball slot
-  if (specialBalls.curve === 'locked') {
-    btnBallCurve.classList.add('hidden');
+  // Count available special balls for badge
+  const readyCount = Object.values(specialBalls).filter((s) => s === 'ready').length;
+  invCountBadge.textContent = String(readyCount);
+  invCountBadge.classList.toggle('hidden', readyCount === 0);
+
+  // Style the bottom-left inventory toggle button to reflect armed ball
+  btnBallInventory.classList.toggle('armed-curve', armedBall === 'curve');
+  btnBallInventory.classList.toggle('armed-cannon', armedBall === 'cannon');
+  btnBallInventory.classList.toggle('armed-magic', armedBall === 'magic');
+
+  if (armedBall === 'curve') {
+    invToggleOrb.className = 'sp-orb sp-orb-curve';
+    invToggleLabel.textContent = 'CURVE';
+    invToggleSub.textContent = 'ARMED';
+  } else if (armedBall === 'cannon') {
+    invToggleOrb.className = 'sp-orb sp-orb-cannon';
+    invToggleLabel.textContent = 'CANNON';
+    invToggleSub.textContent = 'ARMED';
+  } else if (armedBall === 'magic') {
+    invToggleOrb.className = 'sp-orb sp-orb-magic';
+    invToggleLabel.textContent = 'MAGIC';
+    invToggleSub.textContent = 'ARMED';
   } else {
-    btnBallCurve.classList.remove('hidden');
-    const isUsed = specialBalls.curve === 'used';
-    const isArmed = armedBall === 'curve' && !isUsed;
-    btnBallCurve.classList.toggle('used', isUsed);
-    btnBallCurve.classList.toggle('armed', isArmed);
-    btnBallCurve.disabled = isUsed;
-    statusBallCurve.textContent = isUsed ? 'USED' : isArmed ? 'ARMED · TAP TO CANCEL' : '1 LEFT · TAP TO ARM';
+    invToggleOrb.className = 'sp-orb sp-orb-bag';
+    invToggleLabel.textContent = 'BALLS';
+    invToggleSub.textContent = readyCount > 0 ? `${readyCount} READY` : 'INVENTORY';
   }
 
-  // Cannon Ball slot
-  if (specialBalls.cannon === 'locked') {
-    btnBallCannon.classList.add('hidden');
-  } else {
-    btnBallCannon.classList.remove('hidden');
-    const isUsed = specialBalls.cannon === 'used';
-    const isArmed = armedBall === 'cannon' && !isUsed;
-    btnBallCannon.classList.toggle('used', isUsed);
-    btnBallCannon.classList.toggle('armed', isArmed);
-    btnBallCannon.disabled = isUsed;
-    statusBallCannon.textContent = isUsed ? 'USED' : isArmed ? 'ARMED · TAP TO CANCEL' : '1 LEFT · TAP TO ARM';
-  }
+  // Sync each ball row inside the drawer (hide undiscovered balls; show empty state if none found yet)
+  const rows = [
+    { key: 'curve', btn: btnBallCurve, badge: statusBallCurve },
+    { key: 'cannon', btn: btnBallCannon, badge: statusBallCannon },
+    { key: 'magic', btn: btnBallMagic, badge: statusBallMagic },
+  ];
+  let unlockedCount = 0;
+  for (const { key, btn, badge } of rows) {
+    const st = specialBalls[key];
+    const isLocked = st === 'locked';
+    const isUsed = st === 'used';
+    const isReady = st === 'ready';
+    const isArmed = armedBall === key && isReady;
 
-  const showCurveSlider = showDock && armedBall === 'curve' && physics.state === 'ready';
-  curveControls.classList.toggle('hidden', !showCurveSlider);
+    btn.classList.toggle('hidden', isLocked);
+    if (!isLocked) unlockedCount++;
+
+    btn.classList.toggle('used', isUsed);
+    btn.classList.toggle('ready', isReady && !isArmed);
+    btn.classList.toggle('armed', isArmed);
+    btn.disabled = !isReady;
+    badge.textContent = isUsed ? 'USED' : isArmed ? 'ARMED' : '1 LEFT';
+  }
+  invEmptyState.classList.toggle('hidden', unlockedCount > 0);
+
+  const showCurveSlider =
+    showInventory && !isInventoryOpen && armedBall === 'curve' && physics.state === 'ready';
+  curveDock.classList.toggle('hidden', !showCurveSlider);
 }
 
 function showUnlockModal(itemType, fromHoleSunk = false) {
   isUnlockModalOpen = true;
+  isInventoryOpen = false;
   activeUnlockItem = itemType;
   swipe.cancelAim();
   swipe.enabled = false;
@@ -548,16 +623,25 @@ function showUnlockModal(itemType, fromHoleSunk = false) {
     unlockSummary.textContent =
       'Bend your golf ball mid-roll around corners, bumpers, and hazards using real Magnus spin!';
     unlockSteps.innerHTML = `
-      <li><span>1.</span><span>Tap <strong>Curve Ball</strong> in your bag before any shot to arm it.</span></li>
+      <li><span>1.</span><span>Tap <strong>BALLS</strong> on the bottom-left to open your Ball Inventory and arm the Curve Ball.</span></li>
       <li><span>2.</span><span>Slide the <strong>↺ Hook / Slice ↻</strong> bar to bend your glowing 3D aim line left or right.</span></li>
       <li><span>3.</span><span>Pull back &amp; release to curve it in! <strong>Single-use</strong> — once fired, it cannot be used again.</span></li>
+    `;
+  } else if (itemType === 'magic') {
+    unlockTitle.textContent = 'MAGIC BALL!';
+    unlockSummary.textContent =
+      'Enchanted pirate relic that defies every weather pattern on the island — wind, rain, and lightning!';
+    unlockSteps.innerHTML = `
+      <li><span>1.</span><span>Tap <strong>BALLS</strong> on the bottom-left to open your Ball Inventory and arm the Magic Ball.</span></li>
+      <li><span>2.</span><span>Cuts straight through <strong>strong crosswinds</strong>, keeps <strong>dry traction on slippery rain greens</strong>, and <strong>defies lightning craters</strong>!</span></li>
+      <li><span>3.</span><span><strong>Single-use</strong> — once fired, it cannot be used again.</span></li>
     `;
   } else {
     unlockTitle.textContent = 'CANNON BALL!';
     unlockSummary.textContent =
       'Heavy cast-iron pirate ordnance that blasts straight through obstacles and plows through sand traps!';
     unlockSteps.innerHTML = `
-      <li><span>1.</span><span>Tap <strong>Cannon Ball</strong> in your bag before any shot to arm it.</span></li>
+      <li><span>1.</span><span>Tap <strong>BALLS</strong> on the bottom-left to open your Ball Inventory and arm the Cannon Ball.</span></li>
       <li><span>2.</span><span>Aim straight through <strong>bumpers, windmills, gates, capstans, or swinging anchors</strong> to smash them apart!</span></li>
       <li><span>3.</span><span>Outer walls still keep you on the island. <strong>Single-use</strong> — once fired, it cannot be used again.</span></li>
     `;
@@ -607,6 +691,44 @@ function flushPendingUnlockModal() {
   return false;
 }
 
+function dropNextHauntedObstacle() {
+  const list = currentCourse?.fallingObstacles;
+  if (!list || list.length === 0) return;
+
+  // Pick the next unfallen wreckage piece that is safely away from the ball's current lie
+  let chosenIdx = -1;
+  for (let i = 0; i < list.length; i++) {
+    if (fallenObstacleIndices.has(i)) continue;
+    const obs = list[i];
+    const cx = obs.kind === 'beam' ? (obs.x1 + obs.x2) * 0.5 : obs.x;
+    const cz = obs.kind === 'beam' ? (obs.z1 + obs.z2) * 0.5 : obs.z;
+    const safeDist = obs.kind === 'beam' ? 1.8 : 1.45;
+    if (Math.hypot(physics.pos.x - cx, physics.pos.z - cz) >= safeDist) {
+      chosenIdx = i;
+      break;
+    }
+  }
+  if (chosenIdx === -1) return;
+
+  fallenObstacleIndices.add(chosenIdx);
+  const obs = list[chosenIdx];
+  const impactX = obs.kind === 'beam' ? (obs.x1 + obs.x2) * 0.5 : obs.x;
+  const impactZ = obs.kind === 'beam' ? (obs.z1 + obs.z2) * 0.5 : obs.z;
+  const impactPos = new THREE.Vector3(impactX, (obs.y ?? 0) + 0.25, impactZ);
+
+  currentDiorama?.dropFallingObstacle(chosenIdx, () => {
+    physics.activateFallingObstacle(chosenIdx);
+    audio.playWreckageCrash();
+    particles.emitWreckageCrash(impactPos);
+    shakeIntensity = Math.max(shakeIntensity, 0.24);
+    showToast(
+      `☠️ ${obs.label || 'Wreckage'} Fell on Deck! (${fallenObstacleIndices.size}/${list.length})`,
+      1500,
+      'info'
+    );
+  });
+}
+
 // ============================================================
 // PHYSICS & SWIPE CONTROLLER WIRING
 // ============================================================
@@ -629,14 +751,26 @@ const physics = new GolfPhysics({
   onChestHit(chestIdx, chest, pos) {
     getOpenedChestsForHole(currentCourse.id).add(chestIdx);
     currentDiorama?.openChest(chestIdx);
-    audio.playTreasureOpen();
     particles.emitTreasureOpen(pos, chest.item);
+
+    if (chest.item === 'empty') {
+      audio.playEmptyChest();
+      showToast("Empty Chest! Fool's Gold!", 1700, 'info');
+      return;
+    }
+
+    audio.playTreasureOpen();
     shakeIntensity = 0.16;
 
     if (specialBalls[chest.item] === 'locked') {
       specialBalls[chest.item] = 'ready';
       pendingUnlockModal = chest.item;
-      const itemName = chest.item === 'curve' ? 'Curve Ball' : 'Cannon Ball';
+      const itemName =
+        chest.item === 'curve'
+          ? 'Curve Ball'
+          : chest.item === 'magic'
+          ? 'Magic Ball'
+          : 'Cannon Ball';
       showToast(`Treasure Found! ${itemName} Unlocked!`, 1850, 'gold');
     }
     updateSpecialHud();
@@ -644,6 +778,8 @@ const physics = new GolfPhysics({
   onCannonSmash(kind, index, pos) {
     if (kind === 'bumper') {
       currentDiorama?.smashBumper(index);
+    } else if (kind === 'falling') {
+      currentDiorama?.smashFallingObstacle(index);
     } else {
       currentDiorama?.smashMover(index);
     }
@@ -694,12 +830,23 @@ const physics = new GolfPhysics({
       updateSpecialHud();
     }
   },
-  onBallStopped() {
+  onBallStopped(finishedBallType = 'standard') {
     ballTrailPts.length = 0;
-    // Hole 17 Charged Crater: if the ball lands near or on the struck spot, lightning strikes it!
+    // Hole 17 Charged Crater: if the ball lands near or on the struck spot, lightning strikes it
+    // (unless it was a Magic Ball, which defies all weather!)
     if (weatherSys.isBallInLightningZone(physics.pos) && mode === 'playing' && !lightningRestartPending) {
-      weatherSys.strikeBall(physics.pos);
-      return;
+      if (finishedBallType === 'magic') {
+        audio.playMagicShimmer();
+        particles.emitTreasureOpen(physics.pos, 'magic');
+        showToast('✨ Magic Ball Defied the Storm!', 1800, 'gold');
+      } else {
+        weatherSys.strikeBall(physics.pos);
+        return;
+      }
+    }
+    // Hole 18 Haunted Ghost Galleon: after each stroke, another piece of wreckage falls!
+    if (mode === 'playing' && currentCourse.fallingObstacles?.length > 0) {
+      dropNextHauntedObstacle();
     }
     if (!flushPendingUnlockModal()) {
       updateSpecialHud();
@@ -742,6 +889,10 @@ const physics = new GolfPhysics({
 const swipe = new SwipeController(canvas, camera, scene, {
   onSwingStart() {
     audio.unlock();
+    if (isInventoryOpen) {
+      isInventoryOpen = false;
+      updateSpecialHud();
+    }
   },
   onPowerTick() {
     audio.vibrate(6);
@@ -754,7 +905,8 @@ const swipe = new SwipeController(canvas, camera, scene, {
       return;
     }
     bottomHint.classList.add('hidden');
-    specialHud.classList.add('hidden');
+    ballInventory.classList.add('hidden');
+    curveDock.classList.add('hidden');
     powerMeter.classList.remove('hidden');
     if (cancelled) {
       powerTier.textContent = 'PULL BACK · RELEASE TO CANCEL';
@@ -769,6 +921,9 @@ const swipe = new SwipeController(canvas, camera, scene, {
     if (ballMode === 'cannon') {
       tier = 'CANNON BLAST';
       color = '#ff6b35';
+    } else if (ballMode === 'magic') {
+      tier = '✨ MAGIC SHOT';
+      color = '#34d399';
     } else if (ballMode === 'curve') {
       tier = spinY < -0.1 ? '↺ HOOK CURVE' : spinY > 0.1 ? '↻ SLICE CURVE' : 'CURVE BALL';
       color = spinY < -0.1 ? '#4cc9f0' : '#c77dff';
@@ -802,9 +957,10 @@ const swipe = new SwipeController(canvas, camera, scene, {
     swipe.showTutorialGhost = false;
 
     // Single-use consumption: once fired, the special ball can no longer be used!
-    if (ballType === 'curve' || ballType === 'cannon') {
+    if (ballType === 'curve' || ballType === 'cannon' || ballType === 'magic') {
       specialBalls[ballType] = 'used';
       armedBall = null;
+      isInventoryOpen = false;
       swipe.ballMode = 'standard';
       hintText.textContent = currentCourse.hint;
     }
@@ -818,6 +974,12 @@ const swipe = new SwipeController(canvas, camera, scene, {
       particles.emitCannonSmash(physics.pos);
       shakeIntensity = Math.min(0.28, 0.14 + power01 * 0.14);
       ballTrailMat.color.set('#ff6b35');
+    } else if (ballType === 'magic') {
+      audio.playStrike(power01, false);
+      audio.playMagicShimmer();
+      particles.emitTreasureOpen(physics.pos, 'magic');
+      shakeIntensity = Math.min(0.16, power01 * 0.12);
+      ballTrailMat.color.set('#34d399');
     } else {
       audio.playStrike(power01, hasSpin);
       particles.emitStrike(physics.pos, power01, hasSpin);
@@ -879,6 +1041,7 @@ function loadHole(index, instantCam = false) {
   pendingUnlockModal = null;
   deferHoleCompleteForUnlock = false;
   lightningRestartPending = false;
+  fallenObstacleIndices = new Set();
   clearTimeout(lightningRestartTimer);
   swipe.cancelAim();
 
@@ -905,6 +1068,8 @@ function loadHole(index, instantCam = false) {
     hintText.textContent = 'Curve Ball Armed: Set Hook ↺ / Slice ↻ spin, then pull back & release!';
   } else if (armedBall === 'cannon') {
     hintText.textContent = 'Cannon Ball Armed: Aim straight through bumpers, windmills, gates & sand!';
+  } else if (armedBall === 'magic') {
+    hintText.textContent = 'Magic Ball Armed: Defies wind, slippery rain & lightning craters!';
   } else {
     hintText.textContent = currentCourse.hint;
   }
@@ -997,7 +1162,7 @@ function openHolesModal() {
     const hasUnopenedChest =
       c.chests && c.chests.some((_, ci) => !openedSet.has(ci));
     const lootTag = hasUnopenedChest
-      ? `<span class="ht-loot">★ ${c.chests[0].item === 'curve' ? 'CURVE CHEST' : 'CANNON CHEST'}</span>`
+      ? `<span class="ht-loot">★ TREASURE CHEST</span>`
       : '';
     const wIcon = c.weather?.icon || '☀️';
     return `
@@ -1075,7 +1240,19 @@ document.getElementById('btn-play-again').addEventListener('click', () => {
   startPlaying(0);
 });
 
-// Special Ball HUD & Unlock Modal Listeners
+// Special Ball Inventory Drawer & Unlock Modal Listeners
+btnBallInventory.addEventListener('click', () => {
+  if (mode !== 'playing' || isUnlockModalOpen) return;
+  audio.unlock();
+  isInventoryOpen = !isInventoryOpen;
+  updateSpecialHud();
+});
+
+btnCloseInventory.addEventListener('click', () => {
+  isInventoryOpen = false;
+  updateSpecialHud();
+});
+
 btnBallCurve.addEventListener('click', () => {
   if (physics.state !== 'ready' || specialBalls.curve !== 'ready') return;
   armSpecialBall(armedBall === 'curve' ? null : 'curve');
@@ -1084,6 +1261,11 @@ btnBallCurve.addEventListener('click', () => {
 btnBallCannon.addEventListener('click', () => {
   if (physics.state !== 'ready' || specialBalls.cannon !== 'ready') return;
   armSpecialBall(armedBall === 'cannon' ? null : 'cannon');
+});
+
+btnBallMagic.addEventListener('click', () => {
+  if (physics.state !== 'ready' || specialBalls.magic !== 'ready') return;
+  armSpecialBall(armedBall === 'magic' ? null : 'magic');
 });
 
 curveSlider.addEventListener('input', () => {
@@ -1104,8 +1286,9 @@ btnSpinRight.addEventListener('click', () => {
   audio.vibrate(6);
 });
 
-// Prevent touch/pointer drags on the special HUD or curve slider from triggering slingshot on canvas
-specialHud.addEventListener('pointerdown', (e) => e.stopPropagation());
+// Prevent touch/pointer drags on the inventory or curve slider from triggering slingshot on canvas
+ballInventory.addEventListener('pointerdown', (e) => e.stopPropagation());
+curveDock.addEventListener('pointerdown', (e) => e.stopPropagation());
 
 btnUnlockEquip.addEventListener('click', () => {
   closeUnlockModal(true);
@@ -1175,6 +1358,8 @@ function animate(now) {
       ? mats.curveBall
       : visualBallType === 'cannon'
       ? mats.cannonBall
+      : visualBallType === 'magic'
+      ? mats.magicBall
       : mats.ball;
   if (ballMesh.material !== targetMat) {
     ballMesh.material = targetMat;
@@ -1197,6 +1382,15 @@ function animate(now) {
     const isHook =
       physics.state === 'moving' ? physics.spinY < -0.05 : swipe.curveSpinNormalized < -0.05;
     curveAuraMat.color.set(isHook ? '#4cc9f0' : '#c77dff');
+  }
+
+  magicAuraGroup.visible = ballMesh.visible && visualBallType === 'magic';
+  if (magicAuraGroup.visible) {
+    magicAuraGroup.position.copy(physics.pos);
+    magicRingA.rotation.x = Math.PI * 0.38 + Math.sin(realTime * 2.6) * 0.2;
+    magicRingA.rotation.y = realTime * 2.8;
+    magicRingB.rotation.y = -realTime * 3.6;
+    magicRingB.rotation.z = realTime * 1.9;
   }
 
   const g = queryGround(currentCourse, physics.pos.x, physics.pos.y - BALL_RADIUS, physics.pos.z);
@@ -1231,6 +1425,13 @@ function animate(now) {
         particles.emitCannonSmoke(physics.pos);
       }
     }
+    if (physics.activeBallType === 'magic') {
+      magicParticleAcc += realDt * timeScale;
+      if (magicParticleAcc > 0.04) {
+        magicParticleAcc = 0;
+        particles.emitMagicSparkle(physics.pos);
+      }
+    }
     if (physics.grounded && physics.surfaceType === 'sand' && physics.rollSoundSpeed > 0.8) {
       sandParticleAcc += realDt * timeScale;
       if (sandParticleAcc > 0.06) {
@@ -1254,8 +1455,8 @@ function animate(now) {
     ballTrailLine.visible = false;
   }
 
-  // 3. Animate diorama (water, boost chevrons, windmill/gates/turnstile, flag), clouds & weather
-  currentDiorama?.update(physics.courseTime, realTime, physics.pos);
+  // 3. Animate diorama (water, boost chevrons, windmill/gates/turnstile, falling wreckage, flag), clouds & weather
+  currentDiorama?.update(physics.courseTime, realTime, physics.pos, realDt);
   clouds.userData.update(realTime);
   skyDome.material.uniforms.uTime.value = realTime;
 
@@ -1368,9 +1569,10 @@ window.__fingerGolf = {
     const effType = ballType || armedBall || 'standard';
     const effSpin = spinY !== null ? spinY : effType === 'curve' ? swipe.getActiveSpinY() : 0;
     if (!physics.strike(vx, vz, effSpin, 0, strokesThisHole + 1, effType)) return;
-    if (effType === 'curve' || effType === 'cannon') {
+    if (effType === 'curve' || effType === 'cannon' || effType === 'magic') {
       specialBalls[effType] = 'used';
       armedBall = null;
+      isInventoryOpen = false;
       swipe.ballMode = 'standard';
     }
     strokesThisHole += 1;

@@ -152,6 +152,8 @@ export class GolfPhysics {
     this.openedChests = new Set();
     this.destroyedBumpers = new Set();
     this.destroyedMovers = new Set();
+    this.activeFallingObstacles = new Set();
+    this.destroyedFallingObstacles = new Set();
 
     // Stuck-in-mechanism detection state
     this.mechPinchTimer = 0;
@@ -198,7 +200,16 @@ export class GolfPhysics {
     this.openedChests = new Set(openedChestIndices);
     this.destroyedBumpers.clear();
     this.destroyedMovers.clear();
+    this.activeFallingObstacles.clear();
+    this.destroyedFallingObstacles.clear();
     this.clearMechanismTracking();
+  }
+
+  /** Enable physics collision for a fallen haunted-ship obstacle once it lands on deck */
+  activateFallingObstacle(index) {
+    if (!this.destroyedFallingObstacles.has(index)) {
+      this.activeFallingObstacles.add(index);
+    }
   }
 
   /** Launch ball from finger-club strike */
@@ -356,9 +367,9 @@ export class GolfPhysics {
       if (Math.abs(this.spinY) < 0.04) this.spinY = 0;
     }
 
-    // 2b. Weather crosswind push (stronger while airborne; heavy Cannon Ball resists wind!)
+    // 2b. Weather crosswind push (Magic Ball defies wind completely; heavy Cannon Ball resists wind!)
     const wind = course.weather?.wind;
-    if (wind && wind.mph > 0.5) {
+    if (wind && wind.mph > 0.5 && this.activeBallType !== 'magic') {
       const hSpeed = Math.hypot(this.vel.x, this.vel.z);
       if (!this.grounded || hSpeed > 0.22) {
         const airMul = this.grounded ? 1.0 : 1.55;
@@ -465,7 +476,8 @@ export class GolfPhysics {
 
           let friction = 1.08;
           let linearDrag = 0.42;
-          const rain = course.weather?.rain || 0;
+          // Magic Ball defies slippery rain and keeps crisp dry traction!
+          const rain = this.activeBallType === 'magic' ? 0 : course.weather?.rain || 0;
           if (ground.surf.type === 'sand') {
             if (this.activeBallType === 'cannon') {
               // Heavy iron cannonball plows straight through sand traps!
@@ -537,6 +549,9 @@ export class GolfPhysics {
     // 8. Circular spring bumpers
     const hitBumper = this.resolveBumpers();
 
+    // 8b. Fallen haunted ship wreckage obstacles (Hole 18)
+    this.resolveFallingObstacles();
+
     // 9. Animated mechanisms (gates, windmills, turnstiles, pendulums)
     const moverInfo = this.resolveMovers(dt);
 
@@ -564,13 +579,14 @@ export class GolfPhysics {
     if (this.grounded && isFlatEnough && totalSpeed < 0.14 && !overCup) {
       this.restTimer += dt;
       if (this.restTimer > 0.22) {
+        const finishedBallType = this.activeBallType;
         this.vel.set(0, 0, 0);
         this.spinY = 0;
         this.activeBallType = 'standard';
         this.state = 'ready';
         this.restTimer = 0;
         this.mechStallTimer = 0;
-        this.cb.onBallStopped?.();
+        this.cb.onBallStopped?.(finishedBallType);
       }
     } else {
       this.restTimer = 0;
@@ -770,6 +786,113 @@ export class GolfPhysics {
       }
     }
     return anyHit;
+  }
+
+  resolveFallingObstacles() {
+    const list = this.course.fallingObstacles;
+    if (!list || this.activeFallingObstacles.size === 0) return;
+    const isCannon = this.activeBallType === 'cannon';
+
+    for (const idx of this.activeFallingObstacles) {
+      if (this.destroyedFallingObstacles.has(idx)) continue;
+      const obs = list[idx];
+      if (!obs) continue;
+      const baseY = obs.y ?? 0;
+      const h = obs.h ?? 0.85;
+      if (this.pos.y < baseY - 0.2 || this.pos.y > baseY + h + BALL_RADIUS) continue;
+
+      if (obs.kind === 'barrel' || obs.kind === 'keg') {
+        const r = obs.r ?? 0.5;
+        const dx = this.pos.x - obs.x;
+        const dz = this.pos.z - obs.z;
+        const dist = Math.hypot(dx, dz);
+        const minDist = r + BALL_RADIUS;
+        if (dist < minDist && dist > 0.0001) {
+          if (isCannon) {
+            this.destroyedFallingObstacles.add(idx);
+            this.vel.x *= 0.94;
+            this.vel.z *= 0.94;
+            this.cb.onCannonSmash?.('falling', idx, new THREE.Vector3(obs.x, baseY + 0.35, obs.z));
+            continue;
+          }
+          const nx = dx / dist;
+          const nz = dz / dist;
+          this.pos.x = obs.x + nx * minDist;
+          this.pos.z = obs.z + nz * minDist;
+          const vn = this.vel.x * nx + this.vel.z * nz;
+          if (vn < 0) {
+            if (obs.kind === 'keg') {
+              const kick = Math.max(-vn * (obs.bounce ?? 1.32), 4.0);
+              this.vel.x += (kick - vn) * nx;
+              this.vel.z += (kick - vn) * nz;
+              this.cb.onWallHit?.(kick, true, new THREE.Vector3(obs.x, baseY + 0.3, obs.z));
+            } else {
+              this.vel.x -= 1.72 * vn * nx;
+              this.vel.z -= 1.72 * vn * nz;
+              this.cb.onWallHit?.(Math.abs(vn), false, this.pos.clone());
+            }
+          }
+        }
+      } else if (obs.kind === 'crate') {
+        const halfW = (obs.w ?? 1.25) * 0.5;
+        const halfD = (obs.d ?? 1.05) * 0.5;
+        const closestX = Math.max(obs.x - halfW, Math.min(this.pos.x, obs.x + halfW));
+        const closestZ = Math.max(obs.z - halfD, Math.min(this.pos.z, obs.z + halfD));
+        const dx = this.pos.x - closestX;
+        const dz = this.pos.z - closestZ;
+        const dist = Math.hypot(dx, dz);
+        if (dist < BALL_RADIUS) {
+          if (isCannon) {
+            this.destroyedFallingObstacles.add(idx);
+            this.vel.x *= 0.94;
+            this.vel.z *= 0.94;
+            this.cb.onCannonSmash?.('falling', idx, new THREE.Vector3(obs.x, baseY + 0.35, obs.z));
+            continue;
+          }
+          let nx = 0;
+          let nz = 0;
+          if (dist > 0.0001) {
+            nx = dx / dist;
+            nz = dz / dist;
+            this.pos.x = closestX + nx * BALL_RADIUS;
+            this.pos.z = closestZ + nz * BALL_RADIUS;
+          } else {
+            nx = 1;
+            this.pos.x += BALL_RADIUS;
+          }
+          const vn = this.vel.x * nx + this.vel.z * nz;
+          if (vn < 0) {
+            this.vel.x -= 1.74 * vn * nx;
+            this.vel.z -= 1.74 * vn * nz;
+            this.cb.onWallHit?.(Math.abs(vn), false, this.pos.clone());
+          }
+        }
+      } else if (obs.kind === 'beam') {
+        const minDist = BALL_RADIUS + (obs.thick ?? 0.34) * 0.5;
+        if (isCannon) {
+          const sx = obs.x2 - obs.x1;
+          const sz = obs.z2 - obs.z1;
+          const lenSq = sx * sx + sz * sz;
+          const t =
+            lenSq > 1e-6
+              ? Math.max(0, Math.min(1, ((this.pos.x - obs.x1) * sx + (this.pos.z - obs.z1) * sz) / lenSq))
+              : 0;
+          const cx = obs.x1 + sx * t;
+          const cz = obs.z1 + sz * t;
+          if (Math.hypot(this.pos.x - cx, this.pos.z - cz) < minDist) {
+            this.destroyedFallingObstacles.add(idx);
+            this.vel.x *= 0.94;
+            this.vel.z *= 0.94;
+            this.cb.onCannonSmash?.('falling', idx, new THREE.Vector3(cx, baseY + 0.35, cz));
+          }
+          continue;
+        }
+        const hit = this.collideSegment2D(obs.x1, obs.z1, obs.x2, obs.z2, minDist, 0.78, 0, 0);
+        if (hit && hit.impactSpeed > 0.05) {
+          this.cb.onWallHit?.(hit.impactSpeed, false, this.pos.clone());
+        }
+      }
+    }
   }
 
   resolveMovers(dt) {
