@@ -66,7 +66,7 @@ export const COURSES = [
     id: 2,
     name: 'Cutlass Bend',
     par: 3,
-    hint: 'Bank off the crimson powder wall to line up a pirate birdie!',
+    hint: 'Hit the glowing chest for a Curve Ball — or bank off the powder wall!',
     tee: { x: -3.2, y: 0, z: 4.5 },
     cup: { x: 4.5, y: 0, z: -2.6, radius: 0.36 },
     camera: { yaw: 0.32, pitch: 0.74, distance: 15.8, target: [0.3, 0.2, 0.5] },
@@ -86,6 +86,9 @@ export const COURSES = [
     ],
     bumpers: [
       { x: -2.9, y: 0, z: -2.6, r: 0.42, bounce: 1.15 },
+    ],
+    chests: [
+      { x: -4.05, y: 0, z: 0.4, r: 0.52, item: 'curve', rot: 0.5 },
     ],
     movers: [],
     scenery: [
@@ -200,7 +203,7 @@ export const COURSES = [
     id: 5,
     name: 'Galleon Mill',
     par: 3,
-    hint: 'Time your drive between the spinning pirate mill sails!',
+    hint: 'Hit the glowing chest for a Cannon Ball — or time the spinning mill sails!',
     tee: { x: 0, y: 0, z: 4.9 },
     cup: { x: 0, y: 0.75, z: -4.6, radius: 0.36 },
     camera: { yaw: 0.28, pitch: 0.68, distance: 15.8, target: [0, 0.55, -0.3] },
@@ -223,6 +226,9 @@ export const COURSES = [
       { x1: -2.6, z1: -6.2, x2: 2.6, z2: -6.2, y: 0.75 },
     ],
     bumpers: [],
+    chests: [
+      { x: 1.55, y: 0, z: 3.1, r: 0.52, item: 'cannon', rot: -0.45 },
+    ],
     movers: [
       {
         kind: 'windmill',
@@ -999,7 +1005,7 @@ export const COURSES = [
     id: 17,
     name: 'Bastion Windmill',
     par: 4,
-    hint: 'Clear the portcullis gate, climb the ramp, and beat the Pirate Mill!',
+    hint: 'Avoid landing in the lightning crater — clear the gate & beat the Pirate Mill!',
     tee: { x: 0, y: 0, z: 6.6 },
     cup: { x: 0, y: 0.8, z: -6.2, radius: 0.36 },
     camera: { yaw: 0.28, pitch: 0.68, distance: 18.8, target: [0, 0.55, -0.4] },
@@ -1186,5 +1192,56 @@ export const COURSES = [
     ],
   },
 ];
+
+/**
+ * Hand-crafted 18-hole Voyage Weather & Time-of-Day Arc:
+ * Holes 1–6: Crisp Sunlit Morning (calm & dry so players master core play + chests)
+ * Holes 7–9: Golden Sunset & Rising Gales / Dusk Sunshower
+ * Holes 10–12: Overcast Downpour & Stormy Skies (slippery wet greens)
+ * Holes 13–15: Moonlit Haunted Cove (starry night, bioluminescent water, wind & drizzle)
+ * Holes 16–18: Midnight Tempest Finale (Hole 17 features the Charged Lightning Strike Crater!)
+ */
+const VOYAGE_WEATHER = {
+  1:  { timeOfDay: 'morning',  condition: 'clear',  icon: '☀️', label: 'Sunlit Morning',   rain: 0.0,  lightning: false, wind: { x: 0,    z: 0,     mph: 0 } },
+  2:  { timeOfDay: 'morning',  condition: 'clear',  icon: '☀️', label: 'Sunlit Morning',   rain: 0.0,  lightning: false, wind: { x: 0,    z: 0,     mph: 0 } },
+  3:  { timeOfDay: 'morning',  condition: 'clear',  icon: '☀️', label: 'Sunlit Morning',   rain: 0.0,  lightning: false, wind: { x: 0,    z: 0,     mph: 0 } },
+  4:  { timeOfDay: 'morning',  condition: 'clear',  icon: '☀️', label: 'Sunlit Morning',   rain: 0.0,  lightning: false, wind: { x: 0,    z: 0,     mph: 0 } },
+  5:  { timeOfDay: 'morning',  condition: 'clear',  icon: '☀️', label: 'Sunlit Morning',   rain: 0.0,  lightning: false, wind: { x: 0,    z: 0,     mph: 0 } },
+  6:  { timeOfDay: 'morning',  condition: 'clear',  icon: '☀️', label: 'Sunlit Morning',   rain: 0.0,  lightning: false, wind: { x: 0,    z: 0,     mph: 0 } },
+  7:  { timeOfDay: 'sunset',   condition: 'breezy', icon: '🌅', label: 'Golden Sunset',    rain: 0.0,  lightning: false, wind: { x: 0.9,  z: 0.35,  mph: 9 } },
+  8:  { timeOfDay: 'sunset',   condition: 'windy',  icon: '🌅', label: 'Sunset Gale',      rain: 0.0,  lightning: false, wind: { x: -1,   z: -0.2,  mph: 13 } },
+  9:  { timeOfDay: 'sunset',   condition: 'rain',   icon: '🌦️', label: 'Dusk Sunshower',   rain: 0.55, lightning: false, wind: { x: 0.75, z: -0.65, mph: 10 } },
+  10: { timeOfDay: 'overcast', condition: 'rain',   icon: '🌧️', label: 'Harbor Downpour',  rain: 0.78, lightning: false, wind: { x: -0.9, z: 0.3,   mph: 10 } },
+  11: { timeOfDay: 'overcast', condition: 'storm',  icon: '⛈️', label: 'Thunder Squall',   rain: 0.85, lightning: true,  wind: { x: 0.85, z: -0.5,  mph: 9 } },
+  12: { timeOfDay: 'overcast', condition: 'storm',  icon: '⛈️', label: 'Stormy Reef',      rain: 0.9,  lightning: true,  wind: { x: -0.95, z: -0.25, mph: 12 } },
+  13: { timeOfDay: 'moonlit',  condition: 'windy',  icon: '🌙', label: 'Moonlit Gale',     rain: 0.0,  lightning: false, wind: { x: -0.6, z: -0.8,  mph: 14 } },
+  14: { timeOfDay: 'moonlit',  condition: 'breezy', icon: '🌙', label: 'Moonlit Galleon',  rain: 0.0,  lightning: false, wind: { x: 0.9,  z: -0.35, mph: 8 } },
+  15: { timeOfDay: 'moonlit',  condition: 'rain',   icon: '🌙', label: 'Midnight Drizzle', rain: 0.68, lightning: false, wind: { x: -0.85, z: -0.45, mph: 11 } },
+  16: { timeOfDay: 'tempest',  condition: 'storm',  icon: '⛈️', label: 'Haunted Tempest',  rain: 0.88, lightning: true,  wind: { x: 0.95, z: -0.3,  mph: 13 } },
+  17: {
+    timeOfDay: 'tempest',
+    condition: 'storm',
+    icon: '⚡',
+    label: 'Lightning Bastion',
+    rain: 0.92,
+    lightning: true,
+    wind: { x: -0.8, z: -0.6, mph: 12 },
+    lightningSpot: { x: 0.0, y: 0.8, z: -3.2, r: 1.2 },
+  },
+  18: { timeOfDay: 'tempest',  condition: 'storm',  icon: '⛈️', label: 'Midnight Tempest', rain: 1.0,  lightning: true,  wind: { x: 0.92, z: -0.4,  mph: 15 } },
+};
+
+COURSES.forEach((c) => {
+  const w = VOYAGE_WEATHER[c.id] || VOYAGE_WEATHER[1];
+  const wLen = Math.hypot(w.wind.x, w.wind.z);
+  c.weather = {
+    ...w,
+    wind: {
+      x: wLen > 0.001 ? w.wind.x / wLen : 0,
+      z: wLen > 0.001 ? w.wind.z / wLen : 0,
+      mph: w.wind.mph,
+    },
+  };
+});
 
 export const TOTAL_PAR = COURSES.reduce((acc, c) => acc + c.par, 0);

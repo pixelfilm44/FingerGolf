@@ -12,6 +12,7 @@ import * as THREE from 'three';
 const MIN_PULL_PX = 18;   // Pull less than this to cancel shot cleanly
 const MAX_PULL_PX = 195;  // Screen pixels for 100% max power (scaled for viewport)
 const NUM_AIM_DOTS = 14;
+const MAX_SPIN_Y = 2.85;  // Max Magnus spin (rad/s) for the Curve Ball
 
 export class SwipeController {
   constructor(canvas, camera, scene, callbacks = {}) {
@@ -24,6 +25,8 @@ export class SwipeController {
     this.lookMode = false;
     this.ballPos = new THREE.Vector3();
     this.ballReady = true;
+    this.ballMode = 'standard'; // 'standard' | 'curve' | 'cannon'
+    this.curveSpinNormalized = 0; // -1 (Hook ↺) .. +1 (Slice ↻)
 
     this.pointers = new Map();
     this.mode = 'none'; // 'none' | 'aim' | 'orbit' | 'pinch'
@@ -152,6 +155,76 @@ export class SwipeController {
     return { forward, right };
   }
 
+  getActiveSpinY() {
+    return this.ballMode === 'curve' ? this.curveSpinNormalized * MAX_SPIN_Y : 0;
+  }
+
+  /** Simulate a preview polyline matching GolfPhysics Magnus spin + green drag */
+  buildAimCurvePoints(startX, startZ, dirX, dirZ, speed, spinY, maxLen) {
+    const pts = [{ x: startX, z: startZ, dist: 0, tx: dirX, tz: dirZ }];
+    let x = startX;
+    let z = startZ;
+    let vx = dirX * speed;
+    let vz = dirZ * speed;
+    let sy = spinY;
+    let dist = 0;
+    const dt = 0.015;
+
+    for (let step = 0; step < 110 && dist < maxLen; step++) {
+      const hSpeed = Math.hypot(vx, vz);
+      if (hSpeed < 0.35) break;
+
+      if (Math.abs(sy) > 0.05) {
+        const perpX = -vz / hSpeed;
+        const perpZ = vx / hSpeed;
+        const curveAccel = sy * Math.min(hSpeed, 14) * 0.44;
+        vx += perpX * curveAccel * dt;
+        vz += perpZ * curveAccel * dt;
+        sy *= Math.exp(-1.55 * dt);
+      }
+
+      // Match standard green rolling drag so curvature feels 1:1 with actual shot
+      const curSpd = Math.hypot(vx, vz);
+      if (curSpd > 0.001) {
+        const newSpd = Math.max(0, curSpd * Math.exp(-1.08 * dt) - 0.42 * dt);
+        const ratio = newSpd / curSpd;
+        vx *= ratio;
+        vz *= ratio;
+      }
+
+      const dx = vx * dt;
+      const dz = vz * dt;
+      const stepLen = Math.hypot(dx, dz);
+      if (stepLen < 1e-4) break;
+      x += dx;
+      z += dz;
+      dist += stepLen;
+      pts.push({ x, z, dist, tx: dx / stepLen, tz: dz / stepLen });
+    }
+    return pts;
+  }
+
+  samplePolyline(pts, targetDist) {
+    if (pts.length === 1) return pts[0];
+    const last = pts[pts.length - 1];
+    if (targetDist >= last.dist) return last;
+    for (let i = 1; i < pts.length; i++) {
+      if (pts[i].dist >= targetDist) {
+        const a = pts[i - 1];
+        const b = pts[i];
+        const span = Math.max(1e-5, b.dist - a.dist);
+        const u = (targetDist - a.dist) / span;
+        return {
+          x: a.x + (b.x - a.x) * u,
+          z: a.z + (b.z - a.z) * u,
+          tx: b.tx,
+          tz: b.tz,
+        };
+      }
+    }
+    return last;
+  }
+
   /** Update aim direction & power from current drag delta */
   computeAimFromDrag() {
     const dx = this.aimCurrent.x - this.aimStart.x;
@@ -161,7 +234,14 @@ export class SwipeController {
     if (pullPx < MIN_PULL_PX) {
       this.aimPower = 0;
       this.lastTickBucket = 0;
-      this.cb.onAimUpdate?.({ active: true, cancelled: true, power01: 0, mph: 0 });
+      this.cb.onAimUpdate?.({
+        active: true,
+        cancelled: true,
+        power01: 0,
+        mph: 0,
+        spinY: this.getActiveSpinY(),
+        ballMode: this.ballMode,
+      });
       return;
     }
 
@@ -189,7 +269,14 @@ export class SwipeController {
 
     const speed = this.powerToBallSpeed(power01);
     const mph = Math.max(3, Math.round(speed * 2.1));
-    this.cb.onAimUpdate?.({ active: true, cancelled: false, power01, mph });
+    this.cb.onAimUpdate?.({
+      active: true,
+      cancelled: false,
+      power01,
+      mph,
+      spinY: this.getActiveSpinY(),
+      ballMode: this.ballMode,
+    });
   }
 
   powerToBallSpeed(power01) {
@@ -289,13 +376,16 @@ export class SwipeController {
         if (shouldShoot) {
           const ballSpeed = this.powerToBallSpeed(power01);
           const hopVy = power01 > 0.85 ? (power01 - 0.85) * 2.8 : 0;
+          const spinY = this.getActiveSpinY();
+          const ballType = this.ballMode;
           this.cb.onStrike?.({
             vx: dirX * ballSpeed,
             vz: dirZ * ballSpeed,
             speed: ballSpeed,
             power01,
-            spinY: 0,
+            spinY,
             hopVy,
+            ballType,
           });
         }
         return;
@@ -349,34 +439,59 @@ export class SwipeController {
       this.cancelAim();
     }
 
-    // Pulse ready halo around ball
+    // Pulse ready halo around ball (tinted by armed special ball!)
     this.readyHalo.visible = this.enabled && ballReady && !this.lookMode && !this.isAiming;
     if (this.readyHalo.visible) {
       this.readyHalo.position.set(ballPos.x, ballPos.y - 0.16, ballPos.z);
       const pulse = 1 + Math.sin(realTime * 4.2) * 0.11;
       this.readyHalo.scale.setScalar(pulse);
       this.haloMat.opacity = 0.38 + Math.sin(realTime * 4.2) * 0.16;
+      if (this.ballMode === 'curve') {
+        this.haloMat.color.set(this.curveSpinNormalized < -0.05 ? '#4cc9f0' : '#c77dff');
+      } else if (this.ballMode === 'cannon') {
+        this.haloMat.color.set('#ff6b35');
+      } else {
+        this.haloMat.color.set('#a8ffcf');
+      }
     }
 
-    // Render 3D dotted aim trajectory + arrowhead + rear pull-back tether
+    // Render 3D dotted aim trajectory (curved for Curve Ball!) + arrowhead + rear pull-back tether
     if (this.enabled && this.isAiming && this.aimPower > 0 && ballReady) {
       this.aimGroup.visible = true;
       const p = this.aimPower;
       const dirX = this.aimDir.x;
       const dirZ = this.aimDir.y;
       const aimAngle = Math.atan2(dirX, dirZ);
+      const spinY = this.getActiveSpinY();
+      const useCurve = this.ballMode === 'curve' && Math.abs(spinY) > 0.08;
 
-      // Color gradient: Mint (0%) -> Gold (50%) -> Fiery Coral (100%)
-      const col = new THREE.Color().setHSL(0.43 - p * 0.42, 0.92, 0.58);
+      // Color theme based on active ball mode
+      let col;
+      if (this.ballMode === 'curve') {
+        col = new THREE.Color(spinY < -0.08 ? '#4cc9f0' : spinY > 0.08 ? '#c77dff' : '#b197fc');
+      } else if (this.ballMode === 'cannon') {
+        col = new THREE.Color().setHSL(0.06 - p * 0.05, 0.96, 0.54);
+      } else {
+        col = new THREE.Color().setHSL(0.43 - p * 0.42, 0.92, 0.58);
+      }
       this.arrowMat.color.copy(col);
       this.arrowMat.emissive.copy(col);
       this.tetherMat.color.copy(col);
       this.tetherMat.emissive.copy(col);
 
-      // Dotted line stretches from 1.1 units (soft putt) up to 6.8 units (max drive)
-      const totalLen = 1.0 + p * 5.8;
+      // Dotted line stretches from 1.1 units (soft putt) up to 7.2 units (max drive)
+      const totalLen = 1.0 + p * (useCurve ? 6.4 : 5.8);
       const visibleCount = Math.max(3, Math.ceil(p * NUM_AIM_DOTS));
       const baseY = ballPos.y + 0.04;
+      const boldFactor = this.ballMode === 'cannon' ? 1.18 : 1.0;
+
+      let curvePts = null;
+      let effLen = totalLen;
+      if (useCurve) {
+        const previewSpeed = this.powerToBallSpeed(p);
+        curvePts = this.buildAimCurvePoints(ballPos.x, ballPos.z, dirX, dirZ, previewSpeed, spinY, totalLen + 0.35);
+        effLen = Math.max(0.8, Math.min(totalLen, curvePts[curvePts.length - 1].dist - 0.15));
+      }
 
       for (let i = 0; i < NUM_AIM_DOTS; i++) {
         const dot = this.aimDots[i];
@@ -387,21 +502,32 @@ export class SwipeController {
         dot.visible = true;
         // Subtle animated flow pulsing outward along the aim line!
         const frac = (i + 0.5 + ((realTime * 2.4) % 1) * 0.5) / (visibleCount + 0.5);
-        const dist = 0.42 + frac * (totalLen - 0.42);
-        dot.position.set(ballPos.x + dirX * dist, baseY, ballPos.z + dirZ * dist);
+        const dist = 0.42 + frac * Math.max(0.35, effLen - 0.42);
+        if (curvePts) {
+          const sample = this.samplePolyline(curvePts, dist);
+          dot.position.set(sample.x, baseY, sample.z);
+        } else {
+          dot.position.set(ballPos.x + dirX * dist, baseY, ballPos.z + dirZ * dist);
+        }
 
-        const dotScale = (1.05 - frac * 0.45) * (0.78 + p * 0.38);
+        const dotScale = (1.05 - frac * 0.45) * (0.78 + p * 0.38) * boldFactor;
         dot.scale.setScalar(dotScale);
         dot.material.color.copy(col);
         dot.material.emissive.copy(col);
         dot.material.opacity = 0.95 - frac * 0.35;
       }
 
-      // Arrowhead at the front tip of the dotted line
-      const tipDist = totalLen + 0.25;
-      this.arrowHead.position.set(ballPos.x + dirX * tipDist, baseY, ballPos.z + dirZ * tipDist);
-      this.arrowHead.rotation.y = aimAngle;
-      const arrowScale = 0.72 + p * 0.55;
+      // Arrowhead at the front tip of the dotted line (follows tangent of curve!)
+      if (curvePts) {
+        const tip = this.samplePolyline(curvePts, effLen + 0.2);
+        this.arrowHead.position.set(tip.x, baseY, tip.z);
+        this.arrowHead.rotation.y = Math.atan2(tip.tx, tip.tz);
+      } else {
+        const tipDist = totalLen + 0.25;
+        this.arrowHead.position.set(ballPos.x + dirX * tipDist, baseY, ballPos.z + dirZ * tipDist);
+        this.arrowHead.rotation.y = aimAngle;
+      }
+      const arrowScale = (0.72 + p * 0.55) * boldFactor;
       this.arrowHead.scale.setScalar(arrowScale);
 
       // Rear tension tether stretching backward behind the ball

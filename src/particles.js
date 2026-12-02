@@ -150,6 +150,98 @@ export class ParticleSystem {
     });
   }
 
+  emitTreasureOpen(pos, itemType = 'curve') {
+    const themeCols =
+      itemType === 'curve'
+        ? ['#ffd859', '#c77dff', '#4cc9f0', '#fff3bf']
+        : ['#ffd859', '#ff6b35', '#ff922b', '#fff3bf'];
+    this.spawnBurst(pos, {
+      count: 34,
+      colors: themeCols,
+      speed: 4.8,
+      up: 6.4,
+      life: 1.05,
+      shape: 'box',
+      gravity: 11,
+      scale: 1.05,
+    });
+  }
+
+  emitCannonSmoke(pos) {
+    this.spawnBurst(pos, {
+      count: 2,
+      colors: ['#343a40', '#5c636a', '#ff7b29'],
+      speed: 1.1,
+      up: 1.6,
+      life: 0.42,
+      shape: 'sphere',
+      gravity: 1.8,
+      scale: 0.82,
+    });
+  }
+
+  emitCannonSmash(pos) {
+    // Fiery blast core + flying timber & iron debris
+    this.spawnBurst(pos, {
+      count: 24,
+      colors: ['#ff5e3a', '#ff922b', '#ffd166', '#495057'],
+      speed: 6.4,
+      up: 5.8,
+      life: 0.85,
+      shape: 'box',
+      gravity: 13,
+      scale: 1.2,
+    });
+    this.spawnBurst(pos, {
+      count: 14,
+      colors: ['#704022', '#4d2c18', '#2f343a'],
+      speed: 5.2,
+      up: 6.6,
+      life: 0.95,
+      shape: 'confetti',
+      gravity: 15,
+      scale: 1.35,
+    });
+  }
+
+  emitRainRipple(pos) {
+    this.spawnBurst(pos, {
+      count: 2,
+      colors: ['#d0ebff', '#ffffff'],
+      speed: 0.7,
+      up: 1.15,
+      life: 0.24,
+      shape: 'sphere',
+      gravity: 9.5,
+      scale: 0.36,
+    });
+  }
+
+  emitLightningStrike(pos, hitBall = false) {
+    this.spawnBurst(pos, {
+      count: hitBall ? 42 : 24,
+      colors: ['#ffffff', '#74c0fc', '#a5f3fc', '#ffd43b'],
+      speed: hitBall ? 7.2 : 5.4,
+      up: hitBall ? 7.5 : 5.2,
+      life: 0.85,
+      shape: 'box',
+      gravity: 12,
+      scale: hitBall ? 1.15 : 0.9,
+    });
+    if (hitBall) {
+      this.spawnBurst(pos, {
+        count: 16,
+        colors: ['#212529', '#495057', '#74c0fc'],
+        speed: 3.4,
+        up: 4.5,
+        life: 0.95,
+        shape: 'sphere',
+        gravity: 3.5,
+        scale: 1.15,
+      });
+    }
+  }
+
   update(dt) {
     for (let i = this.particles.length - 1; i >= 0; i--) {
       const p = this.particles[i];

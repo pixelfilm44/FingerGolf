@@ -5,6 +5,7 @@ import {
   createStylizedBush,
   createStylizedRock,
   createTreasureChest,
+  createLootChest,
   createPirateCannon,
   createBarrelCluster,
   createSkullRock,
@@ -522,11 +523,12 @@ function buildPendulum(m, mats) {
 }
 
 /** Build entire 3D pirate island diorama group for a hole */
-export function buildCourseDiorama(course, mats) {
+export function buildCourseDiorama(course, mats, openedChestIndices = new Set()) {
   const root = new THREE.Group();
   const boostMeshes = [];
   const bumperMeshes = [];
   const moverRefs = [];
+  const chestRefs = [];
   const torchProps = [];
 
   // 1. Floating island sculpted rock/soil base
@@ -614,6 +616,19 @@ export function buildCourseDiorama(course, mats) {
     const bm = buildBumper(b, mats);
     root.add(bm);
     bumperMeshes.push(bm);
+  }
+
+  // 5b. Playable On-Course Loot Chests
+  if (course.chests && course.chests.length > 0) {
+    course.chests.forEach((ch, idx) => {
+      const chestMesh = createLootChest(ch.item, ch.rot ?? 0);
+      chestMesh.position.set(ch.x, ch.y, ch.z);
+      if (openedChestIndices.has(idx)) {
+        chestMesh.userData.setOpened(true, true);
+      }
+      root.add(chestMesh);
+      chestRefs.push(chestMesh);
+    });
   }
 
   // 6. Animated Pirate Mechanisms
@@ -722,6 +737,9 @@ export function buildCourseDiorama(course, mats) {
   }
 
   // 7. Pirate Cove Scenery Props around the island
+  const isNight =
+    course.weather?.timeOfDay === 'moonlit' || course.weather?.timeOfDay === 'tempest';
+  let nightTorchLights = 0;
   let propSeed = course.id * 100;
   for (const s of course.scenery) {
     propSeed++;
@@ -742,6 +760,13 @@ export function buildCourseDiorama(course, mats) {
       prop = createShipwreckMast(s.scale ?? 1, s.rot ?? 0);
     } else if (s.type === 'torch') {
       prop = createPirateTorch(s.scale ?? 1);
+      if (isNight && nightTorchLights < 2) {
+        const pt = new THREE.PointLight('#ff8c38', 2.4, 10.5, 1.6);
+        pt.position.set(0, 1.65, 0);
+        prop.add(pt);
+        prop.userData.light = pt;
+        nightTorchLights++;
+      }
       torchProps.push({ prop, phase: propSeed * 1.3 });
     } else if (s.type === 'anchor') {
       prop = createShipAnchor(s.scale ?? 1, s.rot ?? 0);
@@ -761,6 +786,7 @@ export function buildCourseDiorama(course, mats) {
 
     // Animate moving pirate mechanisms in exact sync with physics courseTime
     for (const mr of moverRefs) {
+      if (mr.smashed) continue;
       const st = evalMoverState(mr.def, courseTime);
       if (mr.def.kind === 'gate') {
         mr.mesh.position.set(st.cx, mr.def.y, st.cz);
@@ -775,6 +801,11 @@ export function buildCourseDiorama(course, mats) {
       }
     }
 
+    // Animate playable loot chests
+    for (const ch of chestRefs) {
+      ch.userData.update(realTime);
+    }
+
     // Flicker pirate brazier torches
     for (const tp of torchProps) {
       const flick = 0.9 + Math.sin(realTime * 13 + tp.phase) * 0.14 + Math.cos(realTime * 21 + tp.phase) * 0.08;
@@ -783,6 +814,9 @@ export function buildCourseDiorama(course, mats) {
       }
       if (tp.prop.userData.core) {
         tp.prop.userData.core.scale.set(1, 0.85 + flick * 0.2, 1);
+      }
+      if (tp.prop.userData.light) {
+        tp.prop.userData.light.intensity = 2.0 + flick * 0.9;
       }
     }
 
@@ -797,16 +831,35 @@ export function buildCourseDiorama(course, mats) {
       }
     }
 
-    // Animate waving Jolly Roger flag & lift when ball approaches cup
+    // Animate waving Jolly Roger flag oriented downwind & lift when ball approaches cup
     const dist = Math.hypot(ballPos.x - cup.x, ballPos.z - cup.z);
-    flag.userData.update(realTime, dist);
+    flag.userData.update(realTime, dist, course.weather?.wind);
   };
 
   const pulseBumper = (index) => {
-    if (bumperMeshes[index]) {
+    if (bumperMeshes[index] && bumperMeshes[index].visible) {
       bumperMeshes[index].userData.pulse = 1.0;
     }
   };
 
-  return { root, update, pulseBumper };
+  const openChest = (index) => {
+    if (chestRefs[index]) {
+      chestRefs[index].userData.setOpened(true, false);
+    }
+  };
+
+  const smashBumper = (index) => {
+    if (bumperMeshes[index]) {
+      bumperMeshes[index].visible = false;
+    }
+  };
+
+  const smashMover = (index) => {
+    if (moverRefs[index]) {
+      moverRefs[index].smashed = true;
+      moverRefs[index].mesh.visible = false;
+    }
+  };
+
+  return { root, update, pulseBumper, openChest, smashBumper, smashMover };
 }

@@ -426,7 +426,7 @@ export function createSoftShadowTexture() {
 // 2. PROCEDURAL SHADERS (TROPICAL PIRATE SKY DOME & CARIBBEAN WATER)
 // ============================================================
 
-/** Sunlit Caribbean golden-afternoon sky dome with warm sun halo */
+/** Dynamic Pirate Cove sky dome supporting Morning, Sunset, Overcast, Moonlit Stars & Lightning Flashes */
 export function createSkyDome() {
   const geo = new THREE.SphereGeometry(195, 32, 24);
   const mat = new THREE.ShaderMaterial({
@@ -438,6 +438,12 @@ export function createSkyDome() {
       uHorizonColor: { value: new THREE.Color('#ffe0a8') },
       uBottomColor: { value: new THREE.Color('#8cd3dc') },
       uSunDir: { value: new THREE.Vector3(0.58, 0.52, -0.62).normalize() },
+      uSunColor: { value: new THREE.Color('#ffe8b3') },
+      uSunGlow: { value: 0.52 },
+      uMoonMode: { value: 0.0 },
+      uStarIntensity: { value: 0.0 },
+      uFlash: { value: 0.0 },
+      uTime: { value: 0.0 },
     },
     vertexShader: /* glsl */ `
       varying vec3 vWorldPos;
@@ -453,7 +459,19 @@ export function createSkyDome() {
       uniform vec3 uHorizonColor;
       uniform vec3 uBottomColor;
       uniform vec3 uSunDir;
+      uniform vec3 uSunColor;
+      uniform float uSunGlow;
+      uniform float uMoonMode;
+      uniform float uStarIntensity;
+      uniform float uFlash;
+      uniform float uTime;
       varying vec3 vWorldPos;
+
+      float hash31(vec3 p) {
+        p = fract(p * vec3(443.897, 441.423, 437.195));
+        p += dot(p, p.yzx + 19.19);
+        return fract((p.x + p.y) * p.z);
+      }
 
       void main() {
         vec3 dir = normalize(vWorldPos);
@@ -469,9 +487,32 @@ export function createSkyDome() {
           col = mix(uHorizonColor, uBottomColor, tb);
         }
 
+        // Crisp twinkling night stars on moonlit & sunset holes
+        if (uStarIntensity > 0.01 && h > 0.04) {
+          vec3 grid = floor(dir * 135.0);
+          float rnd = hash31(grid);
+          if (rnd > 0.992) {
+            float twinkle = 0.58 + 0.42 * sin(uTime * (2.2 + fract(rnd * 73.1) * 4.5) + rnd * 120.0);
+            float starMask = smoothstep(0.04, 0.24, h);
+            col += vec3(0.86, 0.94, 1.0) * starMask * twinkle * uStarIntensity * 1.15;
+          }
+        }
+
+        // Sun halo or crisp silver full moon disc
         float sunAmt = max(dot(dir, uSunDir), 0.0);
-        col += vec3(1.0, 0.86, 0.56) * pow(sunAmt, 12.0) * 0.48;
-        col += vec3(1.0, 0.96, 0.84) * pow(sunAmt, 140.0) * 0.9;
+        if (uMoonMode > 0.5) {
+          float moonHalo = pow(sunAmt, 16.0) * 0.42;
+          float moonDisc = smoothstep(0.9968, 0.9978, sunAmt);
+          col += uSunColor * (moonHalo + moonDisc * 1.15) * uSunGlow;
+        } else {
+          col += uSunColor * pow(sunAmt, 12.0) * 0.48 * uSunGlow;
+          col += mix(uSunColor, vec3(1.0), 0.5) * pow(sunAmt, 140.0) * 0.92 * uSunGlow;
+        }
+
+        // Electric blue-white storm lightning sky flash
+        if (uFlash > 0.001) {
+          col = mix(col, vec3(0.78, 0.89, 1.0), clamp(uFlash * 0.72, 0.0, 0.85));
+        }
 
         gl_FragColor = vec4(col, 1.0);
       }
@@ -663,8 +704,54 @@ export function createMaterialLibrary() {
       metalness: 0.06,
       clearcoat: 0.4,
     }),
+    curveBall: new THREE.MeshStandardMaterial({
+      map: createCurveBallTexture(),
+      normalMap: ballTex.normalMap,
+      normalScale: new THREE.Vector2(0.65, 0.65),
+      emissive: new THREE.Color('#7b2cbf'),
+      emissiveIntensity: 0.36,
+      roughness: 0.18,
+      metalness: 0.28,
+    }),
+    cannonBall: new THREE.MeshStandardMaterial({
+      color: '#25292e',
+      emissive: new THREE.Color('#3b1408'),
+      emissiveIntensity: 0.22,
+      roughness: 0.42,
+      metalness: 0.82,
+    }),
     water: createWaterMaterial(),
   };
+}
+
+/** Swirling arcane violet/cyan vortex texture for the Curve Ball */
+export function createCurveBallTexture() {
+  const size = 256;
+  const canvas = document.createElement('canvas');
+  canvas.width = size;
+  canvas.height = size;
+  const ctx = canvas.getContext('2d');
+
+  const grad = ctx.createLinearGradient(0, 0, size, size);
+  grad.addColorStop(0, '#5a189a');
+  grad.addColorStop(0.5, '#7b2cbf');
+  grad.addColorStop(1, '#3a0ca3');
+  ctx.fillStyle = grad;
+  ctx.fillRect(0, 0, size, size);
+
+  for (let i = -2; i < 8; i++) {
+    ctx.strokeStyle = i % 2 === 0 ? 'rgba(76, 201, 240, 0.85)' : 'rgba(255, 224, 102, 0.55)';
+    ctx.lineWidth = i % 2 === 0 ? 18 : 8;
+    ctx.beginPath();
+    ctx.moveTo(i * 48 - 40, 0);
+    ctx.bezierCurveTo(i * 48 + 30, size * 0.33, i * 48 - 20, size * 0.66, i * 48 + 56, size);
+    ctx.stroke();
+  }
+
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
+  return tex;
 }
 
 /** Golden tropical Caribbean diorama 3-point + hemisphere lighting rig */
@@ -692,7 +779,249 @@ export function setupLighting(scene) {
   rim.position.set(-18, 13, -16);
   scene.add(rim);
 
-  return { hemi, sun, rim };
+  return { hemi, sun, rim, baseSunIntensity: 1.82, baseHemiIntensity: 0.98 };
+}
+
+/** Atmospheric presets across the 18-hole time-of-day & storm voyage */
+export const ATMOSPHERE_PRESETS = {
+  morning: {
+    skyTop: '#165a96',
+    skyMid: '#4eb7dc',
+    skyHorizon: '#ffe0a8',
+    skyBottom: '#8cd3dc',
+    sunDir: [0.58, 0.52, -0.62],
+    sunColor: '#ffe8b3',
+    sunGlow: 1.0,
+    moonMode: 0,
+    stars: 0.0,
+    fogColor: '#b2e0e8',
+    hemiSky: '#d6f3ff',
+    hemiGround: '#5c7c48',
+    hemiInt: 0.98,
+    sunLightColor: '#fff0cf',
+    sunInt: 1.82,
+    sunPos: [17, 26, 15],
+    rimColor: '#7fd8ff',
+    rimInt: 0.58,
+    cloudColor: '#fffaf0',
+    cloudEmissive: '#ffe9c8',
+    cloudEmissiveInt: 0.24,
+    waterDeep: '#0c6e8c',
+    waterShallow: '#2ad8c6',
+    waterFoam: '#eafffc',
+    exposure: 1.08,
+    moonlitBall: false,
+  },
+  afternoon: {
+    skyTop: '#144c8a',
+    skyMid: '#43a5d6',
+    skyHorizon: '#ffd596',
+    skyBottom: '#7ec7d8',
+    sunDir: [0.68, 0.44, -0.58],
+    sunColor: '#ffdc99',
+    sunGlow: 1.05,
+    moonMode: 0,
+    stars: 0.0,
+    fogColor: '#a8d8e6',
+    hemiSky: '#d4eeff',
+    hemiGround: '#567545',
+    hemiInt: 0.94,
+    sunLightColor: '#ffe7ba',
+    sunInt: 1.86,
+    sunPos: [20, 23, 14],
+    rimColor: '#78d2ff',
+    rimInt: 0.56,
+    cloudColor: '#fff5e4',
+    cloudEmissive: '#ffdca8',
+    cloudEmissiveInt: 0.22,
+    waterDeep: '#0a6585',
+    waterShallow: '#24cfbe',
+    waterFoam: '#e8fffb',
+    exposure: 1.07,
+    moonlitBall: false,
+  },
+  sunset: {
+    skyTop: '#2c1e54',
+    skyMid: '#b84a62',
+    skyHorizon: '#ff9652',
+    skyBottom: '#7a4562',
+    sunDir: [-0.62, 0.16, -0.76],
+    sunColor: '#ff9d42',
+    sunGlow: 1.25,
+    moonMode: 0,
+    stars: 0.22,
+    fogColor: '#d98a6c',
+    hemiSky: '#ffc299',
+    hemiGround: '#4a3538',
+    hemiInt: 0.86,
+    sunLightColor: '#ff9e5e',
+    sunInt: 1.72,
+    sunPos: [-20, 14, -18],
+    rimColor: '#9b72ff',
+    rimInt: 0.65,
+    cloudColor: '#ffd4b8',
+    cloudEmissive: '#ff7b47',
+    cloudEmissiveInt: 0.34,
+    waterDeep: '#1b3b5c',
+    waterShallow: '#cc6d5e',
+    waterFoam: '#ffe5c8',
+    exposure: 1.04,
+    moonlitBall: false,
+  },
+  overcast: {
+    skyTop: '#1c2b38',
+    skyMid: '#3d5668',
+    skyHorizon: '#708a99',
+    skyBottom: '#435866',
+    sunDir: [0.35, 0.65, -0.5],
+    sunColor: '#c4d8e6',
+    sunGlow: 0.32,
+    moonMode: 0,
+    stars: 0.0,
+    fogColor: '#667e8c',
+    hemiSky: '#9db6c7',
+    hemiGround: '#32423a',
+    hemiInt: 0.82,
+    sunLightColor: '#d6e5f0',
+    sunInt: 1.12,
+    sunPos: [12, 26, 12],
+    rimColor: '#6aa4c4',
+    rimInt: 0.55,
+    cloudColor: '#778a96',
+    cloudEmissive: '#354857',
+    cloudEmissiveInt: 0.22,
+    waterDeep: '#0b384d',
+    waterShallow: '#1f7082',
+    waterFoam: '#cde5eb',
+    exposure: 0.98,
+    moonlitBall: false,
+  },
+  moonlit: {
+    skyTop: '#050b1f',
+    skyMid: '#102247',
+    skyHorizon: '#23446e',
+    skyBottom: '#0d2238',
+    sunDir: [-0.46, 0.5, -0.73],
+    sunColor: '#d9ecff',
+    sunGlow: 1.12,
+    moonMode: 1,
+    stars: 1.0,
+    fogColor: '#152b47',
+    hemiSky: '#7fb3eb',
+    hemiGround: '#1b2b38',
+    hemiInt: 0.78,
+    sunLightColor: '#b5d8ff',
+    sunInt: 1.24,
+    sunPos: [-16, 24, -18],
+    rimColor: '#48cae4',
+    rimInt: 0.82,
+    cloudColor: '#3a5373',
+    cloudEmissive: '#1d3659',
+    cloudEmissiveInt: 0.32,
+    waterDeep: '#041f33',
+    waterShallow: '#14b8a6',
+    waterFoam: '#8ef9f3',
+    exposure: 1.02,
+    moonlitBall: true,
+  },
+  tempest: {
+    skyTop: '#040814',
+    skyMid: '#101d33',
+    skyHorizon: '#243a54',
+    skyBottom: '#0c1829',
+    sunDir: [-0.42, 0.46, -0.78],
+    sunColor: '#bdd9ff',
+    sunGlow: 0.72,
+    moonMode: 1,
+    stars: 0.42,
+    fogColor: '#162538',
+    hemiSky: '#7198c2',
+    hemiGround: '#172330',
+    hemiInt: 0.72,
+    sunLightColor: '#a6c8f5',
+    sunInt: 1.06,
+    sunPos: [-15, 22, -16],
+    rimColor: '#4cc9f0',
+    rimInt: 0.78,
+    cloudColor: '#2a394d',
+    cloudEmissive: '#142236',
+    cloudEmissiveInt: 0.28,
+    waterDeep: '#041929',
+    waterShallow: '#0e8f8a',
+    waterFoam: '#7de8e8',
+    exposure: 1.0,
+    moonlitBall: true,
+  },
+};
+
+/** Apply time-of-day, wet sheen, moonlight, and water mood to the active scene */
+export function applyAtmosphere(scene, renderer, lighting, skyDome, clouds, mats, weather) {
+  const key = weather?.timeOfDay || 'morning';
+  const p = ATMOSPHERE_PRESETS[key] || ATMOSPHERE_PRESETS.morning;
+  const rain = weather?.rain || 0;
+
+  // 1. Sky Dome Uniforms
+  const su = skyDome.material.uniforms;
+  su.uTopColor.value.set(p.skyTop);
+  su.uMidColor.value.set(p.skyMid);
+  su.uHorizonColor.value.set(p.skyHorizon);
+  su.uBottomColor.value.set(p.skyBottom);
+  su.uSunDir.value.set(p.sunDir[0], p.sunDir[1], p.sunDir[2]).normalize();
+  su.uSunColor.value.set(p.sunColor);
+  su.uSunGlow.value = p.sunGlow;
+  su.uMoonMode.value = p.moonMode;
+  su.uStarIntensity.value = p.stars;
+  su.uFlash.value = 0;
+
+  // 2. Fog & Renderer Exposure
+  scene.fog.color.set(p.fogColor);
+  scene.fog.near = rain > 0.4 ? 38 : 52;
+  scene.fog.far = rain > 0.4 ? 115 : 145;
+  renderer.toneMappingExposure = p.exposure;
+
+  // 3. Lights
+  lighting.hemi.color.set(p.hemiSky);
+  lighting.hemi.groundColor.set(p.hemiGround);
+  lighting.hemi.intensity = p.hemiInt;
+  lighting.baseHemiIntensity = p.hemiInt;
+
+  lighting.sun.color.set(p.sunLightColor);
+  lighting.sun.intensity = p.sunInt;
+  lighting.baseSunIntensity = p.sunInt;
+  lighting.sun.position.set(p.sunPos[0], p.sunPos[1], p.sunPos[2]);
+
+  lighting.rim.color.set(p.rimColor);
+  lighting.rim.intensity = p.rimInt;
+
+  // 4. Clouds
+  if (clouds.userData.mat) {
+    clouds.userData.mat.color.set(p.cloudColor);
+    clouds.userData.mat.emissive.set(p.cloudEmissive);
+    clouds.userData.mat.emissiveIntensity = p.cloudEmissiveInt;
+  }
+
+  // 5. Lagoon Water Palette
+  const wu = mats.water.uniforms;
+  wu.uDeepColor.value.set(p.waterDeep);
+  wu.uShallowColor.value.set(p.waterShallow);
+  wu.uFoamColor.value.set(p.waterFoam);
+
+  // 6. Wet Slippery Glossy Sheen on Rainy Holes
+  const wet = Math.min(1, rain);
+  mats.green.roughness = 0.78 - wet * 0.52;
+  mats.green.metalness = 0.02 + wet * 0.14;
+  mats.fastGreen.roughness = 0.34 - wet * 0.18;
+  mats.wood.roughness = 0.70 - wet * 0.42;
+  mats.wood.metalness = 0.04 + wet * 0.12;
+
+  // 7. Subtle moonlit rim glow on standard white ball so it pops crisply at night
+  if (p.moonlitBall) {
+    mats.ball.emissive.set('#46688a');
+    mats.ball.emissiveIntensity = 0.32;
+  } else {
+    mats.ball.emissive.set('#000000');
+    mats.ball.emissiveIntensity = 0;
+  }
 }
 
 // ============================================================
@@ -928,6 +1257,185 @@ export function createTreasureChest(scale = 1, rotY = 0) {
 
   group.rotation.y = rotY;
   group.scale.setScalar(scale);
+  return group;
+}
+
+/**
+ * Interactive Playable Loot Chest placed on the fairway.
+ * Starts closed with a pulsing golden beacon ring & floating item preview orb;
+ * pops smoothly open with a golden coin hoard when struck by the golf ball!
+ */
+export function createLootChest(itemType = 'curve', rotY = 0) {
+  const group = new THREE.Group();
+  const isCurve = itemType === 'curve';
+  const themeColor = isCurve ? '#c77dff' : '#ff6b35';
+  const accentColor = isCurve ? '#4cc9f0' : '#ffd166';
+
+  const woodMat = new THREE.MeshStandardMaterial({ color: '#5c2e14', roughness: 0.62 });
+  const goldMat = new THREE.MeshStandardMaterial({
+    color: '#ffd859',
+    emissive: '#d48906',
+    emissiveIntensity: 0.34,
+    roughness: 0.22,
+    metalness: 0.82,
+  });
+  const gemMat = new THREE.MeshStandardMaterial({
+    color: themeColor,
+    emissive: themeColor,
+    emissiveIntensity: 0.9,
+    roughness: 0.16,
+    metalness: 0.25,
+  });
+
+  const chestBody = new THREE.Group();
+  chestBody.rotation.y = rotY;
+  group.add(chestBody);
+
+  // Chest base
+  const base = new THREE.Mesh(new THREE.BoxGeometry(0.76, 0.42, 0.5), woodMat);
+  base.position.y = 0.21;
+  base.castShadow = true;
+  base.receiveShadow = true;
+  chestBody.add(base);
+
+  // Gleaming gold trim bands & glowing gem clasp
+  for (const sx of [-0.31, 0.31]) {
+    const band = new THREE.Mesh(new THREE.BoxGeometry(0.075, 0.44, 0.54), goldMat);
+    band.position.set(sx, 0.22, 0);
+    chestBody.add(band);
+  }
+  const lock = new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.17, 0.08), goldMat);
+  lock.position.set(0, 0.32, 0.26);
+  chestBody.add(lock);
+
+  const claspGem = new THREE.Mesh(new THREE.OctahedronGeometry(0.065, 0), gemMat);
+  claspGem.position.set(0, 0.32, 0.31);
+  chestBody.add(claspGem);
+
+  // Inner gold coin mound (revealed when lid flips open)
+  const coinMound = new THREE.Mesh(new THREE.SphereGeometry(0.29, 10, 8), goldMat);
+  coinMound.scale.set(1.12, 0.46, 0.7);
+  coinMound.position.set(0, 0.4, 0);
+  chestBody.add(coinMound);
+
+  // Hinged domed lid (starts closed at rotation.x = 0, opens to -1.18)
+  const lidPivot = new THREE.Group();
+  lidPivot.position.set(0, 0.42, -0.25);
+
+  const lid = new THREE.Mesh(
+    new THREE.CylinderGeometry(0.25, 0.25, 0.76, 12, 1, false, 0, Math.PI),
+    woodMat
+  );
+  lid.rotation.z = Math.PI / 2;
+  lid.rotation.y = Math.PI;
+  lid.position.set(0, 0, 0.25);
+  lid.castShadow = true;
+  lidPivot.add(lid);
+
+  const lidFloor = new THREE.Mesh(new THREE.BoxGeometry(0.76, 0.04, 0.5), woodMat);
+  lidFloor.position.set(0, 0, 0.25);
+  lidPivot.add(lidFloor);
+
+  for (const sx of [-0.31, 0.31]) {
+    const lBand = new THREE.Mesh(new THREE.TorusGeometry(0.255, 0.032, 6, 12, Math.PI), goldMat);
+    lBand.rotation.y = Math.PI / 2;
+    lBand.position.set(sx, 0, 0.25);
+    lidPivot.add(lBand);
+  }
+  chestBody.add(lidPivot);
+
+  // Pulsing ground beacon ring around the playable chest
+  const ringMat = new THREE.MeshBasicMaterial({
+    color: accentColor,
+    transparent: true,
+    opacity: 0.72,
+    side: THREE.DoubleSide,
+    depthWrite: false,
+  });
+  const beaconRing = new THREE.Mesh(new THREE.RingGeometry(0.52, 0.66, 30), ringMat);
+  beaconRing.rotation.x = -Math.PI / 2;
+  beaconRing.position.y = 0.02;
+  group.add(beaconRing);
+
+  // Floating miniature item preview hovering above the chest
+  const previewGroup = new THREE.Group();
+  previewGroup.position.set(0, 1.08, 0);
+  if (isCurve) {
+    const orb = new THREE.Mesh(
+      new THREE.SphereGeometry(0.15, 16, 12),
+      new THREE.MeshStandardMaterial({
+        color: '#9d4edd',
+        emissive: '#7b2cbf',
+        emissiveIntensity: 0.75,
+        roughness: 0.2,
+      })
+    );
+    const swirl = new THREE.Mesh(
+      new THREE.TorusGeometry(0.23, 0.028, 8, 22),
+      new THREE.MeshBasicMaterial({ color: '#4cc9f0' })
+    );
+    swirl.rotation.x = Math.PI * 0.35;
+    previewGroup.add(orb, swirl);
+  } else {
+    const cball = new THREE.Mesh(
+      new THREE.SphereGeometry(0.16, 14, 12),
+      new THREE.MeshStandardMaterial({
+        color: '#25292e',
+        roughness: 0.4,
+        metalness: 0.85,
+      })
+    );
+    const fuse = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.022, 0.026, 0.14, 6),
+      new THREE.MeshStandardMaterial({ color: '#c49d68', roughness: 0.9 })
+    );
+    fuse.position.set(0, 0.18, 0);
+    fuse.rotation.z = -0.25;
+    const spark = new THREE.Mesh(
+      new THREE.OctahedronGeometry(0.06, 0),
+      new THREE.MeshBasicMaterial({ color: '#ff922b' })
+    );
+    spark.position.set(0.03, 0.26, 0);
+    previewGroup.add(cball, fuse, spark);
+  }
+  group.add(previewGroup);
+
+  let opened = false;
+  let lidAngle = 0;
+
+  group.userData.setOpened = (isOpen, instant = false) => {
+    opened = isOpen;
+    if (instant) {
+      lidAngle = isOpen ? -1.18 : 0;
+      lidPivot.rotation.x = lidAngle;
+      beaconRing.visible = !isOpen;
+      previewGroup.visible = !isOpen;
+    }
+  };
+
+  group.userData.update = (realTime) => {
+    const targetLid = opened ? -1.18 : 0;
+    lidAngle += (targetLid - lidAngle) * 0.16;
+    lidPivot.rotation.x = lidAngle;
+
+    if (!opened) {
+      const pulse = 1 + Math.sin(realTime * 4.2) * 0.09;
+      beaconRing.scale.setScalar(pulse);
+      ringMat.opacity = 0.45 + Math.sin(realTime * 4.2) * 0.28;
+      previewGroup.position.y = 1.06 + Math.sin(realTime * 3.4) * 0.11;
+      previewGroup.rotation.y = realTime * 1.9;
+      chestBody.scale.set(
+        1 + Math.sin(realTime * 3.2) * 0.025,
+        1 - Math.sin(realTime * 3.2) * 0.025,
+        1 + Math.sin(realTime * 3.2) * 0.025
+      );
+    } else {
+      beaconRing.visible = false;
+      previewGroup.visible = false;
+      chestBody.scale.set(1, 1, 1);
+    }
+  };
+
   return group;
 }
 
@@ -1241,6 +1749,7 @@ export function createFloatingClouds() {
     clouds.push(cloud);
   }
 
+  group.userData.mat = mat;
   group.userData.update = (t) => {
     for (const c of clouds) {
       const u = c.userData;
@@ -1292,21 +1801,39 @@ export function createHoleFlag(jollyRogerTex = null) {
     roughness: 0.58,
     side: THREE.DoubleSide,
   });
+  const flagPivot = new THREE.Group();
+  flagPivot.position.set(0, 2.08, 0);
   const flagMesh = new THREE.Mesh(flagGeo, flagMat);
-  flagMesh.position.set(0.02, 2.08, 0);
+  flagMesh.position.set(0.02, 0, 0);
   flagMesh.castShadow = true;
-  group.add(flagMesh);
+  flagPivot.add(flagMesh);
+  group.add(flagPivot);
 
   let lift = 0;
-  group.userData.update = (t, ballDistToCup) => {
+  let flagYaw = 0;
+  group.userData.update = (t, ballDistToCup, wind = null) => {
+    const mph = wind?.mph ?? 0;
+    const waveFreq = 4.6 + mph * 0.55;
+    const waveAmp = 0.065 + Math.min(0.14, mph * 0.0085);
+
     const p = flagGeo.attributes.position;
     for (let i = 0; i < p.count; i++) {
       const x = p.getX(i);
-      const wave = Math.sin(t * 5.2 - x * 4.5) * 0.085 * (x / 1.08);
+      const wave = Math.sin(t * waveFreq - x * 4.8) * waveAmp * (x / 1.08);
       p.setZ(i, baseZ[i] + wave);
     }
     p.needsUpdate = true;
     flagGeo.computeVertexNormals();
+
+    // Orient pennant downwind so players can read wind directly from the flag!
+    if (wind && mph > 0.5) {
+      const targetYaw = Math.atan2(-wind.z, wind.x);
+      let diff = targetYaw - flagYaw;
+      while (diff > Math.PI) diff -= Math.PI * 2;
+      while (diff < -Math.PI) diff += Math.PI * 2;
+      flagYaw += diff * 0.14;
+      flagPivot.rotation.y = flagYaw;
+    }
 
     const targetLift = ballDistToCup < 1.85 ? 1.55 : 0;
     lift += (targetLift - lift) * 0.12;

@@ -5,12 +5,14 @@ import {
   createSkyDome,
   createFloatingClouds,
   setupLighting,
+  applyAtmosphere,
 } from './proceduralArt.js';
 import { buildCourseDiorama } from './courseBuilder.js';
 import { GolfPhysics, BALL_RADIUS, queryGround } from './physics.js';
 import { SwipeController } from './swipeController.js';
 import { ProceduralAudio } from './audio.js';
 import { ParticleSystem } from './particles.js';
+import { WeatherSystem } from './weather.js';
 
 /**
  * Finger Golf — Main Application & 3D Game Loop
@@ -59,6 +61,13 @@ function verdictText(strokes, par) {
 const canvas = document.getElementById('game-canvas');
 const hud = document.getElementById('hud');
 const slowMoVignette = document.getElementById('slowmo-vignette');
+const lightningFlashEl = document.getElementById('lightning-flash');
+const weatherPill = document.getElementById('weather-pill');
+const wpIcon = document.getElementById('wp-icon');
+const wpLabel = document.getElementById('wp-label');
+const wpTags = document.getElementById('wp-tags');
+const windArrowEl = document.getElementById('wind-arrow');
+const wpWindMph = document.getElementById('wp-wind-mph');
 const hudHoleNum = document.getElementById('hud-hole-num');
 const hudHoleName = document.getElementById('hud-hole-name');
 const hudPar = document.getElementById('hud-par');
@@ -102,6 +111,25 @@ const btnCamera = document.getElementById('btn-camera');
 const iconSoundOn = document.getElementById('icon-sound-on');
 const iconSoundOff = document.getElementById('icon-sound-off');
 
+const specialHud = document.getElementById('special-hud');
+const curveControls = document.getElementById('curve-controls');
+const curveSlider = document.getElementById('curve-slider');
+const curveReadout = document.getElementById('curve-readout');
+const btnSpinLeft = document.getElementById('btn-spin-left');
+const btnSpinRight = document.getElementById('btn-spin-right');
+const btnBallCurve = document.getElementById('btn-ball-curve');
+const statusBallCurve = document.getElementById('status-ball-curve');
+const btnBallCannon = document.getElementById('btn-ball-cannon');
+const statusBallCannon = document.getElementById('status-ball-cannon');
+
+const unlockModal = document.getElementById('unlock-modal');
+const unlockOrb = document.getElementById('unlock-orb');
+const unlockTitle = document.getElementById('unlock-title');
+const unlockSummary = document.getElementById('unlock-summary');
+const unlockSteps = document.getElementById('unlock-steps');
+const btnUnlockEquip = document.getElementById('btn-unlock-equip');
+const btnUnlockSave = document.getElementById('btn-unlock-save');
+
 // ============================================================
 // THREE.JS SCENE, RENDERER & SHARED PROCEDURAL ART
 // ============================================================
@@ -121,7 +149,7 @@ const scene = new THREE.Scene();
 scene.fog = new THREE.Fog('#b2e0e8', 52, 145);
 
 const camera = new THREE.PerspectiveCamera(42, window.innerWidth / window.innerHeight, 0.1, 240);
-setupLighting(scene);
+const lighting = setupLighting(scene);
 
 const skyDome = createSkyDome();
 scene.add(skyDome);
@@ -138,6 +166,45 @@ const ballMesh = new THREE.Mesh(new THREE.SphereGeometry(BALL_RADIUS, 32, 24), m
 ballMesh.castShadow = true;
 ballMesh.receiveShadow = true;
 scene.add(ballMesh);
+
+// 3D Lit Fuse attachment for the Cannon Ball (stays upright above the iron ball)
+const cannonFuseGroup = new THREE.Group();
+const fuseCord = new THREE.Mesh(
+  new THREE.CylinderGeometry(0.024, 0.03, 0.17, 7),
+  new THREE.MeshStandardMaterial({ color: '#c49d68', roughness: 0.9 })
+);
+fuseCord.position.set(0.02, BALL_RADIUS + 0.06, 0);
+fuseCord.rotation.z = -0.28;
+cannonFuseGroup.add(fuseCord);
+
+const fuseSpark = new THREE.Mesh(
+  new THREE.OctahedronGeometry(0.068, 0),
+  new THREE.MeshBasicMaterial({ color: '#ff922b' })
+);
+fuseSpark.position.set(0.055, BALL_RADIUS + 0.16, 0);
+cannonFuseGroup.add(fuseSpark);
+
+const fuseSparkCore = new THREE.Mesh(
+  new THREE.OctahedronGeometry(0.038, 0),
+  new THREE.MeshBasicMaterial({ color: '#fff3b0' })
+);
+fuseSparkCore.position.copy(fuseSpark.position);
+cannonFuseGroup.add(fuseSparkCore);
+cannonFuseGroup.visible = false;
+scene.add(cannonFuseGroup);
+
+// Orbiting arcane vortex ring for the Curve Ball
+const curveAuraMat = new THREE.MeshBasicMaterial({
+  color: '#4cc9f0',
+  transparent: true,
+  opacity: 0.85,
+});
+const curveAuraMesh = new THREE.Mesh(
+  new THREE.TorusGeometry(BALL_RADIUS * 1.48, 0.024, 8, 28),
+  curveAuraMat
+);
+curveAuraMesh.visible = false;
+scene.add(curveAuraMesh);
 
 const blobShadow = new THREE.Mesh(
   new THREE.PlaneGeometry(BALL_RADIUS * 2.7, BALL_RADIUS * 2.7),
@@ -181,7 +248,22 @@ let calloutTimer = null;
 let toastTimer = null;
 let spinParticleAcc = 0;
 let sandParticleAcc = 0;
+let cannonSmokeAcc = 0;
 let shakeIntensity = 0;
+
+// Special Pirate Balls Inventory (per-voyage, single-use once unlocked!)
+let specialBalls = {
+  curve: 'locked',  // 'locked' | 'ready' | 'used'
+  cannon: 'locked', // 'locked' | 'ready' | 'used'
+};
+let openedChestsByHole = {}; // holeId -> Set<number>
+let armedBall = null;        // null | 'curve' | 'cannon'
+let pendingUnlockModal = null; // null | 'curve' | 'cannon'
+let isUnlockModalOpen = false;
+let deferHoleCompleteForUnlock = false;
+let activeUnlockItem = null;
+let lightningRestartPending = false;
+let lightningRestartTimer = null;
 
 // Smooth damped spherical camera rig
 const camState = {
@@ -221,27 +303,308 @@ function resetCameraToHole(course, instant = false) {
 function showToast(text, duration = 1500, variant = 'danger') {
   toastEl.textContent = text;
   toastEl.classList.toggle('toast-info', variant === 'info');
+  toastEl.classList.toggle('toast-gold', variant === 'gold');
+  toastEl.classList.toggle('toast-lightning', variant === 'lightning');
   toastEl.classList.remove('hidden');
   clearTimeout(toastTimer);
   toastTimer = setTimeout(() => toastEl.classList.add('hidden'), duration);
 }
 
-function showStrikeCallout(power01, speed, spinY) {
+function updateWeatherHud() {
+  const w = currentCourse?.weather;
+  const isCalmMorning =
+    !w ||
+    (w.timeOfDay === 'morning' &&
+      !w.rain &&
+      !(w.wind?.mph > 0) &&
+      !w.lightning &&
+      !w.lightningSpot);
+  if (mode !== 'playing' || isCalmMorning) {
+    weatherPill.classList.add('hidden');
+    return;
+  }
+  weatherPill.classList.remove('hidden');
+  weatherPill.classList.toggle('is-storm', Boolean(w.lightning || w.lightningSpot));
+  weatherPill.classList.toggle('is-rain', !w.lightning && !w.lightningSpot && w.rain > 0);
+  weatherPill.classList.toggle(
+    'is-moonlit',
+    w.timeOfDay === 'moonlit' || w.timeOfDay === 'tempest'
+  );
+
+  wpIcon.textContent = w.icon || '☀️';
+  wpLabel.textContent = w.label || 'Sunlit Cove';
+
+  const tags = [];
+  if (w.rain > 0) tags.push('SLIPPERY');
+  if (w.lightningSpot) tags.push('⚡ STRIKE ZONE');
+  else if (w.lightning) tags.push('STORM');
+  if (tags.length === 0) {
+    tags.push(w.timeOfDay === 'moonlit' ? 'MOONLIT NIGHT' : w.timeOfDay === 'sunset' ? 'DUSK' : 'DRY TURF');
+  }
+  wpTags.textContent = tags.join(' · ');
+  wpTags.classList.toggle('danger', Boolean(w.lightningSpot));
+  wpTags.classList.toggle('warn', !w.lightningSpot && (w.rain > 0 || w.lightning));
+
+  const mph = w.wind?.mph || 0;
+  wpWindMph.textContent = mph > 0 ? `${mph} MPH` : 'CALM';
+  windArrowEl.style.opacity = mph > 0 ? '1' : '0.25';
+}
+
+function syncWindCompassToCamera() {
+  const wind = currentCourse?.weather?.wind;
+  if (!wind || !wind.mph) return;
+  // Camera looks from (+sin(yaw), +cos(yaw)) toward origin -> forward = (-sin, -cos), right = (cos, -sin)
+  const sinY = Math.sin(camState.yaw);
+  const cosY = Math.cos(camState.yaw);
+  const fx = -sinY;
+  const fz = -cosY;
+  const rx = cosY;
+  const rz = -sinY;
+  const screenX = wind.x * rx + wind.z * rz;
+  const screenUp = wind.x * fx + wind.z * fz;
+  const deg = (Math.atan2(screenX, screenUp) * 180) / Math.PI;
+  windArrowEl.style.transform = `rotate(${deg.toFixed(1)}deg)`;
+}
+
+const weatherSys = new WeatherSystem(scene, {
+  onRainDrop(pos) {
+    particles.emitRainRipple(pos);
+  },
+  onCraterSpark(pos) {
+    particles.emitSpinSparkle(pos, -1);
+  },
+  onDistantThunder() {
+    if (mode === 'playing') {
+      audio.playThunder(false);
+    }
+  },
+  onIntroLightningStrike(pos) {
+    particles.emitLightningStrike(pos, false);
+    if (mode === 'playing') {
+      audio.playThunder(true);
+      shakeIntensity = 0.28;
+      showToast('⚡ Lightning Struck the Green! Avoid the Charged Crater!', 2200, 'lightning');
+    }
+  },
+  onLightningBallZap(pos) {
+    particles.emitLightningStrike(pos, true);
+    if (mode === 'playing' && physics.state !== 'sunk' && !lightningRestartPending) {
+      lightningRestartPending = true;
+      swipe.cancelAim();
+      swipe.enabled = false;
+      audio.playLightningZap();
+      shakeIntensity = 0.44;
+      ballTrailPts.length = 0;
+      showToast('⚡ STRUCK BY LIGHTNING! Restarting Hole...', 1650, 'lightning');
+      clearTimeout(lightningRestartTimer);
+      lightningRestartTimer = setTimeout(() => {
+        lightningRestartPending = false;
+        if (mode === 'playing') {
+          loadHole(currentHoleIdx, false);
+          swipe.enabled = true;
+        }
+      }, 1150);
+    }
+  },
+});
+
+function showStrikeCallout(power01, speed, spinY, ballType = 'standard') {
   let label = 'SOFT PUTT';
-  if (power01 > 0.78) label = 'POWER SWING!';
-  else if (power01 > 0.48) label = 'CRISP DRIVE';
-  else if (power01 > 0.22) label = 'SMOOTH APPROACH';
+  if (ballType === 'cannon') {
+    label = 'CANNON BLAST!';
+  } else if (ballType === 'curve') {
+    label = Math.abs(spinY) > 0.25 ? 'CURVE SHOT!' : 'ARCANE DRIVE';
+  } else if (power01 > 0.78) {
+    label = 'POWER SWING!';
+  } else if (power01 > 0.48) {
+    label = 'CRISP DRIVE';
+  } else if (power01 > 0.22) {
+    label = 'SMOOTH APPROACH';
+  }
 
   const mph = Math.max(3, Math.round(speed * 2.1));
   let sub = `${mph} MPH`;
-  if (spinY > 0.35) sub += ' · ↻ SLICE SPIN';
-  else if (spinY < -0.35) sub += ' · ↺ HOOK SPIN';
+  if (ballType === 'cannon') sub += ' · OBSTACLE SMASHER';
+  else if (spinY > 0.25) sub += ' · ↻ SLICE SPIN';
+  else if (spinY < -0.25) sub += ' · ↺ HOOK SPIN';
 
   strikeLabel.textContent = label;
   strikeSub.textContent = sub;
   strikeCallout.classList.remove('hidden');
   clearTimeout(calloutTimer);
   calloutTimer = setTimeout(() => strikeCallout.classList.add('hidden'), 1450);
+}
+
+// ============================================================
+// SPECIAL PIRATE BALLS (CURVE BALL & CANNON BALL)
+// ============================================================
+function getOpenedChestsForHole(holeId) {
+  if (!openedChestsByHole[holeId]) {
+    openedChestsByHole[holeId] = new Set();
+  }
+  return openedChestsByHole[holeId];
+}
+
+function resetVoyageLoot() {
+  specialBalls = { curve: 'locked', cannon: 'locked' };
+  openedChestsByHole = {};
+  armedBall = null;
+  pendingUnlockModal = null;
+  isUnlockModalOpen = false;
+  deferHoleCompleteForUnlock = false;
+  activeUnlockItem = null;
+  swipe.ballMode = 'standard';
+  swipe.curveSpinNormalized = 0.6;
+  curveSlider.value = '60';
+  updateCurveReadout();
+  unlockModal.classList.add('hidden');
+  updateSpecialHud();
+}
+
+function updateCurveReadout() {
+  const val = Number(curveSlider.value);
+  swipe.curveSpinNormalized = val / 100;
+  if (val === 0) {
+    curveReadout.textContent = 'STRAIGHT · 0%';
+    curveReadout.style.color = '#e2e8f0';
+  } else if (val < 0) {
+    curveReadout.textContent = `↺ HOOK ${Math.abs(val)}%`;
+    curveReadout.style.color = '#4cc9f0';
+  } else {
+    curveReadout.textContent = `SLICE ↻ ${val}%`;
+    curveReadout.style.color = '#e0aaff';
+  }
+}
+
+function armSpecialBall(type, { silent = false } = {}) {
+  if (type !== null && specialBalls[type] !== 'ready') return;
+  armedBall = type;
+  swipe.ballMode = armedBall || 'standard';
+
+  if (armedBall === 'curve') {
+    if (Math.abs(Number(curveSlider.value)) < 10) {
+      curveSlider.value = '60';
+    }
+    updateCurveReadout();
+    hintText.textContent = 'Curve Ball Armed: Set Hook ↺ / Slice ↻ spin, then pull back & release!';
+  } else if (armedBall === 'cannon') {
+    hintText.textContent = 'Cannon Ball Armed: Aim straight through bumpers, windmills, gates & sand!';
+  } else if (mode === 'playing') {
+    hintText.textContent = swipe.lookMode
+      ? 'Look Mode: Drag to orbit camera • Tap Eye icon to return to Swing Mode'
+      : currentCourse.hint;
+  }
+
+  if (!silent) {
+    audio.playBallEquip(armedBall || 'standard');
+  }
+  updateSpecialHud();
+}
+
+function updateSpecialHud() {
+  const hasAny = specialBalls.curve !== 'locked' || specialBalls.cannon !== 'locked';
+  const showDock = mode === 'playing' && hasAny && !isUnlockModalOpen && !swipe.isAiming;
+  specialHud.classList.toggle('hidden', !showDock);
+
+  // Curve Ball slot
+  if (specialBalls.curve === 'locked') {
+    btnBallCurve.classList.add('hidden');
+  } else {
+    btnBallCurve.classList.remove('hidden');
+    const isUsed = specialBalls.curve === 'used';
+    const isArmed = armedBall === 'curve' && !isUsed;
+    btnBallCurve.classList.toggle('used', isUsed);
+    btnBallCurve.classList.toggle('armed', isArmed);
+    btnBallCurve.disabled = isUsed;
+    statusBallCurve.textContent = isUsed ? 'USED' : isArmed ? 'ARMED · TAP TO CANCEL' : '1 LEFT · TAP TO ARM';
+  }
+
+  // Cannon Ball slot
+  if (specialBalls.cannon === 'locked') {
+    btnBallCannon.classList.add('hidden');
+  } else {
+    btnBallCannon.classList.remove('hidden');
+    const isUsed = specialBalls.cannon === 'used';
+    const isArmed = armedBall === 'cannon' && !isUsed;
+    btnBallCannon.classList.toggle('used', isUsed);
+    btnBallCannon.classList.toggle('armed', isArmed);
+    btnBallCannon.disabled = isUsed;
+    statusBallCannon.textContent = isUsed ? 'USED' : isArmed ? 'ARMED · TAP TO CANCEL' : '1 LEFT · TAP TO ARM';
+  }
+
+  const showCurveSlider = showDock && armedBall === 'curve' && physics.state === 'ready';
+  curveControls.classList.toggle('hidden', !showCurveSlider);
+}
+
+function showUnlockModal(itemType, fromHoleSunk = false) {
+  isUnlockModalOpen = true;
+  activeUnlockItem = itemType;
+  swipe.cancelAim();
+  swipe.enabled = false;
+
+  unlockOrb.className = `unlock-orb ${itemType}`;
+  if (itemType === 'curve') {
+    unlockTitle.textContent = 'CURVE BALL!';
+    unlockSummary.textContent =
+      'Bend your golf ball mid-roll around corners, bumpers, and hazards using real Magnus spin!';
+    unlockSteps.innerHTML = `
+      <li><span>1.</span><span>Tap <strong>Curve Ball</strong> in your bag before any shot to arm it.</span></li>
+      <li><span>2.</span><span>Slide the <strong>↺ Hook / Slice ↻</strong> bar to bend your glowing 3D aim line left or right.</span></li>
+      <li><span>3.</span><span>Pull back &amp; release to curve it in! <strong>Single-use</strong> — once fired, it cannot be used again.</span></li>
+    `;
+  } else {
+    unlockTitle.textContent = 'CANNON BALL!';
+    unlockSummary.textContent =
+      'Heavy cast-iron pirate ordnance that blasts straight through obstacles and plows through sand traps!';
+    unlockSteps.innerHTML = `
+      <li><span>1.</span><span>Tap <strong>Cannon Ball</strong> in your bag before any shot to arm it.</span></li>
+      <li><span>2.</span><span>Aim straight through <strong>bumpers, windmills, gates, capstans, or swinging anchors</strong> to smash them apart!</span></li>
+      <li><span>3.</span><span>Outer walls still keep you on the island. <strong>Single-use</strong> — once fired, it cannot be used again.</span></li>
+    `;
+  }
+
+  if (fromHoleSunk) {
+    btnUnlockEquip.textContent = 'SAVE IN BAG & CONTINUE →';
+    btnUnlockSave.classList.add('hidden');
+  } else {
+    btnUnlockEquip.textContent = 'EQUIP FOR NEXT SHOT';
+    btnUnlockSave.classList.remove('hidden');
+  }
+
+  updateSpecialHud();
+  unlockModal.classList.remove('hidden');
+}
+
+function closeUnlockModal(equipNow) {
+  const item = activeUnlockItem;
+  isUnlockModalOpen = false;
+  activeUnlockItem = null;
+  unlockModal.classList.add('hidden');
+
+  if (deferHoleCompleteForUnlock) {
+    deferHoleCompleteForUnlock = false;
+    showHoleComplete();
+    return;
+  }
+
+  if (mode === 'playing') {
+    swipe.enabled = true;
+    if (equipNow && item && specialBalls[item] === 'ready') {
+      armSpecialBall(item);
+    } else {
+      updateSpecialHud();
+    }
+  }
+}
+
+function flushPendingUnlockModal() {
+  if (pendingUnlockModal && mode === 'playing') {
+    const unlocked = pendingUnlockModal;
+    pendingUnlockModal = null;
+    showUnlockModal(unlocked, false);
+    return true;
+  }
+  return false;
 }
 
 // ============================================================
@@ -262,6 +625,32 @@ const physics = new GolfPhysics({
     audio.playBumper(strength01);
     particles.emitBumper(pos);
     shakeIntensity = Math.min(0.24, 0.08 + strength01 * 0.14);
+  },
+  onChestHit(chestIdx, chest, pos) {
+    getOpenedChestsForHole(currentCourse.id).add(chestIdx);
+    currentDiorama?.openChest(chestIdx);
+    audio.playTreasureOpen();
+    particles.emitTreasureOpen(pos, chest.item);
+    shakeIntensity = 0.16;
+
+    if (specialBalls[chest.item] === 'locked') {
+      specialBalls[chest.item] = 'ready';
+      pendingUnlockModal = chest.item;
+      const itemName = chest.item === 'curve' ? 'Curve Ball' : 'Cannon Ball';
+      showToast(`Treasure Found! ${itemName} Unlocked!`, 1850, 'gold');
+    }
+    updateSpecialHud();
+  },
+  onCannonSmash(kind, index, pos) {
+    if (kind === 'bumper') {
+      currentDiorama?.smashBumper(index);
+    } else {
+      currentDiorama?.smashMover(index);
+    }
+    audio.playCannonSmash();
+    particles.emitCannonSmash(pos);
+    shakeIntensity = 0.34;
+    showToast('BOOM! Blasted Through!', 1050, 'gold');
   },
   onGroundBounce(strength01, surfType, pos) {
     if (surfType === 'sand') {
@@ -295,12 +684,26 @@ const physics = new GolfPhysics({
     ballTrailPts.length = 0;
     swipe.cancelAim();
     showToast('Stuck in Mechanism! Reset to Start', 1900, 'info');
+    if (!flushPendingUnlockModal()) {
+      updateSpecialHud();
+    }
   },
   onRecovered() {
     ballTrailPts.length = 0;
+    if (!flushPendingUnlockModal()) {
+      updateSpecialHud();
+    }
   },
   onBallStopped() {
     ballTrailPts.length = 0;
+    // Hole 17 Charged Crater: if the ball lands near or on the struck spot, lightning strikes it!
+    if (weatherSys.isBallInLightningZone(physics.pos) && mode === 'playing' && !lightningRestartPending) {
+      weatherSys.strikeBall(physics.pos);
+      return;
+    }
+    if (!flushPendingUnlockModal()) {
+      updateSpecialHud();
+    }
   },
   onHoleSunk() {
     const isHoleInOne = strokesThisHole === 1;
@@ -324,7 +727,14 @@ const physics = new GolfPhysics({
 
     setTimeout(() => {
       if (mode !== 'playing') return;
-      showHoleComplete();
+      if (pendingUnlockModal) {
+        const unlocked = pendingUnlockModal;
+        pendingUnlockModal = null;
+        deferHoleCompleteForUnlock = true;
+        showUnlockModal(unlocked, true);
+      } else {
+        showHoleComplete();
+      }
     }, 950);
   },
 });
@@ -336,13 +746,15 @@ const swipe = new SwipeController(canvas, camera, scene, {
   onPowerTick() {
     audio.vibrate(6);
   },
-  onAimUpdate({ active, cancelled, power01, mph }) {
+  onAimUpdate({ active, cancelled, power01, mph, spinY = 0, ballMode = 'standard' }) {
     if (!active) {
       powerMeter.classList.add('hidden');
       if (mode === 'playing') bottomHint.classList.remove('hidden');
+      updateSpecialHud();
       return;
     }
     bottomHint.classList.add('hidden');
+    specialHud.classList.add('hidden');
     powerMeter.classList.remove('hidden');
     if (cancelled) {
       powerTier.textContent = 'PULL BACK · RELEASE TO CANCEL';
@@ -354,7 +766,13 @@ const swipe = new SwipeController(canvas, camera, scene, {
     const pct = Math.round(power01 * 100);
     let tier = 'SOFT PUTT';
     let color = '#63e6be';
-    if (power01 > 0.8) {
+    if (ballMode === 'cannon') {
+      tier = 'CANNON BLAST';
+      color = '#ff6b35';
+    } else if (ballMode === 'curve') {
+      tier = spinY < -0.1 ? '↺ HOOK CURVE' : spinY > 0.1 ? '↻ SLICE CURVE' : 'CURVE BALL';
+      color = spinY < -0.1 ? '#4cc9f0' : '#c77dff';
+    } else if (power01 > 0.8) {
       tier = 'MAX POWER!';
       color = '#ff7b54';
     } else if (power01 > 0.5) {
@@ -376,22 +794,47 @@ const swipe = new SwipeController(canvas, camera, scene, {
   onZoom(delta) {
     camState.targetDistance = THREE.MathUtils.clamp(camState.targetDistance + delta, 6.5, 28);
   },
-  onStrike({ vx, vz, speed, power01, spinY, hopVy }) {
+  onStrike({ vx, vz, speed, power01, spinY, hopVy, ballType = 'standard' }) {
     if (mode !== 'playing') return;
-    if (!physics.strike(vx, vz, spinY, hopVy, strokesThisHole + 1)) return;
+    if (!physics.strike(vx, vz, spinY, hopVy, strokesThisHole + 1, ballType)) return;
 
     strokesThisHole += 1;
     swipe.showTutorialGhost = false;
+
+    // Single-use consumption: once fired, the special ball can no longer be used!
+    if (ballType === 'curve' || ballType === 'cannon') {
+      specialBalls[ballType] = 'used';
+      armedBall = null;
+      swipe.ballMode = 'standard';
+      hintText.textContent = currentCourse.hint;
+    }
+
     updateHud();
+    updateSpecialHud();
 
-    const hasSpin = Math.abs(spinY) > 0.35;
-    audio.playStrike(power01, hasSpin);
-    particles.emitStrike(physics.pos, power01, hasSpin);
-    showStrikeCallout(power01, speed, spinY);
+    const hasSpin = Math.abs(spinY) > 0.25;
+    if (ballType === 'cannon') {
+      audio.playCannonStrike(power01);
+      particles.emitCannonSmash(physics.pos);
+      shakeIntensity = Math.min(0.28, 0.14 + power01 * 0.14);
+      ballTrailMat.color.set('#ff6b35');
+    } else {
+      audio.playStrike(power01, hasSpin);
+      particles.emitStrike(physics.pos, power01, hasSpin);
+      shakeIntensity = Math.min(0.16, power01 * 0.14);
+      ballTrailMat.color.set(
+        ballType === 'curve'
+          ? spinY < -0.1
+            ? '#4cc9f0'
+            : '#d094ff'
+          : power01 > 0.65
+          ? '#ff9f68'
+          : '#fff7d6'
+      );
+    }
 
+    showStrikeCallout(power01, speed, spinY, ballType);
     ballTrailPts.length = 0;
-    ballTrailMat.color.set(hasSpin ? '#d094ff' : power01 > 0.65 ? '#ff9f68' : '#fff7d6');
-    shakeIntensity = Math.min(0.16, power01 * 0.14);
   },
 });
 
@@ -433,23 +876,41 @@ function loadHole(index, instantCam = false) {
   currentHoleIdx = index;
   currentCourse = COURSES[index];
   strokesThisHole = 0;
+  pendingUnlockModal = null;
+  deferHoleCompleteForUnlock = false;
+  lightningRestartPending = false;
+  clearTimeout(lightningRestartTimer);
   swipe.cancelAim();
+
+  // Apply hole's time-of-day, lighting, wet turf sheen, clouds, water & 3D weather FX
+  applyAtmosphere(scene, renderer, lighting, skyDome, clouds, mats, currentCourse.weather);
+  weatherSys.loadCourse(currentCourse);
+  audio.setWeatherAmbience(currentCourse.weather?.rain || 0, currentCourse.weather?.wind?.mph || 0);
 
   // Swap 3D diorama
   if (currentDiorama) {
     scene.remove(currentDiorama.root);
   }
   particles.clear();
-  currentDiorama = buildCourseDiorama(currentCourse, mats);
+  const openedChests = getOpenedChestsForHole(currentCourse.id);
+  currentDiorama = buildCourseDiorama(currentCourse, mats, openedChests);
   scene.add(currentDiorama.root);
 
-  physics.loadCourse(currentCourse);
+  physics.loadCourse(currentCourse, openedChests);
   ballTrailPts.length = 0;
   resetCameraToHole(currentCourse, instantCam);
 
   swipe.showTutorialGhost = index === 0;
-  hintText.textContent = currentCourse.hint;
+  if (armedBall === 'curve') {
+    hintText.textContent = 'Curve Ball Armed: Set Hook ↺ / Slice ↻ spin, then pull back & release!';
+  } else if (armedBall === 'cannon') {
+    hintText.textContent = 'Cannon Ball Armed: Aim straight through bumpers, windmills, gates & sand!';
+  } else {
+    hintText.textContent = currentCourse.hint;
+  }
   updateHud();
+  updateSpecialHud();
+  updateWeatherHud();
 }
 
 function startPlaying(holeIndex = 0) {
@@ -458,6 +919,8 @@ function startPlaying(holeIndex = 0) {
   holeCompleteScreen.classList.add('hidden');
   holesModal.classList.add('hidden');
   roundCompleteScreen.classList.add('hidden');
+  unlockModal.classList.add('hidden');
+  isUnlockModalOpen = false;
   hud.classList.remove('hidden');
   bottomHint.classList.remove('hidden');
 
@@ -469,6 +932,8 @@ function startPlaying(holeIndex = 0) {
 function showHoleComplete() {
   mode = 'holeComplete';
   swipe.enabled = false;
+  updateSpecialHud();
+  updateWeatherHud();
   const isLast = currentHoleIdx === COURSES.length - 1;
   const allPlayed = roundScores.every((s) => s !== null);
 
@@ -487,6 +952,8 @@ function showRoundComplete() {
   mode = 'roundComplete';
   swipe.enabled = false;
   holeCompleteScreen.classList.add('hidden');
+  updateSpecialHud();
+  updateWeatherHud();
 
   const total = roundScores.reduce((a, b) => a + (b ?? 0), 0);
   const diff = total - TOTAL_PAR;
@@ -526,11 +993,19 @@ function openHolesModal() {
         : best
         ? `Best <strong>${best}</strong> · Par ${c.par}`
         : `Par <strong>${c.par}</strong>`;
+    const openedSet = getOpenedChestsForHole(c.id);
+    const hasUnopenedChest =
+      c.chests && c.chests.some((_, ci) => !openedSet.has(ci));
+    const lootTag = hasUnopenedChest
+      ? `<span class="ht-loot">★ ${c.chests[0].item === 'curve' ? 'CURVE CHEST' : 'CANNON CHEST'}</span>`
+      : '';
+    const wIcon = c.weather?.icon || '☀️';
     return `
       <button class="hole-tile ${idx === currentHoleIdx ? 'current' : ''}" data-hole="${idx}">
-        <span class="ht-num">HOLE ${c.id}</span>
+        <span class="ht-num">HOLE ${c.id} · ${wIcon}</span>
         <span class="ht-name">${c.name}</span>
         <span class="ht-score">${scoreLine}</span>
+        ${lootTag}
       </button>
     `;
   };
@@ -558,6 +1033,7 @@ function openHolesModal() {
 // ============================================================
 document.getElementById('btn-play').addEventListener('click', () => {
   roundScores = new Array(COURSES.length).fill(null);
+  resetVoyageLoot();
   startPlaying(0);
 });
 
@@ -572,11 +1048,12 @@ document.getElementById('btn-holes').addEventListener('click', () => {
 
 document.getElementById('btn-close-holes').addEventListener('click', () => {
   holesModal.classList.add('hidden');
-  if (mode === 'playing') swipe.enabled = true;
+  if (mode === 'playing' && !isUnlockModalOpen) swipe.enabled = true;
 });
 
 document.getElementById('btn-reset-round').addEventListener('click', () => {
   roundScores = new Array(COURSES.length).fill(null);
+  resetVoyageLoot();
   startPlaying(0);
 });
 
@@ -594,7 +1071,48 @@ document.getElementById('btn-replay-hole').addEventListener('click', () => {
 
 document.getElementById('btn-play-again').addEventListener('click', () => {
   roundScores = new Array(COURSES.length).fill(null);
+  resetVoyageLoot();
   startPlaying(0);
+});
+
+// Special Ball HUD & Unlock Modal Listeners
+btnBallCurve.addEventListener('click', () => {
+  if (physics.state !== 'ready' || specialBalls.curve !== 'ready') return;
+  armSpecialBall(armedBall === 'curve' ? null : 'curve');
+});
+
+btnBallCannon.addEventListener('click', () => {
+  if (physics.state !== 'ready' || specialBalls.cannon !== 'ready') return;
+  armSpecialBall(armedBall === 'cannon' ? null : 'cannon');
+});
+
+curveSlider.addEventListener('input', () => {
+  updateCurveReadout();
+});
+
+btnSpinLeft.addEventListener('click', () => {
+  const cur = Number(curveSlider.value);
+  curveSlider.value = String(Math.max(-100, cur > 0 ? -65 : cur - 25));
+  updateCurveReadout();
+  audio.vibrate(6);
+});
+
+btnSpinRight.addEventListener('click', () => {
+  const cur = Number(curveSlider.value);
+  curveSlider.value = String(Math.min(100, cur < 0 ? 65 : cur + 25));
+  updateCurveReadout();
+  audio.vibrate(6);
+});
+
+// Prevent touch/pointer drags on the special HUD or curve slider from triggering slingshot on canvas
+specialHud.addEventListener('pointerdown', (e) => e.stopPropagation());
+
+btnUnlockEquip.addEventListener('click', () => {
+  closeUnlockModal(true);
+});
+
+btnUnlockSave.addEventListener('click', () => {
+  closeUnlockModal(false);
 });
 
 document.getElementById('btn-restart').addEventListener('click', () => {
@@ -642,12 +1160,44 @@ function animate(now) {
   const realTime = now / 1000;
 
   // 1. Physics & slow-mo update
-  const timeScale = mode === 'playing' ? physics.update(realDt) : 1.0;
+  const timeScale =
+    mode === 'playing' && !lightningRestartPending ? physics.update(realDt) : 1.0;
 
-  // 2. Sync golf ball mesh, contact shadow & trail
+  // 2. Sync golf ball mesh, special ball skin/attachments, contact shadow & trail
   ballMesh.position.copy(physics.pos);
   ballMesh.quaternion.copy(physics.quat);
-  ballMesh.visible = physics.state !== 'hazard';
+  ballMesh.visible = physics.state !== 'hazard' && !lightningRestartPending;
+
+  const visualBallType =
+    physics.state === 'moving' ? physics.activeBallType : armedBall || 'standard';
+  const targetMat =
+    visualBallType === 'curve'
+      ? mats.curveBall
+      : visualBallType === 'cannon'
+      ? mats.cannonBall
+      : mats.ball;
+  if (ballMesh.material !== targetMat) {
+    ballMesh.material = targetMat;
+  }
+
+  cannonFuseGroup.visible = ballMesh.visible && visualBallType === 'cannon';
+  if (cannonFuseGroup.visible) {
+    cannonFuseGroup.position.copy(physics.pos);
+    const sparkFlicker = 0.8 + Math.sin(realTime * 28) * 0.28 + Math.cos(realTime * 41) * 0.16;
+    fuseSpark.scale.setScalar(sparkFlicker);
+    fuseSpark.rotation.y = realTime * 9;
+    fuseSparkCore.scale.setScalar(sparkFlicker * 0.85);
+  }
+
+  curveAuraMesh.visible = ballMesh.visible && visualBallType === 'curve';
+  if (curveAuraMesh.visible) {
+    curveAuraMesh.position.copy(physics.pos);
+    curveAuraMesh.rotation.x = Math.PI * 0.36 + Math.sin(realTime * 2.4) * 0.18;
+    curveAuraMesh.rotation.y = realTime * 3.2;
+    const isHook =
+      physics.state === 'moving' ? physics.spinY < -0.05 : swipe.curveSpinNormalized < -0.05;
+    curveAuraMat.color.set(isHook ? '#4cc9f0' : '#c77dff');
+  }
 
   const g = queryGround(currentCourse, physics.pos.x, physics.pos.y - BALL_RADIUS, physics.pos.z);
   if (g && g.surf.type !== 'water' && physics.state !== 'hazard' && physics.state !== 'sunk') {
@@ -667,11 +1217,18 @@ function animate(now) {
     ballTrailPts.push(physics.pos.clone());
     if (ballTrailPts.length > BALL_TRAIL_LEN) ballTrailPts.shift();
 
-    if (Math.abs(physics.spinY) > 0.35) {
+    if (Math.abs(physics.spinY) > 0.25) {
       spinParticleAcc += realDt * timeScale;
       if (spinParticleAcc > 0.035) {
         spinParticleAcc = 0;
         particles.emitSpinSparkle(physics.pos, Math.sign(physics.spinY));
+      }
+    }
+    if (physics.activeBallType === 'cannon') {
+      cannonSmokeAcc += realDt * timeScale;
+      if (cannonSmokeAcc > 0.045) {
+        cannonSmokeAcc = 0;
+        particles.emitCannonSmoke(physics.pos);
       }
     }
     if (physics.grounded && physics.surfaceType === 'sand' && physics.rollSoundSpeed > 0.8) {
@@ -697,11 +1254,27 @@ function animate(now) {
     ballTrailLine.visible = false;
   }
 
-  // 3. Animate diorama (water, boost chevrons, windmill/gates/turnstile, flag) & clouds
+  // 3. Animate diorama (water, boost chevrons, windmill/gates/turnstile, flag), clouds & weather
   currentDiorama?.update(physics.courseTime, realTime, physics.pos);
   clouds.userData.update(realTime);
+  skyDome.material.uniforms.uTime.value = realTime;
+
+  const weatherPlaying =
+    mode === 'playing' &&
+    !isUnlockModalOpen &&
+    holesModal.classList.contains('hidden');
+  weatherSys.update(realDt, realTime, { isPlaying: weatherPlaying });
+
+  // Sync lightning flash to sky dome, lights, and screen overlay
+  const flash = weatherSys.flashIntensity;
+  skyDome.material.uniforms.uFlash.value = flash;
+  lighting.sun.intensity = lighting.baseSunIntensity + flash * 2.4;
+  lighting.hemi.intensity = lighting.baseHemiIntensity + flash * 1.3;
+  lightningFlashEl.style.opacity = (flash * 0.42).toFixed(3);
+
   particles.update(realDt * timeScale);
-  swipe.update(realTime, physics.pos, physics.state === 'ready', currentCourse.cup);
+  swipe.update(realTime, physics.pos, physics.state === 'ready' && !lightningRestartPending, currentCourse.cup);
+  syncWindCompassToCamera();
 
   // 4. Smooth Camera Controller (Title orbit, Gameplay tracking, Slow-Mo cinematic zoom)
   if (mode === 'title') {
@@ -776,12 +1349,32 @@ window.__fingerGolf = {
     teePos: currentCourse.tee,
     cupPos: currentCourse.cup,
     slowMo: physics.isSlowMo,
+    specialBalls: { ...specialBalls },
+    armedBall,
+    activeBallType: physics.activeBallType,
+    isUnlockModalOpen,
+    destroyedBumpers: Array.from(physics.destroyedBumpers),
+    destroyedMovers: Array.from(physics.destroyedMovers),
+    weather: weatherSys.getState(),
   }),
   loadHole: (idx) => startPlaying(idx),
-  strikeDirect: (vx, vz, spinY = 0) => {
+  armBall: (type) => armSpecialBall(type),
+  setCurveSpin: (val) => {
+    curveSlider.value = String(val);
+    updateCurveReadout();
+  },
+  strikeDirect: (vx, vz, spinY = null, ballType = null) => {
     if (mode !== 'playing') startPlaying(currentHoleIdx);
-    if (!physics.strike(vx, vz, spinY, 0, strokesThisHole + 1)) return;
+    const effType = ballType || armedBall || 'standard';
+    const effSpin = spinY !== null ? spinY : effType === 'curve' ? swipe.getActiveSpinY() : 0;
+    if (!physics.strike(vx, vz, effSpin, 0, strokesThisHole + 1, effType)) return;
+    if (effType === 'curve' || effType === 'cannon') {
+      specialBalls[effType] = 'used';
+      armedBall = null;
+      swipe.ballMode = 'standard';
+    }
     strokesThisHole += 1;
     updateHud();
+    updateSpecialHud();
   },
 };

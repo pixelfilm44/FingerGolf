@@ -148,6 +148,10 @@ export class GolfPhysics {
     this.slowMoFactor = 1.0;
     this.isSlowMo = false;
     this.currentStroke = 0;
+    this.activeBallType = 'standard'; // 'standard' | 'curve' | 'cannon'
+    this.openedChests = new Set();
+    this.destroyedBumpers = new Set();
+    this.destroyedMovers = new Set();
 
     // Stuck-in-mechanism detection state
     this.mechPinchTimer = 0;
@@ -173,7 +177,7 @@ export class GolfPhysics {
     this.unpromptedMoverBumps = 0;
   }
 
-  loadCourse(course) {
+  loadCourse(course, openedChestIndices = new Set()) {
     this.course = course;
     this.pos.set(course.tee.x, course.tee.y + BALL_RADIUS, course.tee.z);
     this.lastSafePos.copy(this.pos);
@@ -190,13 +194,18 @@ export class GolfPhysics {
     this.slowMoFactor = 1.0;
     this.isSlowMo = false;
     this.currentStroke = 0;
+    this.activeBallType = 'standard';
+    this.openedChests = new Set(openedChestIndices);
+    this.destroyedBumpers.clear();
+    this.destroyedMovers.clear();
     this.clearMechanismTracking();
   }
 
   /** Launch ball from finger-club strike */
-  strike(vx, vz, spinY = 0, hopVy = 0, strokeNumber = null) {
+  strike(vx, vz, spinY = 0, hopVy = 0, strokeNumber = null, ballType = 'standard') {
     if (this.state !== 'ready') return false;
     this.currentStroke = strokeNumber ?? this.currentStroke + 1;
+    this.activeBallType = ballType;
     this.lastSafePos.copy(this.pos);
     this.vel.set(vx, hopVy, vz);
     this.spinY = spinY;
@@ -214,6 +223,7 @@ export class GolfPhysics {
     this.pos.copy(this.lastSafePos);
     this.vel.set(0, 0, 0);
     this.spinY = 0;
+    this.activeBallType = 'standard';
     this.grounded = true;
     this.state = 'ready';
     this.restTimer = 0;
@@ -229,6 +239,7 @@ export class GolfPhysics {
     this.lastSafePos.copy(this.pos);
     this.vel.set(0, 0, 0);
     this.spinY = 0;
+    this.activeBallType = 'standard';
     this.grounded = true;
     this.surfaceType = 'green';
     this.state = 'ready';
@@ -345,6 +356,19 @@ export class GolfPhysics {
       if (Math.abs(this.spinY) < 0.04) this.spinY = 0;
     }
 
+    // 2b. Weather crosswind push (stronger while airborne; heavy Cannon Ball resists wind!)
+    const wind = course.weather?.wind;
+    if (wind && wind.mph > 0.5) {
+      const hSpeed = Math.hypot(this.vel.x, this.vel.z);
+      if (!this.grounded || hSpeed > 0.22) {
+        const airMul = this.grounded ? 1.0 : 1.55;
+        const cannonMul = this.activeBallType === 'cannon' ? 0.22 : 1.0;
+        const windAccel = wind.mph * 0.082 * airMul * cannonMul;
+        this.vel.x += wind.x * windAccel * dt;
+        this.vel.z += wind.z * windAccel * dt;
+      }
+    }
+
     // 3. Integrate position
     this.pos.x += this.vel.x * dt;
     this.pos.y += this.vel.y * dt;
@@ -392,6 +416,7 @@ export class GolfPhysics {
           this.sunkTimer = 0;
           this.vel.set(0, 0, 0);
           this.spinY = 0;
+          this.activeBallType = 'standard';
           this.cb.onHoleSunk?.();
           return;
         }
@@ -440,15 +465,31 @@ export class GolfPhysics {
 
           let friction = 1.08;
           let linearDrag = 0.42;
+          const rain = course.weather?.rain || 0;
           if (ground.surf.type === 'sand') {
-            friction = 5.4;
-            linearDrag = 2.8;
+            if (this.activeBallType === 'cannon') {
+              // Heavy iron cannonball plows straight through sand traps!
+              friction = 1.25;
+              linearDrag = 0.48;
+            } else {
+              friction = 5.4;
+              linearDrag = 2.8;
+            }
           } else if (ground.surf.type === 'fast') {
             friction = 0.42;
             linearDrag = 0.16;
+            if (rain > 0) {
+              friction *= 1 - rain * 0.28;
+              linearDrag *= 1 - rain * 0.30;
+            }
           } else if (ground.surf.type === 'wood') {
             friction = 0.85;
             linearDrag = 0.3;
+            if (rain > 0) {
+              // Rain-slick ship timber planks get extra slippery!
+              friction *= 1 - rain * 0.50;
+              linearDrag *= 1 - rain * 0.52;
+            }
           } else if (ground.surf.type === 'boost') {
             friction = 0.3;
             linearDrag = 0.1;
@@ -460,6 +501,10 @@ export class GolfPhysics {
               const slopeProj = -(bx * ground.nx + bz * ground.nz) / Math.max(0.2, ground.ny);
               this.vel.y += Math.max(0, slopeProj) * force * 0.95 * dt;
             }
+          } else if (rain > 0) {
+            // Wet rainy turf is noticeably slipperier!
+            friction *= 1 - rain * 0.44;
+            linearDrag *= 1 - rain * 0.48;
           }
 
           const speed = this.vel.length();
@@ -485,6 +530,9 @@ export class GolfPhysics {
 
     // 7. Wall collisions
     const hitWall = this.resolveWalls();
+
+    // 7b. Interactive Loot Chests
+    this.resolveChests();
 
     // 8. Circular spring bumpers
     const hitBumper = this.resolveBumpers();
@@ -518,6 +566,7 @@ export class GolfPhysics {
       if (this.restTimer > 0.22) {
         this.vel.set(0, 0, 0);
         this.spinY = 0;
+        this.activeBallType = 'standard';
         this.state = 'ready';
         this.restTimer = 0;
         this.mechStallTimer = 0;
@@ -533,6 +582,7 @@ export class GolfPhysics {
    * ping-ponged by any moving mechanism, and resets it cleanly to the tee.
    */
   evaluateMechanismStuck(dt, moverInfo, hitWall, hitBumper) {
+    if (this.activeBallType === 'cannon') return false;
     const hasMovers = this.course && this.course.movers && this.course.movers.length > 0;
     if (!hasMovers) return false;
 
@@ -651,10 +701,44 @@ export class GolfPhysics {
     return anyHit;
   }
 
+  resolveChests() {
+    const chests = this.course.chests;
+    if (!chests || chests.length === 0) return;
+
+    for (let i = 0; i < chests.length; i++) {
+      if (this.openedChests.has(i)) continue;
+      const ch = chests[i];
+      if (this.pos.y < ch.y - 0.25 || this.pos.y > ch.y + 0.95) continue;
+
+      const dx = this.pos.x - ch.x;
+      const dz = this.pos.z - ch.z;
+      const dist = Math.hypot(dx, dz);
+      const minDist = (ch.r ?? 0.52) + BALL_RADIUS;
+
+      if (dist < minDist) {
+        this.openedChests.add(i);
+        // Tactile soft deflect for standard/curve ball; cannonball plows right through
+        if (this.activeBallType !== 'cannon' && dist > 0.0001) {
+          const nx = dx / dist;
+          const nz = dz / dist;
+          this.pos.x = ch.x + nx * minDist;
+          this.pos.z = ch.z + nz * minDist;
+          const vn = this.vel.x * nx + this.vel.z * nz;
+          if (vn < 0) {
+            this.vel.x -= 1.45 * vn * nx;
+            this.vel.z -= 1.45 * vn * nz;
+          }
+        }
+        this.cb.onChestHit?.(i, ch, new THREE.Vector3(ch.x, ch.y + 0.35, ch.z));
+      }
+    }
+  }
+
   resolveBumpers() {
     let anyHit = false;
     const bumpers = this.course.bumpers;
     for (let i = 0; i < bumpers.length; i++) {
+      if (this.destroyedBumpers.has(i)) continue;
       const b = bumpers[i];
       if (this.pos.y < b.y - 0.2 || this.pos.y > b.y + 0.9) continue;
       const dx = this.pos.x - b.x;
@@ -662,6 +746,13 @@ export class GolfPhysics {
       const dist = Math.hypot(dx, dz);
       const minDist = b.r + BALL_RADIUS;
       if (dist < minDist && dist > 0.0001) {
+        if (this.activeBallType === 'cannon') {
+          this.destroyedBumpers.add(i);
+          this.vel.x *= 0.94;
+          this.vel.z *= 0.94;
+          this.cb.onCannonSmash?.('bumper', i, new THREE.Vector3(b.x, b.y + 0.35, b.z));
+          continue;
+        }
         anyHit = true;
         const nx = dx / dist;
         const nz = dz / dist;
@@ -685,8 +776,10 @@ export class GolfPhysics {
     let hitCount = 0;
     let deepPenetration = false;
     const movers = this.course.movers;
+    const isCannon = this.activeBallType === 'cannon';
 
     for (let i = 0; i < movers.length; i++) {
+      if (this.destroyedMovers.has(i)) continue;
       const m = movers[i];
       const st = evalMoverState(m, this.courseTime);
 
@@ -700,6 +793,13 @@ export class GolfPhysics {
         const dz = this.pos.z - closestZ;
         const dist = Math.hypot(dx, dz);
         if (dist < BALL_RADIUS) {
+          if (isCannon) {
+            this.destroyedMovers.add(i);
+            this.vel.x *= 0.95;
+            this.vel.z *= 0.95;
+            this.cb.onCannonSmash?.('gate', i, new THREE.Vector3(st.cx, m.y + m.h * 0.5, st.cz));
+            continue;
+          }
           hitCount++;
           if (dist < BALL_RADIUS * 0.35) {
             deepPenetration = true;
@@ -735,6 +835,13 @@ export class GolfPhysics {
         const hDist = Math.hypot(hdx, hdz);
         const hubMin = 0.28 + BALL_RADIUS;
         if (hDist < hubMin) {
+          if (isCannon) {
+            this.destroyedMovers.add(i);
+            this.vel.x *= 0.95;
+            this.vel.z *= 0.95;
+            this.cb.onCannonSmash?.('turnstile', i, new THREE.Vector3(m.x, m.y + 0.4, m.z));
+            continue;
+          }
           hitCount++;
           if (hDist < hubMin - BALL_RADIUS * 0.5) deepPenetration = true;
           const hnx = hDist > 1e-4 ? hdx / hDist : 1;
@@ -744,6 +851,7 @@ export class GolfPhysics {
         }
 
         const armPasses = m.arms === 4 ? 2 : 1;
+        let smashedTurnstile = false;
         for (let p = 0; p < armPasses; p++) {
           const ang = st.angle + (p * Math.PI) / 2;
           const cos = Math.cos(ang);
@@ -752,6 +860,24 @@ export class GolfPhysics {
           const z1 = m.z - sin * m.len;
           const x2 = m.x + cos * m.len;
           const z2 = m.z + sin * m.len;
+
+          if (isCannon) {
+            const sx = x2 - x1;
+            const sz = z2 - z1;
+            const lenSq = sx * sx + sz * sz;
+            const t = lenSq > 1e-6 ? Math.max(0, Math.min(1, ((this.pos.x - x1) * sx + (this.pos.z - z1) * sz) / lenSq)) : 0;
+            const cx = x1 + sx * t;
+            const cz = z1 + sz * t;
+            if (Math.hypot(this.pos.x - cx, this.pos.z - cz) < BALL_RADIUS + m.thick * 0.5) {
+              this.destroyedMovers.add(i);
+              this.vel.x *= 0.95;
+              this.vel.z *= 0.95;
+              this.cb.onCannonSmash?.('turnstile', i, new THREE.Vector3(cx, m.y + 0.35, cz));
+              smashedTurnstile = true;
+              break;
+            }
+            continue;
+          }
 
           const rx = this.pos.x - m.x;
           const rz = this.pos.z - m.z;
@@ -776,6 +902,7 @@ export class GolfPhysics {
             }
           }
         }
+        if (smashedTurnstile) continue;
       } else if (m.kind === 'windmill') {
         const planeZ = m.z + 0.35;
         if (Math.abs(this.pos.z - planeZ) > BALL_RADIUS + 0.18) continue;
@@ -794,6 +921,13 @@ export class GolfPhysics {
           const distXY = Math.hypot(this.pos.x - cx, this.pos.y - cy);
           const minDist = BALL_RADIUS + m.bladeWidth * 0.55;
           if (distXY < minDist) {
+            if (isCannon) {
+              this.destroyedMovers.add(i);
+              this.vel.x *= 0.95;
+              this.vel.z *= 0.95;
+              this.cb.onCannonSmash?.('windmill', i, new THREE.Vector3(cx, cy, planeZ));
+              break;
+            }
             hitCount++;
             if (distXY < minDist - BALL_RADIUS * 0.55) deepPenetration = true;
             const signZ = this.pos.z >= planeZ ? 1 : -1;
@@ -817,6 +951,13 @@ export class GolfPhysics {
         const dist = Math.hypot(dx, dy, dz);
         const minDist = BALL_RADIUS + bobR;
         if (dist < minDist && dist > 1e-4) {
+          if (isCannon) {
+            this.destroyedMovers.add(i);
+            this.vel.x *= 0.95;
+            this.vel.z *= 0.95;
+            this.cb.onCannonSmash?.('pendulum', i, new THREE.Vector3(st.bobX, st.bobY, st.bobZ));
+            continue;
+          }
           hitCount++;
           if (dist < minDist - BALL_RADIUS * 0.55) deepPenetration = true;
           // Push mostly in XZ plane so ball doesn't get shoved through the floor!
