@@ -11,8 +11,8 @@
   <link rel="icon" type="image/png" sizes="64x64" href="./favicon.png" />
   <link rel="apple-touch-icon" sizes="180x180" href="./apple-touch-icon.png" />
   <link rel="manifest" href="./manifest.json" />
-  <script type="module" crossorigin src="./assets/index-BZF6zJ-T.js"></script>
-  <link rel="stylesheet" crossorigin href="./assets/index-C59CtKWc.css">
+  <script type="module" crossorigin src="./assets/index-C8U-NUK-.js"></script>
+  <link rel="stylesheet" crossorigin href="./assets/index-C-yI82kQ.css">
 </head>
 <body>
   <div id="app">
@@ -96,12 +96,7 @@
       </div>
     </div>
 
-    <!-- Live Strike Callout & Toast -->
-    <div id="strike-callout" class="strike-callout hidden">
-      <div id="strike-label" class="strike-label">CRISP DRIVE</div>
-      <div id="strike-sub" class="strike-sub">18 MPH · ↻ SLICE SPIN</div>
-    </div>
-
+    <!-- Toast -->
     <div id="toast" class="toast hidden">Water Hazard! +1</div>
 
     <!-- Live Aim Power Meter (visible while pulling back) -->
@@ -136,7 +131,7 @@
         </div>
 
         <div id="inv-empty-state" class="inv-empty-state">
-          No special balls yet — hit treasure chests on the course to discover them!
+          Hit treasure chests to find special balls.
         </div>
 
         <button id="btn-ball-curve" class="inv-item inv-curve hidden" type="button">
@@ -179,7 +174,7 @@
 
     <!-- Bottom Mode Hint -->
     <div id="bottom-hint" class="bottom-hint hidden">
-      <div id="hint-text">Pull back for power • Slide left/right to aim • Release to shoot</div>
+      <div id="hint-text">Pull back to aim • Release to shoot</div>
     </div>
 
     <!-- Title Screen Overlay (over live 3D rotating pirate diorama) -->
@@ -189,9 +184,6 @@
         <div class="title-eyebrow">REALM I · PIRATE COVE · 18 HOLES</div>
         <h1 class="game-title">GOLF<br/><span>REALMS</span></h1>
         <div class="title-tagline">Mini Golf with a twist</div>
-        <p class="title-desc">
-          Pull back to aim, raid treasure chests for Curve &amp; Cannon Balls, and brave crosswinds, rain-slick greens, and moonlit lightning storms!
-        </p>
         <div class="title-actions">
           <button id="btn-play" class="primary-btn">PLAY 18 HOLES</button>
           <button id="btn-title-holes" class="secondary-btn">SELECT HOLE</button>
@@ -206,14 +198,13 @@
         <div id="unlock-badge" class="unlock-badge">
           <div id="unlock-orb" class="unlock-orb"></div>
         </div>
-        <div class="modal-kicker">PIRATE TREASURE FOUND!</div>
-        <h2 id="unlock-title" class="verdict-title unlock-title">CURVE BALL!</h2>
-        <div class="unlock-tag">SINGLE-USE SPECIAL BALL</div>
+        <div class="modal-kicker">TREASURE FOUND</div>
+        <h2 id="unlock-title" class="verdict-title unlock-title">CURVE BALL</h2>
+        <div class="unlock-tag">SINGLE-USE</div>
         <p id="unlock-summary" class="unlock-summary"></p>
-        <ul id="unlock-steps" class="unlock-steps"></ul>
         <div class="modal-actions">
-          <button id="btn-unlock-equip" class="primary-btn">EQUIP FOR NEXT SHOT</button>
-          <button id="btn-unlock-save" class="secondary-btn">SAVE IN BAG FOR LATER</button>
+          <button id="btn-unlock-equip" class="primary-btn">EQUIP</button>
+          <button id="btn-unlock-save" class="secondary-btn">SAVE FOR LATER</button>
         </div>
       </div>
     </section>
