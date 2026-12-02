@@ -378,7 +378,7 @@ const swipe = new SwipeController(canvas, camera, scene, {
   },
   onStrike({ vx, vz, speed, power01, spinY, hopVy }) {
     if (mode !== 'playing') return;
-    if (!physics.strike(vx, vz, spinY, hopVy)) return;
+    if (!physics.strike(vx, vz, spinY, hopVy, strokesThisHole + 1)) return;
 
     strokesThisHole += 1;
     swipe.showTutorialGhost = false;
@@ -780,7 +780,7 @@ window.__fingerGolf = {
   loadHole: (idx) => startPlaying(idx),
   strikeDirect: (vx, vz, spinY = 0) => {
     if (mode !== 'playing') startPlaying(currentHoleIdx);
-    physics.strike(vx, vz, spinY, 0);
+    if (!physics.strike(vx, vz, spinY, 0, strokesThisHole + 1)) return;
     strokesThisHole += 1;
     updateHud();
   },

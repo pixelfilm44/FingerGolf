@@ -147,6 +147,7 @@ export class GolfPhysics {
     this.rollSoundSpeed = 0;
     this.slowMoFactor = 1.0;
     this.isSlowMo = false;
+    this.currentStroke = 0;
 
     // Stuck-in-mechanism detection state
     this.mechPinchTimer = 0;
@@ -188,12 +189,14 @@ export class GolfPhysics {
     this.sunkTimer = 0;
     this.slowMoFactor = 1.0;
     this.isSlowMo = false;
+    this.currentStroke = 0;
     this.clearMechanismTracking();
   }
 
   /** Launch ball from finger-club strike */
-  strike(vx, vz, spinY = 0, hopVy = 0) {
+  strike(vx, vz, spinY = 0, hopVy = 0, strokeNumber = null) {
     if (this.state !== 'ready') return false;
+    this.currentStroke = strokeNumber ?? this.currentStroke + 1;
     this.lastSafePos.copy(this.pos);
     this.vel.set(vx, hopVy, vz);
     this.spinY = spinY;
@@ -279,7 +282,12 @@ export class GolfPhysics {
 
   updateSlowMo(realDt) {
     let wantSlow = false;
-    if (this.state === 'moving' && this.course) {
+    const isDramaticShot =
+      this.course &&
+      this.currentStroke > 0 &&
+      (this.currentStroke === 1 || this.currentStroke <= this.course.par - 2);
+
+    if (this.state === 'moving' && isDramaticShot) {
       const cup = this.course.cup;
       const dx = cup.x - this.pos.x;
       const dz = cup.z - this.pos.z;
@@ -287,9 +295,9 @@ export class GolfPhysics {
       const speed = Math.hypot(this.vel.x, this.vel.z);
       const dy = Math.abs(this.pos.y - (cup.y + BALL_RADIUS));
 
-      if (dist < 2.85 && dist > 0.08 && dy < 0.7 && speed > 0.45 && speed < 9.5) {
+      if (dist < 2.9 && dist > 0.08 && dy < 0.7 && speed > 0.45 && speed < 9.5) {
         const dot = (this.vel.x * dx + this.vel.z * dz) / (speed * dist);
-        if (dot > 0.76) {
+        if (dot > 0.84) {
           wantSlow = true;
         }
       }
