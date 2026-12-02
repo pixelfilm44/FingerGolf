@@ -45,7 +45,7 @@ export function evalSurface(surf, x, z) {
 }
 
 /** Find the supporting surface underneath (x, y, z) prioritizing special zones & bridges over water */
-export function queryGround(course, x, y, z) {
+export function queryGround(course, x, y, z, openGateIds = null) {
   let best = null;
   let bestPriority = -1;
 
@@ -75,6 +75,31 @@ export function queryGround(course, x, y, z) {
         best = hit;
         bestPriority = pri;
       } else if (Math.abs(hit.y - best.y) <= 0.08 && pri > bestPriority) {
+        best = hit;
+        bestPriority = pri;
+      }
+    }
+  }
+
+  // Check dynamically raised puzzle bridges (e.g. Hole 9 golden rune bridge)
+  if (openGateIds && course.puzzleGates && course.puzzleGates.length > 0) {
+    for (let i = 0; i < course.puzzleGates.length; i++) {
+      const g = course.puzzleGates[i];
+      if (g.kind !== 'bridge' || !openGateIds.has(g.id)) continue;
+      const bridgeSurf = {
+        type: 'wood',
+        x: g.x,
+        z: g.z,
+        w: g.w,
+        d: g.d,
+        y0: g.y0 ?? 0,
+        y1: g.y1 ?? g.y0 ?? 0,
+        slopeAxis: g.slopeAxis,
+      };
+      const hit = evalSurface(bridgeSurf, x, z);
+      if (!hit || hit.y > y + 0.36) continue;
+      const pri = 3;
+      if (!best || hit.y > best.y + 0.08 || (Math.abs(hit.y - best.y) <= 0.08 && pri > bestPriority)) {
         best = hit;
         bestPriority = pri;
       }
@@ -152,6 +177,17 @@ export class GolfPhysics {
     this.openedChests = new Set();
     this.collectedGems = new Set();
     this.cupRevealed = true;
+    this.cupSealed = false;
+    this.ballElement = null; // null | 'fire' | 'electric'
+    this.openGates = new Set();
+    this.activatedNodes = new Set();
+    this.frozenMovers = new Set();
+    this.crystalState = 'blue'; // 'blue' | 'red'
+    this.crystalCooldown = 0;
+    this.bellProgress = 0;
+    this.bellCooldown = 0;
+    this.windOverride = null;
+    this.solvedGroups = new Set();
     this.destroyedBumpers = new Set();
     this.destroyedMovers = new Set();
     this.activeFallingObstacles = new Set();
@@ -202,6 +238,29 @@ export class GolfPhysics {
     this.openedChests = new Set(openedChestIndices);
     this.collectedGems.clear();
     this.cupRevealed = !course.hiddenCup;
+    this.cupSealed = Boolean(course.cupSealed);
+    this.ballElement = null;
+    this.openGates.clear();
+    if (course.puzzleGates) {
+      for (const g of course.puzzleGates) {
+        if (g.openInitially) this.openGates.add(g.id);
+      }
+    }
+    this.activatedNodes.clear();
+    if (course.puzzleNodes) {
+      course.puzzleNodes.forEach((n, idx) => {
+        if (n.kind === 'brazier' && n.lit) {
+          this.activatedNodes.add(idx);
+        }
+      });
+    }
+    this.frozenMovers.clear();
+    this.crystalState = 'blue';
+    this.crystalCooldown = 0;
+    this.bellProgress = 0;
+    this.bellCooldown = 0;
+    this.windOverride = null;
+    this.solvedGroups.clear();
     this.destroyedBumpers.clear();
     this.destroyedMovers.clear();
     this.activeFallingObstacles.clear();
@@ -239,6 +298,7 @@ export class GolfPhysics {
     this.vel.set(0, 0, 0);
     this.spinY = 0;
     this.activeBallType = 'standard';
+    this.ballElement = null;
     this.grounded = true;
     this.state = 'ready';
     this.restTimer = 0;
@@ -255,6 +315,7 @@ export class GolfPhysics {
     this.vel.set(0, 0, 0);
     this.spinY = 0;
     this.activeBallType = 'standard';
+    this.ballElement = null;
     this.grounded = true;
     this.surfaceType = 'green';
     this.state = 'ready';
@@ -313,7 +374,7 @@ export class GolfPhysics {
       this.currentStroke > 0 &&
       (this.currentStroke === 1 || this.currentStroke <= this.course.par - 2);
 
-    if (this.state === 'moving' && isDramaticShot && this.cupRevealed) {
+    if (this.state === 'moving' && isDramaticShot && this.cupRevealed && !this.cupSealed) {
       const cup = this.course.cup;
       const dx = cup.x - this.pos.x;
       const dz = cup.z - this.pos.z;
@@ -342,6 +403,8 @@ export class GolfPhysics {
 
   step(dt) {
     if (this.cupRattleCooldown > 0) this.cupRattleCooldown -= dt;
+    if (this.crystalCooldown > 0) this.crystalCooldown -= dt;
+    if (this.bellCooldown > 0) this.bellCooldown -= dt;
 
     if (this.state === 'ready') {
       const moverInfo = this.resolveMovers(dt);
@@ -372,7 +435,7 @@ export class GolfPhysics {
     }
 
     // 2b. Weather crosswind push (Magic Ball defies wind completely; heavy Cannon Ball resists wind!)
-    const wind = course.weather?.wind;
+    const wind = this.windOverride || course.weather?.wind;
     if (wind && wind.mph > 0.5 && this.activeBallType !== 'magic') {
       const hSpeed = Math.hypot(this.vel.x, this.vel.z);
       if (!this.grounded || hSpeed > 0.22) {
@@ -389,11 +452,15 @@ export class GolfPhysics {
     this.pos.y += this.vel.y * dt;
     this.pos.z += this.vel.z * dt;
 
-    // 4. Cup capture & lip-out check (only active once cup is revealed)
+    // 4. Cup capture & lip-out check (only active once cup is revealed and unsealed)
     const dxCup = this.pos.x - cup.x;
     const dzCup = this.pos.z - cup.z;
     const distCup = Math.hypot(dxCup, dzCup);
-    const overCup = this.cupRevealed && distCup < cup.radius && this.pos.y <= cup.y + BALL_RADIUS + 0.14;
+    const overCup =
+      this.cupRevealed &&
+      !this.cupSealed &&
+      distCup < cup.radius &&
+      this.pos.y <= cup.y + BALL_RADIUS + 0.14;
     let capturingCup = false;
 
     if (overCup) {
@@ -446,8 +513,8 @@ export class GolfPhysics {
       }
     }
 
-    // 5. Ground / Ramp / Water / Sand / Boost resolution
-    const ground = queryGround(course, this.pos.x, this.pos.y - BALL_RADIUS, this.pos.z);
+    // 5. Ground / Ramp / Water / Sand / Boost / Puzzle Bridge resolution
+    const ground = queryGround(course, this.pos.x, this.pos.y - BALL_RADIUS, this.pos.z, this.openGates);
 
     if (ground && !capturingCup) {
       const targetY = ground.y + BALL_RADIUS;
@@ -544,14 +611,17 @@ export class GolfPhysics {
       return;
     }
 
-    // 7. Wall collisions
-    const hitWall = this.resolveWalls();
+    // 7. Wall & Puzzle Gate collisions
+    const hitWall = this.resolveWalls() || this.resolvePuzzleGates();
 
     // 7b. Interactive Loot Chests
     this.resolveChests();
 
     // 7c. Collectible Mystery Gems
     this.resolveGems();
+
+    // 7d. Zelda-Style Interactive Puzzle Nodes (switches, braziers, bells, seals, etc.)
+    this.resolvePuzzleNodes();
 
     // 8. Circular spring bumpers
     const hitBumper = this.resolveBumpers();
@@ -590,6 +660,7 @@ export class GolfPhysics {
         this.vel.set(0, 0, 0);
         this.spinY = 0;
         this.activeBallType = 'standard';
+        this.ballElement = null;
         this.state = 'ready';
         this.restTimer = 0;
         this.mechStallTimer = 0;
@@ -722,6 +793,300 @@ export class GolfPhysics {
       }
     }
     return anyHit;
+  }
+
+  resolvePuzzleGates() {
+    const gates = this.course.puzzleGates;
+    if (!gates || gates.length === 0) return false;
+    let anyHit = false;
+    const isCannon = this.activeBallType === 'cannon';
+
+    for (let i = 0; i < gates.length; i++) {
+      const g = gates[i];
+      if (g.kind === 'bridge') continue;
+      if (this.openGates.has(g.id)) continue;
+
+      const h = g.h ?? 0.68;
+      const halfThick = (g.thick ?? 0.28) * 0.5;
+      if (this.pos.y + BALL_RADIUS < g.y - 0.05 || this.pos.y - BALL_RADIUS > g.y + h) continue;
+
+      // Cannon Ball synergy: blasts directly through Cracked Walls!
+      if (g.kind === 'crackedWall' && isCannon) {
+        const sx = g.x2 - g.x1;
+        const sz = g.z2 - g.z1;
+        const lenSq = sx * sx + sz * sz;
+        const t =
+          lenSq > 1e-6
+            ? Math.max(0, Math.min(1, ((this.pos.x - g.x1) * sx + (this.pos.z - g.z1) * sz) / lenSq))
+            : 0;
+        const cx = g.x1 + sx * t;
+        const cz = g.z1 + sz * t;
+        if (Math.hypot(this.pos.x - cx, this.pos.z - cz) < BALL_RADIUS + halfThick) {
+          this.openGates.add(g.id);
+          this.vel.x *= 0.94;
+          this.vel.z *= 0.94;
+          this.cb.onPuzzleSolved?.(
+            { openGateIds: [g.id], wallShatter: true, message: '💥 Cracked Wall Blasted Open!' },
+            new THREE.Vector3(cx, g.y + 0.35, cz)
+          );
+          continue;
+        }
+      }
+
+      const hit = this.collideSegment2D(
+        g.x1, g.z1, g.x2, g.z2,
+        BALL_RADIUS + halfThick,
+        0.78,
+        0, 0
+      );
+      if (hit) {
+        anyHit = true;
+        if (hit.impactSpeed > 0.05) {
+          this.cb.onWallHit?.(hit.impactSpeed, false, this.pos.clone());
+        }
+      }
+    }
+    return anyHit;
+  }
+
+  resolvePuzzleNodes() {
+    const nodes = this.course.puzzleNodes;
+    if (!nodes || nodes.length === 0) return;
+
+    const isMagic = this.activeBallType === 'magic';
+    const isCannon = this.activeBallType === 'cannon';
+    const auraMul = isMagic ? 1.7 : 1.0;
+
+    // Hole 17 Storm Synergy: rolling briskly across the edge of the lightning crater electrifies the ball!
+    const spot = this.course.weather?.lightningSpot;
+    if (spot && this.ballElement !== 'electric' && !this.solvedGroups.has('storm_conduit')) {
+      const lDist = Math.hypot(this.pos.x - spot.x, this.pos.z - spot.z);
+      const lR = spot.r ?? 1.2;
+      if (lDist < lR + 0.35 && Math.abs(this.pos.y - (spot.y + BALL_RADIUS)) < 0.4) {
+        this.ballElement = 'electric';
+        this.cb.onBallElement?.('electric', this.pos.clone());
+      }
+    }
+
+    for (let i = 0; i < nodes.length; i++) {
+      const n = nodes[i];
+      const ny = n.y ?? 0;
+      if (this.pos.y < ny - 0.25 || this.pos.y > ny + 1.15) continue;
+
+      const dx = this.pos.x - n.x;
+      const dz = this.pos.z - n.z;
+      const dist = Math.hypot(dx, dz);
+      const baseR = n.r ?? 0.48;
+      const triggerDist = baseR * auraMul + BALL_RADIUS;
+      const physDist = (n.physR ?? baseR * 0.78) + BALL_RADIUS;
+      const nodePos = new THREE.Vector3(n.x, ny + 0.35, n.z);
+
+      if (n.kind === 'floorSwitch') {
+        if (!this.activatedNodes.has(i) && dist < triggerDist) {
+          this.activatedNodes.add(i);
+          this.cb.onPuzzleNode?.(i, n, nodePos, { type: 'floorSwitch' });
+          this.checkGroupComplete(n.group, 'floorSwitch', n.action, nodePos);
+        }
+      } else if (n.kind === 'fuseKeg') {
+        if (this.activatedNodes.has(i)) continue;
+        if (dist < triggerDist) {
+          this.activatedNodes.add(i);
+          if (!isCannon && dist > 1e-4) {
+            const nx = dx / dist;
+            const nz = dz / dist;
+            this.pos.x = n.x + nx * triggerDist;
+            this.pos.z = n.z + nz * triggerDist;
+            const kick = 5.2;
+            this.vel.x += nx * kick;
+            this.vel.z += nz * kick;
+          }
+          this.cb.onPuzzleNode?.(i, n, nodePos, { type: 'fuseKeg' });
+          if (n.action) {
+            this.triggerPuzzleAction(n.action, nodePos);
+          }
+        }
+      } else if (n.kind === 'crystalSwitch') {
+        if (dist < triggerDist) {
+          if (this.crystalCooldown <= 0) {
+            this.crystalCooldown = 0.42;
+            this.crystalState = this.crystalState === 'blue' ? 'red' : 'blue';
+            this.cb.onCrystalToggle?.(this.crystalState, i, nodePos);
+          }
+          if (dist < physDist && !isCannon && dist > 1e-4) {
+            this.bounceOffCircle(n.x, n.z, physDist, 0.92);
+          }
+        }
+      } else if (n.kind === 'brazier') {
+        const isLit = this.activatedNodes.has(i);
+        if (dist < triggerDist) {
+          if (isLit) {
+            if (this.ballElement !== 'fire') {
+              this.ballElement = 'fire';
+              this.cb.onBallElement?.('fire', nodePos);
+            }
+          } else if (this.ballElement === 'fire' || isMagic) {
+            this.activatedNodes.add(i);
+            this.cb.onPuzzleNode?.(i, n, nodePos, { type: 'brazier' });
+            this.checkGroupComplete(n.group, 'brazier', n.action, nodePos);
+          }
+        }
+        if (dist < physDist && !isCannon && dist > 1e-4) {
+          this.bounceOffCircle(n.x, n.z, physDist, 0.72);
+        }
+      } else if (n.kind === 'eyeSwitch') {
+        if (dist < triggerDist) {
+          if (!this.activatedNodes.has(i)) {
+            this.activatedNodes.add(i);
+            this.cb.onPuzzleNode?.(i, n, nodePos, { type: 'eyeSwitch' });
+            if (n.action) {
+              this.triggerPuzzleAction(n.action, nodePos);
+            }
+          }
+          if (dist < physDist && !isCannon && dist > 1e-4) {
+            this.bounceOffCircle(n.x, n.z, physDist, 0.85);
+          }
+        }
+      } else if (n.kind === 'windVane') {
+        if (dist < triggerDist) {
+          if (!this.activatedNodes.has(i)) {
+            this.activatedNodes.add(i);
+            if (n.newWind) {
+              const wl = Math.hypot(n.newWind.x, n.newWind.z) || 1;
+              this.windOverride = {
+                x: n.newWind.x / wl,
+                z: n.newWind.z / wl,
+                mph: n.newWind.mph,
+              };
+            }
+            this.cb.onPuzzleNode?.(i, n, nodePos, {
+              type: 'windVane',
+              newWind: this.windOverride,
+            });
+            if (n.action) {
+              this.triggerPuzzleAction(n.action, nodePos);
+            }
+          }
+          if (dist < physDist && !isCannon && dist > 1e-4) {
+            this.bounceOffCircle(n.x, n.z, physDist, 0.85);
+          }
+        }
+      } else if (n.kind === 'bell') {
+        if (dist < triggerDist) {
+          const alreadySolved = n.group && this.solvedGroups.has(n.group);
+          if (!alreadySolved && this.bellCooldown <= 0) {
+            this.bellCooldown = 0.36;
+            if (n.order === this.bellProgress + 1) {
+              this.bellProgress += 1;
+              this.activatedNodes.add(i);
+              this.cb.onBellRing?.(i, n, true, this.bellProgress, nodePos);
+              this.checkGroupComplete(n.group, 'bell', n.action, nodePos);
+            } else if (!this.activatedNodes.has(i)) {
+              // Wrong order — reset sequence!
+              this.bellProgress = 0;
+              nodes.forEach((other, oi) => {
+                if (other.kind === 'bell' && other.group === n.group) {
+                  this.activatedNodes.delete(oi);
+                }
+              });
+              this.cb.onBellRing?.(i, n, false, 0, nodePos);
+            }
+          }
+          if (dist < physDist && !isCannon && dist > 1e-4) {
+            this.bounceOffCircle(n.x, n.z, physDist, 0.88);
+          }
+        }
+      } else if (n.kind === 'stormConduit') {
+        if (dist < triggerDist) {
+          const speed = Math.hypot(this.vel.x, this.vel.z);
+          if (
+            !this.activatedNodes.has(i) &&
+            (this.ballElement === 'electric' || isMagic || isCannon || speed > 1.8)
+          ) {
+            this.activatedNodes.add(i);
+            this.solvedGroups.add('storm_conduit');
+            this.cb.onPuzzleNode?.(i, n, nodePos, { type: 'stormConduit' });
+            if (n.action) {
+              this.triggerPuzzleAction(n.action, nodePos);
+            }
+          }
+          if (dist < physDist && !isCannon && dist > 1e-4) {
+            this.bounceOffCircle(n.x, n.z, physDist, 0.85);
+          }
+        }
+      } else if (n.kind === 'cursedSeal') {
+        if (!this.activatedNodes.has(i) && dist < triggerDist) {
+          this.activatedNodes.add(i);
+          const groupNodes = nodes.filter((other) => other.kind === 'cursedSeal' && other.group === n.group);
+          const doneCount = nodes.reduce(
+            (acc, other, oi) =>
+              other.kind === 'cursedSeal' && other.group === n.group && this.activatedNodes.has(oi)
+                ? acc + 1
+                : acc,
+            0
+          );
+          this.cb.onPuzzleNode?.(i, n, nodePos, {
+            type: 'cursedSeal',
+            count: doneCount,
+            total: groupNodes.length,
+          });
+          this.checkGroupComplete(n.group, 'cursedSeal', n.action, nodePos);
+        }
+      }
+    }
+  }
+
+  bounceOffCircle(cx, cz, minDist, restitution = 0.82) {
+    const dx = this.pos.x - cx;
+    const dz = this.pos.z - cz;
+    const dist = Math.hypot(dx, dz);
+    if (dist < minDist && dist > 1e-4) {
+      const nx = dx / dist;
+      const nz = dz / dist;
+      this.pos.x = cx + nx * minDist;
+      this.pos.z = cz + nz * minDist;
+      const vn = this.vel.x * nx + this.vel.z * nz;
+      if (vn < 0) {
+        this.vel.x -= (1 + restitution) * vn * nx;
+        this.vel.z -= (1 + restitution) * vn * nz;
+      }
+    }
+  }
+
+  checkGroupComplete(group, kind, action, pos) {
+    if (!group || this.solvedGroups.has(group)) return;
+    const nodes = this.course.puzzleNodes || [];
+    let allDone = true;
+    for (let i = 0; i < nodes.length; i++) {
+      const n = nodes[i];
+      if (n.kind === kind && n.group === group && !this.activatedNodes.has(i)) {
+        allDone = false;
+        break;
+      }
+    }
+    if (allDone) {
+      this.solvedGroups.add(group);
+      if (action) {
+        this.triggerPuzzleAction(action, pos);
+      }
+    }
+  }
+
+  triggerPuzzleAction(action, pos) {
+    if (!action) return;
+    if (action.openGateIds) {
+      for (const id of action.openGateIds) {
+        this.openGates.add(id);
+      }
+    }
+    if (action.freezeMoverIndices) {
+      for (const idx of action.freezeMoverIndices) {
+        this.frozenMovers.add(idx);
+      }
+    }
+    if (action.unsealCup) {
+      this.cupSealed = false;
+    }
+    this.cb.onPuzzleSolved?.(action, pos);
   }
 
   resolveChests() {
@@ -937,8 +1302,9 @@ export class GolfPhysics {
     const isCannon = this.activeBallType === 'cannon';
 
     for (let i = 0; i < movers.length; i++) {
-      if (this.destroyedMovers.has(i)) continue;
+      if (this.destroyedMovers.has(i) || this.frozenMovers.has(i)) continue;
       const m = movers[i];
+      if (m.crystalColor && this.crystalState === m.crystalColor) continue;
       const st = evalMoverState(m, this.courseTime);
 
       if (m.kind === 'gate') {

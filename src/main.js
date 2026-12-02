@@ -234,6 +234,21 @@ magicAuraGroup.add(magicRingA, magicRingB);
 magicAuraGroup.visible = false;
 scene.add(magicAuraGroup);
 
+// Elemental Zelda puzzle ball auras (Fire Ball from Braziers & Electrified Ball from Storm Crater)
+const fireAuraMesh = new THREE.Mesh(
+  new THREE.TorusGeometry(BALL_RADIUS * 1.44, 0.032, 8, 24),
+  new THREE.MeshBasicMaterial({ color: '#ff7b29', transparent: true, opacity: 0.9 })
+);
+fireAuraMesh.visible = false;
+scene.add(fireAuraMesh);
+
+const electricAuraMesh = new THREE.Mesh(
+  new THREE.TorusGeometry(BALL_RADIUS * 1.46, 0.028, 8, 24),
+  new THREE.MeshBasicMaterial({ color: '#74c0fc', transparent: true, opacity: 0.92 })
+);
+electricAuraMesh.visible = false;
+scene.add(electricAuraMesh);
+
 const blobShadow = new THREE.Mesh(
   new THREE.PlaneGeometry(BALL_RADIUS * 2.7, BALL_RADIUS * 2.7),
   new THREE.MeshBasicMaterial({
@@ -278,6 +293,7 @@ let spinParticleAcc = 0;
 let sandParticleAcc = 0;
 let cannonSmokeAcc = 0;
 let magicParticleAcc = 0;
+let elementParticleAcc = 0;
 let shakeIntensity = 0;
 
 // Special Pirate Balls Inventory (per-voyage, single-use once unlocked!)
@@ -389,7 +405,7 @@ function updateWeatherHud() {
 }
 
 function syncWindCompassToCamera() {
-  const wind = currentCourse?.weather?.wind;
+  const wind = physics?.windOverride || currentCourse?.weather?.wind;
   if (!wind || !wind.mph) return;
   // Camera looks from (+sin(yaw), +cos(yaw)) toward origin -> forward = (-sin, -cos), right = (cos, -sin)
   const sinY = Math.sin(camState.yaw);
@@ -632,19 +648,19 @@ function showUnlockModal(itemType, fromHoleSunk = false) {
   } else if (itemType === 'magic') {
     unlockTitle.textContent = 'MAGIC BALL!';
     unlockSummary.textContent =
-      'Enchanted pirate relic that defies every weather pattern on the island — wind, rain, and lightning!';
+      'Enchanted pirate relic that defies weather and activates dungeon switches & braziers with an arcane aura!';
     unlockSteps.innerHTML = `
       <li><span>1.</span><span>Tap <strong>BALLS</strong> on the bottom-left to open your Ball Inventory and arm the Magic Ball.</span></li>
-      <li><span>2.</span><span>Cuts straight through <strong>strong crosswinds</strong>, keeps <strong>dry traction on slippery rain greens</strong>, and <strong>defies lightning craters</strong>!</span></li>
+      <li><span>2.</span><span>Defies <strong>wind, rain &amp; lightning</strong> — plus auto-lights <strong>Braziers</strong> and triggers <strong>switches &amp; seals</strong> from a wider radius!</span></li>
       <li><span>3.</span><span><strong>Single-use</strong> — once fired, it cannot be used again.</span></li>
     `;
   } else {
     unlockTitle.textContent = 'CANNON BALL!';
     unlockSummary.textContent =
-      'Heavy cast-iron pirate ordnance that blasts straight through obstacles and plows through sand traps!';
+      'Heavy cast-iron pirate ordnance that blasts straight through obstacles, cracked walls, and sand traps!';
     unlockSteps.innerHTML = `
       <li><span>1.</span><span>Tap <strong>BALLS</strong> on the bottom-left to open your Ball Inventory and arm the Cannon Ball.</span></li>
-      <li><span>2.</span><span>Aim straight through <strong>bumpers, windmills, gates, capstans, or swinging anchors</strong> to smash them apart!</span></li>
+      <li><span>2.</span><span>Aim straight through <strong>bumpers, cracked walls, windmills, gates, capstans, or swinging anchors</strong> to smash them apart!</span></li>
       <li><span>3.</span><span>Outer walls still keep you on the island. <strong>Single-use</strong> — once fired, it cannot be used again.</span></li>
     `;
   }
@@ -786,7 +802,107 @@ const physics = new GolfPhysics({
     currentDiorama?.revealCup();
     particles.emitCupReveal(cupPos);
     audio.playCupReveal();
+    audio.playZeldaSecret();
     shakeIntensity = Math.max(shakeIntensity, 0.22);
+  },
+  onPuzzleNode(index, node, pos, info) {
+    currentDiorama?.puzzleVis?.activateNode(index, info);
+    if (info.type === 'floorSwitch') {
+      audio.playSwitchClick();
+      particles.emitPuzzleBurst(pos, '#fde047');
+      showToast('☀️ Sun Switch Pressed!', 1100, 'gold');
+    } else if (info.type === 'fuseKeg') {
+      audio.playCannonSmash();
+      particles.emitCannonSmash(pos);
+      shakeIntensity = Math.max(shakeIntensity, 0.34);
+    } else if (info.type === 'brazier') {
+      audio.playBrazierLight();
+      particles.emitPuzzleBurst(pos, '#ff922b');
+      showToast('🔥 Brazier Lit!', 1100, 'gold');
+    } else if (info.type === 'eyeSwitch') {
+      audio.playSwitchClick();
+      particles.emitPuzzleBurst(pos, '#34d399');
+    } else if (info.type === 'windVane') {
+      audio.playWindShift();
+      particles.emitPuzzleBurst(pos, '#38bdf8');
+      if (info.newWind) {
+        weatherSys.setWindOverride(info.newWind);
+        syncWindCompassToCamera();
+      }
+    } else if (info.type === 'stormConduit') {
+      audio.playLightningZap();
+      particles.emitLightningStrike(pos, false);
+      shakeIntensity = Math.max(shakeIntensity, 0.28);
+    } else if (info.type === 'cursedSeal') {
+      audio.playSealBreak();
+      particles.emitPuzzleBurst(pos, '#2dd4bf');
+      shakeIntensity = Math.max(shakeIntensity, 0.2);
+      showToast(`👻 Cursed Seal Broken (${info.count}/${info.total})`, 1400, 'info');
+    }
+  },
+  onCrystalToggle(state, index, pos) {
+    currentDiorama?.setCrystalState(state);
+    audio.playCrystalToggle(state === 'red');
+    particles.emitPuzzleBurst(pos, state === 'red' ? '#f43f5e' : '#38bdf8');
+    showToast(state === 'red' ? '💎 Red Portcullis Lowered!' : '💎 Blue Portcullis Lowered!', 1200, 'info');
+  },
+  onBellRing(index, node, correct, progress, pos) {
+    if (correct) {
+      currentDiorama?.puzzleVis?.activateNode(index);
+      audio.playBellNote(node.order);
+      particles.emitPuzzleBurst(pos, '#fde047');
+      const num = node.order === 1 ? 'I' : node.order === 2 ? 'II' : 'III';
+      showToast(`🔔 Ship Bell ${num} Rung!`, 1100, 'gold');
+    } else {
+      currentDiorama?.puzzleVis?.resetBells(node.group);
+      audio.playBellWrong();
+      showToast('🔔 Wrong Order! Ring I → II → III', 1400, 'info');
+    }
+  },
+  onBallElement(element, pos) {
+    if (element === 'fire') {
+      audio.playBrazierLight();
+      particles.emitFireTrail(pos);
+      showToast('🔥 Fire Ball! Roll past unlit Braziers!', 1400, 'gold');
+    } else if (element === 'electric') {
+      audio.playLightningCharge();
+      particles.emitElectricTrail(pos);
+      showToast('⚡ Ball Electrified! Strike the Storm Conduit!', 1400, 'info');
+    }
+  },
+  onPuzzleSolved(action, pos) {
+    audio.playZeldaSecret();
+    currentDiorama?.puzzleVis?.markSolved();
+    if (action.openGateIds) {
+      for (const id of action.openGateIds) {
+        currentDiorama?.puzzleVis?.openGate(id);
+      }
+      if (action.wallShatter) {
+        audio.playCannonSmash();
+        particles.emitWallShatter(pos);
+        shakeIntensity = Math.max(shakeIntensity, 0.36);
+      } else {
+        particles.emitPuzzleBurst(pos, '#fde047');
+        shakeIntensity = Math.max(shakeIntensity, 0.18);
+      }
+    }
+    if (action.freezeMoverIndices) {
+      for (const idx of action.freezeMoverIndices) {
+        currentDiorama?.freezeMover(idx);
+      }
+    }
+    if (action.unsealCup) {
+      currentDiorama?.puzzleVis?.unsealCup();
+      const cup = currentCourse.cup;
+      particles.emitCupReveal(new THREE.Vector3(cup.x, cup.y + 0.2, cup.z));
+      shakeIntensity = Math.max(shakeIntensity, 0.25);
+    }
+    if (action.clearLightning) {
+      weatherSys.clearLightningCrater();
+    }
+    if (action.message) {
+      showToast(action.message, 2200, 'gold');
+    }
   },
   onCannonSmash(kind, index, pos) {
     if (kind === 'bumper') {
@@ -1416,7 +1532,21 @@ function animate(now) {
     magicRingB.rotation.z = realTime * 1.9;
   }
 
-  const g = queryGround(currentCourse, physics.pos.x, physics.pos.y - BALL_RADIUS, physics.pos.z);
+  fireAuraMesh.visible = ballMesh.visible && physics.ballElement === 'fire';
+  if (fireAuraMesh.visible) {
+    fireAuraMesh.position.copy(physics.pos);
+    fireAuraMesh.rotation.x = Math.PI * 0.4 + Math.sin(realTime * 8) * 0.3;
+    fireAuraMesh.rotation.y = realTime * 6.5;
+  }
+
+  electricAuraMesh.visible = ballMesh.visible && physics.ballElement === 'electric';
+  if (electricAuraMesh.visible) {
+    electricAuraMesh.position.copy(physics.pos);
+    electricAuraMesh.rotation.x = Math.PI * 0.35 + Math.cos(realTime * 12) * 0.35;
+    electricAuraMesh.rotation.y = -realTime * 8.0;
+  }
+
+  const g = queryGround(currentCourse, physics.pos.x, physics.pos.y - BALL_RADIUS, physics.pos.z, physics.openGates);
   if (g && g.surf.type !== 'water' && physics.state !== 'hazard' && physics.state !== 'sunk') {
     const heightAbove = Math.max(0, physics.pos.y - BALL_RADIUS - g.y);
     blobShadow.visible = true;
@@ -1453,6 +1583,17 @@ function animate(now) {
       if (magicParticleAcc > 0.04) {
         magicParticleAcc = 0;
         particles.emitMagicSparkle(physics.pos);
+      }
+    }
+    if (physics.ballElement === 'fire' || physics.ballElement === 'electric') {
+      elementParticleAcc += realDt * timeScale;
+      if (elementParticleAcc > 0.035) {
+        elementParticleAcc = 0;
+        if (physics.ballElement === 'fire') {
+          particles.emitFireTrail(physics.pos);
+        } else {
+          particles.emitElectricTrail(physics.pos);
+        }
       }
     }
     if (physics.grounded && physics.surfaceType === 'sand' && physics.rollSoundSpeed > 0.8) {
@@ -1600,6 +1741,13 @@ window.__fingerGolf = {
     teePos: currentCourse.tee,
     cupPos: currentCourse.cup,
     cupRevealed: physics.cupRevealed,
+    cupSealed: physics.cupSealed,
+    ballElement: physics.ballElement,
+    openGates: Array.from(physics.openGates),
+    activatedNodes: Array.from(physics.activatedNodes),
+    frozenMovers: Array.from(physics.frozenMovers),
+    crystalState: physics.crystalState,
+    bellProgress: physics.bellProgress,
     collectedGems: Array.from(physics.collectedGems),
     totalGems: currentCourse.gems?.length || 0,
     slowMo: physics.isSlowMo,

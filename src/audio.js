@@ -754,4 +754,230 @@ export class ProceduralAudio {
       osc.stop(start + 0.75);
     });
   }
+
+  /** Iconic Zelda-inspired "Puzzle Solved / Secret Discovered" 8-note chime! */
+  playZeldaSecret() {
+    this.vibrate([15, 22, 15, 22, 40]);
+    if (this.muted) return;
+    this.unlock();
+    if (!this.ctx) return;
+
+    const t = this.ctx.currentTime;
+    // G5, F#5, D#5, A4, G#4, E5, G#5, C6
+    const notes = [783.99, 739.99, 622.25, 440.0, 415.3, 659.25, 830.61, 1046.5];
+    notes.forEach((freq, idx) => {
+      const start = t + idx * 0.088;
+      const isLast = idx === notes.length - 1;
+      const dur = isLast ? 0.65 : 0.22;
+
+      const osc = this.ctx.createOscillator();
+      osc.type = 'triangle';
+      osc.frequency.setValueAtTime(freq, start);
+
+      const shimmer = this.ctx.createOscillator();
+      shimmer.type = 'sine';
+      shimmer.frequency.setValueAtTime(freq * 2, start);
+
+      const g = this.ctx.createGain();
+      g.gain.setValueAtTime(0.001, start);
+      g.gain.linearRampToValueAtTime(isLast ? 0.2 : 0.14, start + 0.012);
+      g.gain.exponentialRampToValueAtTime(0.001, start + dur);
+
+      const sg = this.ctx.createGain();
+      sg.gain.setValueAtTime(0.001, start);
+      sg.gain.linearRampToValueAtTime(isLast ? 0.08 : 0.045, start + 0.012);
+      sg.gain.exponentialRampToValueAtTime(0.001, start + dur * 0.85);
+
+      osc.connect(g);
+      shimmer.connect(sg);
+      g.connect(this.ctx.destination);
+      sg.connect(this.ctx.destination);
+
+      osc.start(start);
+      shimmer.start(start);
+      osc.stop(start + dur + 0.04);
+      shimmer.stop(start + dur + 0.04);
+    });
+  }
+
+  /** Heavy stone floor switch click + golden ping */
+  playSwitchClick() {
+    this.vibrate(14);
+    if (this.muted) return;
+    this.unlock();
+    if (!this.ctx) return;
+    const t = this.ctx.currentTime;
+
+    const thud = this.ctx.createOscillator();
+    thud.type = 'triangle';
+    thud.frequency.setValueAtTime(210, t);
+    thud.frequency.exponentialRampToValueAtTime(95, t + 0.09);
+    const tg = this.ctx.createGain();
+    tg.gain.setValueAtTime(0.22, t);
+    tg.gain.exponentialRampToValueAtTime(0.001, t + 0.11);
+    thud.connect(tg);
+    tg.connect(this.ctx.destination);
+    thud.start(t);
+    thud.stop(t + 0.12);
+
+    const ping = this.ctx.createOscillator();
+    ping.type = 'sine';
+    ping.frequency.setValueAtTime(659.25, t + 0.03);
+    const pg = this.ctx.createGain();
+    pg.gain.setValueAtTime(0.14, t + 0.03);
+    pg.gain.exponentialRampToValueAtTime(0.001, t + 0.32);
+    ping.connect(pg);
+    pg.connect(this.ctx.destination);
+    ping.start(t + 0.03);
+    ping.stop(t + 0.34);
+  }
+
+  /** Crystalline ping when toggling Red/Blue Crystal Switch */
+  playCrystalToggle(isRed = false) {
+    this.vibrate(12);
+    if (this.muted) return;
+    this.unlock();
+    if (!this.ctx) return;
+    const t = this.ctx.currentTime;
+    const notes = isRed ? [587.33, 880] : [659.25, 987.77];
+    notes.forEach((f, idx) => {
+      const start = t + idx * 0.045;
+      const osc = this.ctx.createOscillator();
+      osc.type = 'sine';
+      osc.frequency.setValueAtTime(f, start);
+      const g = this.ctx.createGain();
+      g.gain.setValueAtTime(0.15, start);
+      g.gain.exponentialRampToValueAtTime(0.001, start + 0.3);
+      osc.connect(g);
+      g.connect(this.ctx.destination);
+      osc.start(start);
+      osc.stop(start + 0.32);
+    });
+  }
+
+  /** Fiery whoosh + warm chime when igniting a pirate brazier or Fire Ball */
+  playBrazierLight() {
+    this.vibrate(14);
+    if (this.muted) return;
+    this.unlock();
+    if (!this.ctx) return;
+    const t = this.ctx.currentTime;
+
+    const src = this.ctx.createBufferSource();
+    src.buffer = this.noiseBuffer;
+    const filter = this.ctx.createBiquadFilter();
+    filter.type = 'bandpass';
+    filter.frequency.setValueAtTime(480, t);
+    filter.frequency.exponentialRampToValueAtTime(1400, t + 0.22);
+    const ng = this.ctx.createGain();
+    ng.gain.setValueAtTime(0.18, t);
+    ng.gain.exponentialRampToValueAtTime(0.001, t + 0.28);
+    src.connect(filter);
+    filter.connect(ng);
+    ng.connect(this.ctx.destination);
+    src.start(t);
+    src.stop(t + 0.3);
+
+    const osc = this.ctx.createOscillator();
+    osc.type = 'sine';
+    osc.frequency.setValueAtTime(523.25, t);
+    osc.frequency.exponentialRampToValueAtTime(783.99, t + 0.18);
+    const g = this.ctx.createGain();
+    g.gain.setValueAtTime(0.12, t);
+    g.gain.exponentialRampToValueAtTime(0.001, t + 0.34);
+    osc.connect(g);
+    g.connect(this.ctx.destination);
+    osc.start(t);
+    osc.stop(t + 0.36);
+  }
+
+  /** Resonant brass ship bell for Hole 15 musical sequence */
+  playBellNote(order = 1) {
+    this.vibrate(14);
+    if (this.muted) return;
+    this.unlock();
+    if (!this.ctx) return;
+    const t = this.ctx.currentTime;
+    const freqs = [523.25, 659.25, 783.99];
+    const f = freqs[Math.max(0, Math.min(2, order - 1))];
+    [f, f * 2.02, f * 3.01].forEach((hf, idx) => {
+      const osc = this.ctx.createOscillator();
+      osc.type = 'sine';
+      osc.frequency.setValueAtTime(hf, t);
+      const g = this.ctx.createGain();
+      g.gain.setValueAtTime(idx === 0 ? 0.18 : 0.06, t);
+      g.gain.exponentialRampToValueAtTime(0.001, t + (idx === 0 ? 0.65 : 0.32));
+      osc.connect(g);
+      g.connect(this.ctx.destination);
+      osc.start(t);
+      osc.stop(t + 0.68);
+    });
+  }
+
+  /** Muted dissonant clank when ship bells are struck out of order */
+  playBellWrong() {
+    this.vibrate([18, 25, 18]);
+    if (this.muted || !this.ctx) return;
+    const t = this.ctx.currentTime;
+    [220, 207.65].forEach((f) => {
+      const osc = this.ctx.createOscillator();
+      osc.type = 'triangle';
+      osc.frequency.setValueAtTime(f, t);
+      osc.frequency.exponentialRampToValueAtTime(f * 0.82, t + 0.25);
+      const g = this.ctx.createGain();
+      g.gain.setValueAtTime(0.14, t);
+      g.gain.exponentialRampToValueAtTime(0.001, t + 0.28);
+      osc.connect(g);
+      g.connect(this.ctx.destination);
+      osc.start(t);
+      osc.stop(t + 0.3);
+    });
+  }
+
+  /** Wind Waker–inspired sweeping breeze & flute motif */
+  playWindShift() {
+    this.vibrate([12, 20, 18]);
+    if (this.muted) return;
+    this.unlock();
+    if (!this.ctx) return;
+    const t = this.ctx.currentTime;
+    const notes = [440, 587.33, 659.25, 880];
+    notes.forEach((f, idx) => {
+      const start = t + idx * 0.075;
+      const osc = this.ctx.createOscillator();
+      osc.type = 'sine';
+      osc.frequency.setValueAtTime(f, start);
+      const g = this.ctx.createGain();
+      g.gain.setValueAtTime(0.001, start);
+      g.gain.linearRampToValueAtTime(0.13, start + 0.02);
+      g.gain.exponentialRampToValueAtTime(0.001, start + 0.42);
+      osc.connect(g);
+      g.connect(this.ctx.destination);
+      osc.start(start);
+      osc.stop(start + 0.44);
+    });
+  }
+
+  /** Ghostly crystalline shatter when breaking a Cursed Seal */
+  playSealBreak() {
+    this.vibrate([18, 16, 24]);
+    if (this.muted) return;
+    this.unlock();
+    if (!this.ctx) return;
+    const t = this.ctx.currentTime;
+    [987.77, 1318.5, 1567.98].forEach((f, idx) => {
+      const start = t + idx * 0.035;
+      const osc = this.ctx.createOscillator();
+      osc.type = 'triangle';
+      osc.frequency.setValueAtTime(f, start);
+      osc.frequency.exponentialRampToValueAtTime(f * 0.72, start + 0.28);
+      const g = this.ctx.createGain();
+      g.gain.setValueAtTime(0.15, start);
+      g.gain.exponentialRampToValueAtTime(0.001, start + 0.3);
+      osc.connect(g);
+      g.connect(this.ctx.destination);
+      osc.start(start);
+      osc.stop(start + 0.32);
+    });
+  }
 }

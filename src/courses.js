@@ -108,8 +108,8 @@ export const COURSES = [
   {
     id: 3,
     name: 'Twin Sandbars',
-    par: 3,
-    hint: 'Thread the emerald center ridge to dodge the cove sandbars!',
+    par: 4,
+    hint: 'Roll over both Sun Switches in the sandbars to lower the stone barrier!',
     tee: { x: 0, y: 0, z: 4.7 },
     cup: { x: 0, y: 0.9, z: -4.9, radius: 0.36 },
     camera: { yaw: 0.24, pitch: 0.72, distance: 15.6, target: [0, 0.45, -0.3] },
@@ -133,6 +133,33 @@ export const COURSES = [
       { x1: -3.2, z1: 0.0, x2: -3.2, z2: -6.4, y: 0.9 },
       { x1: 3.2, z1: 0.0, x2: 3.2, z2: -6.4, y: 0.9 },
       { x1: -3.2, z1: -6.4, x2: 3.2, z2: -6.4, y: 0.9 },
+    ],
+    puzzleGates: [
+      { id: 'h3_barrier', kind: 'barrier', x1: -3.1, z1: -3.7, x2: 3.1, z2: -3.7, y: 0.9, h: 0.65 },
+    ],
+    puzzleNodes: [
+      {
+        kind: 'floorSwitch',
+        x: -2.05,
+        y: 0.9,
+        z: -2.1,
+        r: 0.6,
+        group: 'h3_sun',
+        action: { openGateIds: ['h3_barrier'], message: '☀️ Sun Seals Activated! Stone Gate Lowered!' },
+      },
+      {
+        kind: 'floorSwitch',
+        x: 2.05,
+        y: 0.9,
+        z: -2.1,
+        r: 0.6,
+        group: 'h3_sun',
+        action: { openGateIds: ['h3_barrier'], message: '☀️ Sun Seals Activated! Stone Gate Lowered!' },
+      },
+    ],
+    runeLines: [
+      { color: '#38bdf8', points: [[-2.05, 0.9, -2.1], [-2.05, 0.9, -3.7], [0, 0.9, -3.7]] },
+      { color: '#38bdf8', points: [[2.05, 0.9, -2.1], [2.05, 0.9, -3.7], [0, 0.9, -3.7]] },
     ],
     bumpers: [],
     movers: [],
@@ -268,7 +295,7 @@ export const COURSES = [
     id: 6,
     name: 'Powder Keg Alley',
     par: 3,
-    hint: 'Ricochet off the explosive powder kegs — or thread the outer deck!',
+    hint: 'Hit a glowing Fuse Keg (or use a Cannon Ball) to blast open the Cracked Wall!',
     tee: { x: 0, y: 0, z: 4.5 },
     cup: { x: 0, y: 0, z: -4.4, radius: 0.36 },
     camera: { yaw: 0.18, pitch: 0.76, distance: 16.0, target: [0, 0.2, 0] },
@@ -309,8 +336,31 @@ export const COURSES = [
       { x: -1.65, y: 0, z: 1.5, r: 0.46, bounce: 1.32 },
       { x: 1.65, y: 0, z: 1.5, r: 0.46, bounce: 1.32 },
       { x: 0, y: 0, z: -0.25, r: 0.54, bounce: 1.38 },
-      { x: -1.75, y: 0, z: -2.2, r: 0.46, bounce: 1.32 },
-      { x: 1.75, y: 0, z: -2.2, r: 0.46, bounce: 1.32 },
+    ],
+    puzzleGates: [
+      { id: 'h6_cracked', kind: 'crackedWall', x1: -3.55, z1: -3.3, x2: 3.55, z2: -3.3, y: 0, h: 0.72 },
+    ],
+    puzzleNodes: [
+      {
+        kind: 'fuseKeg',
+        x: -1.75,
+        y: 0,
+        z: -2.2,
+        r: 0.48,
+        action: { openGateIds: ['h6_cracked'], wallShatter: true, message: '💥 Fuse Keg Detonated! Cracked Wall Shattered!' },
+      },
+      {
+        kind: 'fuseKeg',
+        x: 1.75,
+        y: 0,
+        z: -2.2,
+        r: 0.48,
+        action: { openGateIds: ['h6_cracked'], wallShatter: true, message: '💥 Fuse Keg Detonated! Cracked Wall Shattered!' },
+      },
+    ],
+    runeLines: [
+      { color: '#fb923c', points: [[-1.75, 0, -2.2], [-1.75, 0, -3.3], [0, 0, -3.3]] },
+      { color: '#fb923c', points: [[1.75, 0, -2.2], [1.75, 0, -3.3], [0, 0, -3.3]] },
     ],
     movers: [],
     scenery: [
@@ -330,7 +380,7 @@ export const COURSES = [
     id: 7,
     name: 'Portcullis Passage',
     par: 3,
-    hint: 'Slip past the sliding iron portcullis gates — watch your timing!',
+    hint: 'Strike the Crystal Switches to flip the Blue & Red Portcullis Gates!',
     tee: { x: -3.0, y: 0, z: 4.4 },
     cup: { x: 3.0, y: 0, z: -4.4, radius: 0.36 },
     camera: { yaw: 0.22, pitch: 0.76, distance: 16.5, target: [0, 0.2, 0] },
@@ -354,9 +404,18 @@ export const COURSES = [
       { x: 0.9, y: 0, z: 5.1, r: 0.38, bounce: 1.18 },
       { x: -0.9, y: 0, z: -5.1, r: 0.38, bounce: 1.18 },
     ],
+    puzzleNodes: [
+      { kind: 'crystalSwitch', x: -1.1, y: 0, z: 3.45, r: 0.42 },
+      { kind: 'crystalSwitch', x: 1.15, y: 0, z: 0.0, r: 0.42 },
+    ],
+    runeLines: [
+      { color: '#38bdf8', points: [[-1.1, 0, 3.45], [0, 0, 3.45], [0, 0, 1.25]] },
+      { color: '#f43f5e', points: [[1.15, 0, 0.0], [0, 0, 0.0], [0, 0, -1.25]] },
+    ],
     movers: [
       {
         kind: 'gate',
+        crystalColor: 'blue',
         x1: -0.85,
         z1: 1.25,
         x2: 0.85,
@@ -370,6 +429,7 @@ export const COURSES = [
       },
       {
         kind: 'gate',
+        crystalColor: 'red',
         x1: -0.85,
         z1: -1.25,
         x2: 0.85,
@@ -456,8 +516,8 @@ export const COURSES = [
   {
     id: 9,
     name: 'Capstan Courtyard',
-    par: 4,
-    hint: 'Time the spinning ship capstan and drop onto the treasure island!',
+    par: 5,
+    hint: 'Roll past the lit Brazier to ignite your ball, then light both unlit Braziers!',
     tee: { x: -3.2, y: 0, z: 5.4 },
     cup: { x: 2.3, y: 0.1, z: -7.6, radius: 0.36 },
     camera: { yaw: 0.3, pitch: 0.72, distance: 18.8, target: [-0.3, 0.35, -1.2] },
@@ -493,6 +553,36 @@ export const COURSES = [
     ],
     bumpers: [
       { x: 2.3, y: 0.7, z: -1.6, r: 0.44, bounce: 1.22 },
+    ],
+    puzzleGates: [
+      { id: 'h9_barrier', kind: 'barrier', x1: 0.95, z1: -6.0, x2: 3.65, z2: -6.0, y: 0.1, h: 0.68 },
+    ],
+    puzzleNodes: [
+      { kind: 'brazier', x: -0.2, y: 0.7, z: -2.55, r: 0.55, lit: true, group: 'h9_fire' },
+      {
+        kind: 'brazier',
+        x: 2.85,
+        y: 0.7,
+        z: -0.35,
+        r: 0.55,
+        lit: false,
+        group: 'h9_fire',
+        action: { openGateIds: ['h9_barrier'], message: '🔥 All Braziers Lit! Treasure Gate Opened!' },
+      },
+      {
+        kind: 'brazier',
+        x: 2.85,
+        y: 0.7,
+        z: -2.9,
+        r: 0.55,
+        lit: false,
+        group: 'h9_fire',
+        action: { openGateIds: ['h9_barrier'], message: '🔥 All Braziers Lit! Treasure Gate Opened!' },
+      },
+    ],
+    runeLines: [
+      { color: '#ff922b', points: [[2.85, 0.7, -0.35], [2.3, 0.7, -3.9], [2.3, 0.1, -6.0]] },
+      { color: '#ff922b', points: [[2.85, 0.7, -2.9], [2.3, 0.7, -3.9]] },
     ],
     movers: [
       {
@@ -587,8 +677,8 @@ export const COURSES = [
   {
     id: 11,
     name: 'Ricochet Brig',
-    par: 3,
-    hint: 'Use the twin 45° crimson bank walls for a double-ricochet trick shot!',
+    par: 4,
+    hint: 'Bank off the 45° crimson wall to strike the Golden Eye Switch and lower the brig gate!',
     tee: { x: 2.8, y: 0, z: 4.8 },
     cup: { x: -2.8, y: 0, z: -4.8, radius: 0.36 },
     camera: { yaw: -0.22, pitch: 0.76, distance: 16.8, target: [0, 0.2, 0] },
@@ -635,6 +725,22 @@ export const COURSES = [
     ],
     chests: [
       { x: 3.6, y: 0, z: 2.0, r: 0.52, item: 'magic', rot: -0.5 },
+    ],
+    puzzleGates: [
+      { id: 'h11_eye_gate', kind: 'barrier', x1: -4.45, z1: -2.8, x2: -1.15, z2: -2.8, y: 0, h: 0.68 },
+    ],
+    puzzleNodes: [
+      {
+        kind: 'eyeSwitch',
+        x: 2.35,
+        y: 0,
+        z: -1.05,
+        r: 0.48,
+        action: { openGateIds: ['h11_eye_gate'], message: '👁️ Golden Eye Struck! Brig Gate Lowered!' },
+      },
+    ],
+    runeLines: [
+      { color: '#fbbf24', points: [[2.35, 0, -1.05], [-2.8, 0, -1.05], [-2.8, 0, -2.8]] },
     ],
     movers: [],
     scenery: [
@@ -728,7 +834,7 @@ export const COURSES = [
     id: 13,
     name: 'Crosswind Ramparts',
     par: 4,
-    hint: 'Drive east up the ramparts and slip through the 4-arm capstan!',
+    hint: 'Strike the Wind Vane on the east bastion to shift the gale & halt the 4-arm capstan!',
     tee: { x: -3.6, y: 0, z: 4.5 },
     cup: { x: -2.4, y: 0.75, z: -4.1, radius: 0.36 },
     camera: { yaw: 0.28, pitch: 0.74, distance: 17.6, target: [0.4, 0.4, 0.2] },
@@ -759,6 +865,20 @@ export const COURSES = [
       { x1: 1.5, z1: -2.3, x2: 1.5, z2: 2.7, y: 0.75 },
     ],
     bumpers: [],
+    puzzleNodes: [
+      {
+        kind: 'windVane',
+        x: 4.55,
+        y: 0.75,
+        z: 3.6,
+        r: 0.5,
+        newWind: { x: -0.92, z: -0.38, mph: 14 },
+        action: { freezeMoverIndices: [0], message: '🌬️ Wind Shifted! Tailwind & Capstan Halted!' },
+      },
+    ],
+    runeLines: [
+      { color: '#38bdf8', points: [[4.55, 0.75, 3.6], [4.55, 0.75, -1.6], [3.5, 0.75, -1.6]] },
+    ],
     movers: [
       {
         kind: 'turnstile',
@@ -868,7 +988,7 @@ export const COURSES = [
     id: 15,
     name: 'Twin Anchors',
     par: 4,
-    hint: 'Thread both counter-swinging anchors down the slick galleon deck!',
+    hint: 'Ring the Brass Bells in order (I → II → III) to lock the Twin Anchors high!',
     tee: { x: 0, y: 0, z: 6.0 },
     cup: { x: 0, y: 0, z: -6.8, radius: 0.36 },
     camera: { yaw: 0.26, pitch: 0.7, distance: 18.6, target: [0, 0.35, -0.5] },
@@ -896,6 +1016,41 @@ export const COURSES = [
       { x1: -3.2, z1: -8.6, x2: 3.2, z2: -8.6, y: 0 },
     ],
     bumpers: [],
+    puzzleNodes: [
+      {
+        kind: 'bell',
+        x: -1.65,
+        y: 0,
+        z: 4.95,
+        r: 0.44,
+        order: 1,
+        group: 'h15_bells',
+        action: { freezeMoverIndices: [0, 1], message: '🔔 Melody Complete! Twin Anchors Locked High!' },
+      },
+      {
+        kind: 'bell',
+        x: 1.65,
+        y: 0,
+        z: 4.95,
+        r: 0.44,
+        order: 2,
+        group: 'h15_bells',
+        action: { freezeMoverIndices: [0, 1], message: '🔔 Melody Complete! Twin Anchors Locked High!' },
+      },
+      {
+        kind: 'bell',
+        x: -1.55,
+        y: 0,
+        z: 3.25,
+        r: 0.44,
+        order: 3,
+        group: 'h15_bells',
+        action: { freezeMoverIndices: [0, 1], message: '🔔 Melody Complete! Twin Anchors Locked High!' },
+      },
+    ],
+    runeLines: [
+      { color: '#fbbf24', points: [[-1.65, 0, 4.95], [1.65, 0, 4.95], [-1.55, 0, 3.25], [0, 0, 2.0], [0, 0, -1.6]] },
+    ],
     movers: [
       {
         kind: 'pendulum',
@@ -1023,7 +1178,7 @@ export const COURSES = [
     id: 17,
     name: 'Bastion Windmill',
     par: 4,
-    hint: 'Avoid landing in the lightning crater — clear the gate & beat the Pirate Mill!',
+    hint: 'Strike the Storm Conduit with a firm shot (or Magic Ball) to halt the Mill & clear the crater!',
     tee: { x: 0, y: 0, z: 6.6 },
     cup: { x: 0, y: 0.8, z: -6.2, radius: 0.36 },
     camera: { yaw: 0.28, pitch: 0.68, distance: 18.8, target: [0, 0.55, -0.4] },
@@ -1052,6 +1207,23 @@ export const COURSES = [
     bumpers: [
       { x: -1.65, y: 0.8, z: -4.0, r: 0.44, bounce: 1.25 },
       { x: 1.65, y: 0.8, z: -4.0, r: 0.44, bounce: 1.25 },
+    ],
+    puzzleNodes: [
+      {
+        kind: 'stormConduit',
+        x: -1.85,
+        y: 0,
+        z: 5.2,
+        r: 0.48,
+        action: {
+          freezeMoverIndices: [0, 1],
+          clearLightning: true,
+          message: '⚡ Storm Conduit Powered! Mill Halted & Crater Cleared!',
+        },
+      },
+    ],
+    runeLines: [
+      { color: '#74c0fc', points: [[-1.85, 0, 5.2], [-1.85, 0, 2.4], [0, 0.8, -0.4], [0, 0.8, -3.2]] },
     ],
     movers: [
       {
@@ -1098,9 +1270,10 @@ export const COURSES = [
   {
     id: 18,
     name: 'The Ghost Galleon',
-    par: 5,
+    par: 6,
     hauntedShip: true,
-    hint: 'Inside the Haunted Galleon — wreckage falls after every stroke! Reach the bow fast!',
+    cupSealed: true,
+    hint: "Break all 3 emerald Cursed Seals across the haunted decks to unseal the Captain's Cup!",
     tee: { x: 0, y: 0, z: 10.6 },
     cup: { x: 0, y: 0.85, z: -10.8, radius: 0.36 },
     camera: { yaw: 0.24, pitch: 0.72, distance: 21.5, target: [0.0, 0.45, 2.5] },
@@ -1160,6 +1333,38 @@ export const COURSES = [
       { x1: -1.5, z1: -12.5, x2: 1.5, z2: -12.5, y: 0.85 },
     ],
     bumpers: [],
+    puzzleNodes: [
+      {
+        kind: 'cursedSeal',
+        x: -1.75,
+        y: 0,
+        z: 7.6,
+        r: 0.5,
+        group: 'h18_seals',
+        action: { unsealCup: true, message: "👻 All 3 Cursed Seals Broken! Captain's Cup Unsealed!" },
+      },
+      {
+        kind: 'cursedSeal',
+        x: 2.05,
+        y: 0,
+        z: 0.2,
+        r: 0.5,
+        group: 'h18_seals',
+        action: { unsealCup: true, message: "👻 All 3 Cursed Seals Broken! Captain's Cup Unsealed!" },
+      },
+      {
+        kind: 'cursedSeal',
+        x: -1.75,
+        y: 0.85,
+        z: -6.5,
+        r: 0.5,
+        group: 'h18_seals',
+        action: { unsealCup: true, message: "👻 All 3 Cursed Seals Broken! Captain's Cup Unsealed!" },
+      },
+    ],
+    runeLines: [
+      { color: '#2dd4bf', points: [[-1.75, 0, 7.6], [0, 0, 5.5], [2.05, 0, 0.2], [0, 0, -1.5], [0, 0.85, -4.5], [-1.75, 0.85, -6.5], [0, 0.85, -10.8]] },
+    ],
     movers: [
       {
         kind: 'gate',

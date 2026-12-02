@@ -1,0 +1,831 @@
+import * as THREE from 'three';
+
+/**
+ * Procedural 3D Zelda-Style Pirate Dungeon Puzzle Visuals
+ * - Recessed Sun Floor Switches (Hole 3)
+ * - Glowing Fuse Kegs & Bombable Cracked Walls (Hole 6)
+ * - Red/Blue Crystal Switches (Hole 7)
+ * - Lightable Pirate Braziers & Spectral Golden Bridges (Hole 9)
+ * - Carved Golden Eye Switches (Hole 11)
+ * - Wind-God Weathervane Totem (Hole 13)
+ * - Musical Ship Bells I / II / III (Hole 15)
+ * - Copper Storm Conduit / Lightning Rod (Hole 17)
+ * - Floating Emerald Cursed Seals & Ghostly Cup Chains (Hole 18)
+ * - Glowing Inlaid Turf Rune Lines signposting switch -> target connections
+ */
+
+function createRunePlateTexture(label, fg = '#ffd166', bg = '#1e293b') {
+  const c = document.createElement('canvas');
+  c.width = 128;
+  c.height = 128;
+  const ctx = c.getContext('2d');
+  ctx.fillStyle = bg;
+  ctx.fillRect(0, 0, 128, 128);
+  ctx.strokeStyle = fg;
+  ctx.lineWidth = 8;
+  ctx.strokeRect(8, 8, 112, 112);
+  ctx.fillStyle = fg;
+  ctx.font = 'bold 64px Georgia, serif';
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.fillText(label, 64, 68);
+  const tex = new THREE.CanvasTexture(c);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  return tex;
+}
+
+function buildFloorSwitch(n) {
+  const group = new THREE.Group();
+  group.position.set(n.x, n.y ?? 0, n.z);
+  const r = n.r ?? 0.56;
+
+  // Stone bezel ring
+  const bezel = new THREE.Mesh(
+    new THREE.CylinderGeometry(r * 1.08, r * 1.15, 0.06, 8),
+    new THREE.MeshStandardMaterial({ color: '#64748b', roughness: 0.85, flatShading: true })
+  );
+  bezel.position.y = 0.03;
+  bezel.receiveShadow = true;
+  group.add(bezel);
+
+  // Depressible glowing sun plate
+  const plateMat = new THREE.MeshStandardMaterial({
+    color: '#38bdf8',
+    emissive: '#0284c7',
+    emissiveIntensity: 0.85,
+    roughness: 0.35,
+  });
+  const plate = new THREE.Mesh(new THREE.CylinderGeometry(r * 0.86, r * 0.9, 0.09, 8), plateMat);
+  plate.position.y = 0.075;
+  group.add(plate);
+
+  // Inner carved sun emblem ring
+  const ring = new THREE.Mesh(
+    new THREE.TorusGeometry(r * 0.52, 0.035, 6, 18),
+    new THREE.MeshStandardMaterial({ color: '#fef08a', emissive: '#f59e0b', emissiveIntensity: 0.7 })
+  );
+  ring.rotation.x = Math.PI / 2;
+  ring.position.y = 0.125;
+  group.add(ring);
+
+  return { group, plate, plateMat, ring, activated: false };
+}
+
+function buildFuseKeg(n, mats) {
+  const group = new THREE.Group();
+  group.position.set(n.x, n.y ?? 0, n.z);
+  const r = n.r ?? 0.48;
+
+  const kegMat = new THREE.MeshStandardMaterial({
+    color: '#e03131',
+    emissive: '#991b1b',
+    emissiveIntensity: 0.55,
+    roughness: 0.42,
+  });
+  const body = new THREE.Mesh(new THREE.CylinderGeometry(r * 0.88, r * 0.96, 0.58, 16), kegMat);
+  body.position.y = 0.29;
+  body.castShadow = true;
+  group.add(body);
+
+  for (const hy of [0.16, 0.44]) {
+    const hoop = new THREE.Mesh(new THREE.TorusGeometry(r * 0.94, 0.045, 7, 18), mats.gold);
+    hoop.rotation.x = Math.PI / 2;
+    hoop.position.y = hy;
+    group.add(hoop);
+  }
+
+  // Lit sizzling fuse on top
+  const cord = new THREE.Mesh(
+    new THREE.CylinderGeometry(0.025, 0.03, 0.22, 6),
+    new THREE.MeshStandardMaterial({ color: '#d4a373', roughness: 0.9 })
+  );
+  cord.position.set(0, 0.68, 0);
+  cord.rotation.z = 0.25;
+  group.add(cord);
+
+  const spark = new THREE.Mesh(
+    new THREE.OctahedronGeometry(0.11, 0),
+    new THREE.MeshBasicMaterial({ color: '#ffd43b' })
+  );
+  spark.position.set(0.05, 0.8, 0);
+  group.add(spark);
+
+  return { group, spark, kegMat, activated: false };
+}
+
+function buildCrystalSwitch(n, mats) {
+  const group = new THREE.Group();
+  group.position.set(n.x, n.y ?? 0, n.z);
+
+  const ped = new THREE.Mesh(
+    new THREE.CylinderGeometry(0.28, 0.36, 0.34, 8),
+    new THREE.MeshStandardMaterial({ color: '#475569', roughness: 0.8, flatShading: true })
+  );
+  ped.position.y = 0.17;
+  ped.castShadow = true;
+  group.add(ped);
+
+  const ring = new THREE.Mesh(new THREE.TorusGeometry(0.32, 0.035, 6, 16), mats.gold);
+  ring.rotation.x = Math.PI / 2;
+  ring.position.y = 0.34;
+  group.add(ring);
+
+  const crystalMat = new THREE.MeshStandardMaterial({
+    color: '#38bdf8',
+    emissive: '#0284c7',
+    emissiveIntensity: 1.15,
+    roughness: 0.12,
+    metalness: 0.25,
+    flatShading: true,
+  });
+  const crystal = new THREE.Mesh(new THREE.OctahedronGeometry(0.28, 0), crystalMat);
+  crystal.scale.set(0.85, 1.45, 0.85);
+  crystal.position.y = 0.72;
+  crystal.castShadow = true;
+  group.add(crystal);
+
+  return { group, crystal, crystalMat, pulse: 0 };
+}
+
+function buildBrazier(n, mats) {
+  const group = new THREE.Group();
+  group.position.set(n.x, n.y ?? 0, n.z);
+
+  // Stone bowl pedestal
+  const base = new THREE.Mesh(
+    new THREE.CylinderGeometry(0.24, 0.34, 0.38, 8),
+    new THREE.MeshStandardMaterial({ color: '#475569', roughness: 0.85, flatShading: true })
+  );
+  base.position.y = 0.19;
+  base.castShadow = true;
+  group.add(base);
+
+  const bowl = new THREE.Mesh(
+    new THREE.CylinderGeometry(0.38, 0.24, 0.2, 8),
+    mats.iron
+  );
+  bowl.position.y = 0.44;
+  bowl.castShadow = true;
+  group.add(bowl);
+
+  const coals = new THREE.Mesh(
+    new THREE.CylinderGeometry(0.3, 0.26, 0.08, 8),
+    new THREE.MeshStandardMaterial({ color: '#1e1b18', roughness: 0.95 })
+  );
+  coals.position.y = 0.52;
+  group.add(coals);
+
+  // Flame cones (visible when lit)
+  const flameGroup = new THREE.Group();
+  flameGroup.position.y = 0.56;
+  const outerFlame = new THREE.Mesh(
+    new THREE.ConeGeometry(0.24, 0.62, 7),
+    new THREE.MeshBasicMaterial({ color: '#ff6b1a', transparent: true, opacity: 0.92 })
+  );
+  outerFlame.position.y = 0.3;
+  flameGroup.add(outerFlame);
+
+  const innerFlame = new THREE.Mesh(
+    new THREE.ConeGeometry(0.13, 0.42, 6),
+    new THREE.MeshBasicMaterial({ color: '#fff3bf' })
+  );
+  innerFlame.position.y = 0.22;
+  flameGroup.add(innerFlame);
+
+  // Glowing ground ring showing ignition radius
+  const ringMat = new THREE.MeshBasicMaterial({
+    color: n.lit ? '#ff922b' : '#94a3b8',
+    transparent: true,
+    opacity: n.lit ? 0.55 : 0.35,
+    side: THREE.DoubleSide,
+    depthWrite: false,
+  });
+  const ring = new THREE.Mesh(new THREE.RingGeometry(0.46, 0.54, 24), ringMat);
+  ring.rotation.x = -Math.PI / 2;
+  ring.position.y = 0.015;
+  group.add(ring);
+
+  flameGroup.visible = Boolean(n.lit);
+  group.add(flameGroup);
+
+  return { group, flameGroup, outerFlame, innerFlame, ringMat, activated: Boolean(n.lit) };
+}
+
+function buildEyeSwitch(n, mats) {
+  const group = new THREE.Group();
+  group.position.set(n.x, n.y ?? 0, n.z);
+
+  // Carved temple stone totem
+  const pillar = new THREE.Mesh(
+    new THREE.BoxGeometry(0.56, 0.88, 0.56),
+    new THREE.MeshStandardMaterial({ color: '#cbd5e1', roughness: 0.78, flatShading: true })
+  );
+  pillar.position.y = 0.44;
+  pillar.castShadow = true;
+  group.add(pillar);
+
+  const cap = new THREE.Mesh(new THREE.BoxGeometry(0.64, 0.1, 0.64), mats.gold);
+  cap.position.y = 0.9;
+  group.add(cap);
+
+  // Glowing golden/crimson Zelda Eye orb floating in center
+  const irisMat = new THREE.MeshStandardMaterial({
+    color: '#f59e0b',
+    emissive: '#d97706',
+    emissiveIntensity: 1.0,
+    roughness: 0.2,
+  });
+  const eyeBall = new THREE.Mesh(new THREE.SphereGeometry(0.24, 14, 12), irisMat);
+  eyeBall.position.y = 0.56;
+  group.add(eyeBall);
+
+  const pupil = new THREE.Mesh(
+    new THREE.BoxGeometry(0.08, 0.26, 0.52),
+    new THREE.MeshBasicMaterial({ color: '#0f172a' })
+  );
+  pupil.position.y = 0.56;
+  group.add(pupil);
+
+  // Target beacon ring on deck
+  const ringMat = new THREE.MeshBasicMaterial({
+    color: '#fbbf24',
+    transparent: true,
+    opacity: 0.55,
+    side: THREE.DoubleSide,
+    depthWrite: false,
+  });
+  const ring = new THREE.Mesh(new THREE.RingGeometry(0.42, 0.5, 22), ringMat);
+  ring.rotation.x = -Math.PI / 2;
+  ring.position.y = 0.015;
+  group.add(ring);
+
+  return { group, eyeBall, irisMat, ringMat, activated: false };
+}
+
+function buildWindVane(n, mats) {
+  const group = new THREE.Group();
+  group.position.set(n.x, n.y ?? 0, n.z);
+
+  const post = new THREE.Mesh(
+    new THREE.CylinderGeometry(0.11, 0.16, 1.15, 8),
+    mats.darkWood
+  );
+  post.position.y = 0.575;
+  post.castShadow = true;
+  group.add(post);
+
+  const base = new THREE.Mesh(
+    new THREE.CylinderGeometry(0.32, 0.38, 0.16, 8),
+    new THREE.MeshStandardMaterial({ color: '#64748b', roughness: 0.8 })
+  );
+  base.position.y = 0.08;
+  group.add(base);
+
+  const spinner = new THREE.Group();
+  spinner.position.y = 1.18;
+
+  const arrowMat = new THREE.MeshStandardMaterial({
+    color: '#38bdf8',
+    emissive: '#0284c7',
+    emissiveIntensity: 0.9,
+    roughness: 0.25,
+  });
+  const shaft = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.08, 0.95), mats.gold);
+  spinner.add(shaft);
+  const head = new THREE.Mesh(new THREE.ConeGeometry(0.18, 0.34, 4), arrowMat);
+  head.rotation.x = -Math.PI / 2;
+  head.position.z = -0.52;
+  spinner.add(head);
+
+  const tail = new THREE.Mesh(new THREE.BoxGeometry(0.04, 0.28, 0.26), arrowMat);
+  tail.position.z = 0.42;
+  spinner.add(tail);
+
+  group.add(spinner);
+
+  const ringMat = new THREE.MeshBasicMaterial({
+    color: '#38bdf8',
+    transparent: true,
+    opacity: 0.5,
+    side: THREE.DoubleSide,
+    depthWrite: false,
+  });
+  const ring = new THREE.Mesh(new THREE.RingGeometry(0.4, 0.48, 22), ringMat);
+  ring.rotation.x = -Math.PI / 2;
+  ring.position.y = 0.015;
+  group.add(ring);
+
+  return { group, spinner, arrowMat, ringMat, activated: false };
+}
+
+function buildBell(n, mats) {
+  const group = new THREE.Group();
+  group.position.set(n.x, n.y ?? 0, n.z);
+
+  const post = new THREE.Mesh(new THREE.CylinderGeometry(0.08, 0.11, 1.15, 8), mats.darkWood);
+  post.position.y = 0.575;
+  post.castShadow = true;
+  group.add(post);
+
+  const bellPivot = new THREE.Group();
+  bellPivot.position.y = 0.98;
+
+  const bellMat = new THREE.MeshStandardMaterial({
+    color: '#f59e0b',
+    emissive: '#78350f',
+    emissiveIntensity: 0.35,
+    metalness: 0.72,
+    roughness: 0.28,
+  });
+  const bellBody = new THREE.Mesh(new THREE.CylinderGeometry(0.12, 0.28, 0.36, 14), bellMat);
+  bellBody.position.y = -0.2;
+  bellBody.castShadow = true;
+  bellPivot.add(bellBody);
+
+  const clapper = new THREE.Mesh(new THREE.SphereGeometry(0.075, 8, 8), mats.iron);
+  clapper.position.y = -0.38;
+  bellPivot.add(clapper);
+  group.add(bellPivot);
+
+  // Roman numeral plaque on top (I, II, III)
+  const numeral = n.order === 1 ? 'I' : n.order === 2 ? 'II' : 'III';
+  const tex = createRunePlateTexture(numeral, '#fde047', '#1e293b');
+  const plaque = new THREE.Mesh(
+    new THREE.BoxGeometry(0.36, 0.36, 0.06),
+    new THREE.MeshBasicMaterial({ map: tex })
+  );
+  plaque.position.y = 1.32;
+  group.add(plaque);
+
+  const ringMat = new THREE.MeshBasicMaterial({
+    color: '#fbbf24',
+    transparent: true,
+    opacity: 0.45,
+    side: THREE.DoubleSide,
+    depthWrite: false,
+  });
+  const ring = new THREE.Mesh(new THREE.RingGeometry(0.38, 0.46, 20), ringMat);
+  ring.rotation.x = -Math.PI / 2;
+  ring.position.y = 0.015;
+  group.add(ring);
+
+  return { group, bellPivot, bellMat, ringMat, swing: 0, activated: false };
+}
+
+function buildStormConduit(n, mats) {
+  const group = new THREE.Group();
+  group.position.set(n.x, n.y ?? 0, n.z);
+
+  const base = new THREE.Mesh(
+    new THREE.CylinderGeometry(0.32, 0.4, 0.22, 8),
+    new THREE.MeshStandardMaterial({ color: '#334155', roughness: 0.8 })
+  );
+  base.position.y = 0.11;
+  group.add(base);
+
+  const rodMat = new THREE.MeshStandardMaterial({
+    color: '#d97706',
+    metalness: 0.78,
+    roughness: 0.26,
+  });
+  const rod = new THREE.Mesh(new THREE.CylinderGeometry(0.07, 0.11, 1.35, 8), rodMat);
+  rod.position.y = 0.82;
+  rod.castShadow = true;
+  group.add(rod);
+
+  const coilMat = new THREE.MeshStandardMaterial({
+    color: '#74c0fc',
+    emissive: '#3b82f6',
+    emissiveIntensity: 0.9,
+    roughness: 0.2,
+  });
+  for (const cy of [0.55, 0.85, 1.15]) {
+    const coil = new THREE.Mesh(new THREE.TorusGeometry(0.18, 0.032, 6, 16), coilMat);
+    coil.rotation.x = Math.PI / 2;
+    coil.position.y = cy;
+    group.add(coil);
+  }
+
+  const orb = new THREE.Mesh(new THREE.OctahedronGeometry(0.2, 0), coilMat);
+  orb.position.y = 1.56;
+  group.add(orb);
+
+  const ringMat = new THREE.MeshBasicMaterial({
+    color: '#74c0fc',
+    transparent: true,
+    opacity: 0.55,
+    side: THREE.DoubleSide,
+    depthWrite: false,
+  });
+  const ring = new THREE.Mesh(new THREE.RingGeometry(0.42, 0.5, 22), ringMat);
+  ring.rotation.x = -Math.PI / 2;
+  ring.position.y = 0.015;
+  group.add(ring);
+
+  return { group, orb, coilMat, ringMat, activated: false };
+}
+
+function buildCursedSeal(n) {
+  const group = new THREE.Group();
+  group.position.set(n.x, n.y ?? 0, n.z);
+
+  const sealMat = new THREE.MeshStandardMaterial({
+    color: '#2dd4bf',
+    emissive: '#0d9488',
+    emissiveIntensity: 1.35,
+    roughness: 0.15,
+    flatShading: true,
+  });
+
+  const crystal = new THREE.Mesh(new THREE.OctahedronGeometry(0.32, 0), sealMat);
+  crystal.scale.set(0.9, 1.35, 0.9);
+  crystal.position.y = 0.55;
+  group.add(crystal);
+
+  const halo = new THREE.Mesh(
+    new THREE.TorusGeometry(0.44, 0.035, 6, 20),
+    new THREE.MeshBasicMaterial({ color: '#5eead4', transparent: true, opacity: 0.75 })
+  );
+  halo.rotation.x = Math.PI / 2;
+  halo.position.y = 0.55;
+  group.add(halo);
+
+  const groundRing = new THREE.Mesh(
+    new THREE.RingGeometry(0.38, 0.48, 22),
+    new THREE.MeshBasicMaterial({
+      color: '#2dd4bf',
+      transparent: true,
+      opacity: 0.55,
+      side: THREE.DoubleSide,
+      depthWrite: false,
+    })
+  );
+  groundRing.rotation.x = -Math.PI / 2;
+  groundRing.position.y = 0.016;
+  group.add(groundRing);
+
+  return { group, crystal, halo, activated: false };
+}
+
+function buildPuzzleGate(g, mats) {
+  if (g.kind === 'bridge') {
+    const group = new THREE.Group();
+    const bridgeMat = new THREE.MeshStandardMaterial({
+      color: '#eab308',
+      emissive: '#ca8a04',
+      emissiveIntensity: 0.55,
+      roughness: 0.4,
+      transparent: true,
+      opacity: 0.92,
+    });
+    const deck = new THREE.Mesh(new THREE.BoxGeometry(g.w, 0.2, g.d), bridgeMat);
+    deck.position.set(g.x, (g.y0 ?? 0) - 0.1, g.z);
+    deck.receiveShadow = true;
+    group.add(deck);
+
+    const open = Boolean(g.openInitially);
+    group.visible = open;
+    return { def: g, group, open, anim: open ? 1 : 0 };
+  }
+
+  const group = new THREE.Group();
+  const dx = g.x2 - g.x1;
+  const dz = g.z2 - g.z1;
+  const len = Math.hypot(dx, dz);
+  const angle = Math.atan2(dx, dz);
+  const h = g.h ?? 0.68;
+  const thick = g.thick ?? 0.28;
+
+  const isCracked = g.kind === 'crackedWall';
+  const bodyMat = new THREE.MeshStandardMaterial({
+    color: isCracked ? '#57534e' : g.color || '#334155',
+    emissive: isCracked ? '#7c2d12' : '#0ea5e9',
+    emissiveIntensity: isCracked ? 0.35 : 0.28,
+    roughness: 0.78,
+    flatShading: true,
+  });
+
+  const body = new THREE.Mesh(new THREE.BoxGeometry(thick, h, len), bodyMat);
+  body.position.set(0, h * 0.5, 0);
+  body.castShadow = true;
+  body.receiveShadow = true;
+  group.add(body);
+
+  // Glowing rune trim or molten fissure cracks
+  const trimMat = new THREE.MeshBasicMaterial({
+    color: isCracked ? '#fb923c' : '#38bdf8',
+  });
+  const trim = new THREE.Mesh(new THREE.BoxGeometry(thick + 0.04, 0.09, len * 0.94), trimMat);
+  trim.position.set(0, h * 0.52, 0);
+  group.add(trim);
+
+  if (isCracked) {
+    // Diagonal glowing crack marks so players immediately recognize a bombable Zelda wall!
+    for (const offset of [-len * 0.24, 0, len * 0.24]) {
+      const crack = new THREE.Mesh(new THREE.BoxGeometry(thick + 0.05, h * 0.7, 0.07), trimMat);
+      crack.position.set(0, h * 0.5, offset);
+      crack.rotation.x = 0.45;
+      group.add(crack);
+    }
+  } else {
+    const cap = new THREE.Mesh(new THREE.BoxGeometry(thick + 0.06, 0.08, len + 0.06), mats.gold);
+    cap.position.set(0, h + 0.02, 0);
+    group.add(cap);
+  }
+
+  group.position.set((g.x1 + g.x2) * 0.5, g.y ?? 0, (g.z1 + g.z2) * 0.5);
+  group.rotation.y = angle;
+
+  const open = Boolean(g.openInitially);
+  if (open) {
+    group.position.y = (g.y ?? 0) - h - 0.15;
+    group.visible = false;
+  }
+
+  return { def: g, group, h, baseY: g.y ?? 0, open, anim: open ? 1 : 0, isCracked };
+}
+
+function buildCupSealVisual(cup) {
+  const group = new THREE.Group();
+  group.position.set(cup.x, cup.y + 0.03, cup.z);
+
+  const ringMat = new THREE.MeshStandardMaterial({
+    color: '#2dd4bf',
+    emissive: '#0d9488',
+    emissiveIntensity: 1.25,
+    roughness: 0.2,
+  });
+  const disc = new THREE.Mesh(
+    new THREE.CylinderGeometry(cup.radius + 0.08, cup.radius + 0.12, 0.07, 16),
+    new THREE.MeshStandardMaterial({
+      color: '#0f172a',
+      emissive: '#134e4a',
+      emissiveIntensity: 0.65,
+      roughness: 0.5,
+    })
+  );
+  group.add(disc);
+
+  const outerRing = new THREE.Mesh(new THREE.TorusGeometry(cup.radius + 0.1, 0.045, 8, 24), ringMat);
+  outerRing.rotation.x = Math.PI / 2;
+  outerRing.position.y = 0.05;
+  group.add(outerRing);
+
+  // Twin crossed ghostly chains over the cup
+  for (const rotY of [Math.PI / 4, -Math.PI / 4]) {
+    const chain = new THREE.Mesh(new THREE.BoxGeometry(cup.radius * 2.1, 0.06, 0.08), ringMat);
+    chain.position.y = 0.08;
+    chain.rotation.y = rotY;
+    group.add(chain);
+  }
+
+  return { group, outerRing, ringMat, sealed: true };
+}
+
+function buildRuneLine(rl) {
+  const pts = rl.points || [];
+  if (pts.length < 2) return null;
+  const group = new THREE.Group();
+  const mat = new THREE.MeshBasicMaterial({
+    color: rl.color || '#38bdf8',
+    transparent: true,
+    opacity: 0.52,
+    depthWrite: false,
+  });
+
+  for (let i = 0; i < pts.length - 1; i++) {
+    const [x1, y1, z1] = pts[i];
+    const [x2, y2, z2] = pts[i + 1];
+    const dx = x2 - x1;
+    const dy = y2 - y1;
+    const dz = z2 - z1;
+    const len = Math.hypot(dx, dy, dz);
+    if (len < 0.01) continue;
+    const seg = new THREE.Mesh(new THREE.BoxGeometry(0.11, 0.014, len), mat);
+    seg.position.set((x1 + x2) * 0.5, (y1 + y2) * 0.5 + 0.016, (z1 + z2) * 0.5);
+    seg.lookAt(x2, y2 + 0.016, z2);
+    group.add(seg);
+  }
+
+  return { group, mat, solved: false, id: rl.id };
+}
+
+export function buildPuzzleVisuals(course, mats) {
+  const root = new THREE.Group();
+  const nodeRefs = [];
+  const gateRefs = new Map();
+  const runeLineRefs = [];
+  let cupSealRef = null;
+
+  if (course.runeLines) {
+    for (const rl of course.runeLines) {
+      const ref = buildRuneLine(rl);
+      if (ref) {
+        root.add(ref.group);
+        runeLineRefs.push(ref);
+      }
+    }
+  }
+
+  if (course.puzzleGates) {
+    for (const g of course.puzzleGates) {
+      const ref = buildPuzzleGate(g, mats);
+      root.add(ref.group);
+      gateRefs.set(g.id, ref);
+    }
+  }
+
+  if (course.puzzleNodes) {
+    for (const n of course.puzzleNodes) {
+      let ref = null;
+      if (n.kind === 'floorSwitch') ref = buildFloorSwitch(n);
+      else if (n.kind === 'fuseKeg') ref = buildFuseKeg(n, mats);
+      else if (n.kind === 'crystalSwitch') ref = buildCrystalSwitch(n, mats);
+      else if (n.kind === 'brazier') ref = buildBrazier(n, mats);
+      else if (n.kind === 'eyeSwitch') ref = buildEyeSwitch(n, mats);
+      else if (n.kind === 'windVane') ref = buildWindVane(n, mats);
+      else if (n.kind === 'bell') ref = buildBell(n, mats);
+      else if (n.kind === 'stormConduit') ref = buildStormConduit(n, mats);
+      else if (n.kind === 'cursedSeal') ref = buildCursedSeal(n);
+
+      if (ref) {
+        ref.kind = n.kind;
+        ref.def = n;
+        root.add(ref.group);
+        nodeRefs.push(ref);
+      } else {
+        nodeRefs.push(null);
+      }
+    }
+  }
+
+  if (course.cupSealed) {
+    cupSealRef = buildCupSealVisual(course.cup);
+    root.add(cupSealRef.group);
+  }
+
+  const activateNode = (index, extra = {}) => {
+    const ref = nodeRefs[index];
+    if (!ref) return;
+    ref.activated = true;
+    if (ref.kind === 'floorSwitch') {
+      ref.plate.position.y = 0.032;
+      ref.plateMat.color.set('#facc15');
+      ref.plateMat.emissive.set('#ca8a04');
+      ref.plateMat.emissiveIntensity = 1.25;
+    } else if (ref.kind === 'fuseKeg') {
+      ref.group.visible = false;
+    } else if (ref.kind === 'brazier') {
+      ref.flameGroup.visible = true;
+      ref.ringMat.color.set('#ff922b');
+      ref.ringMat.opacity = 0.6;
+    } else if (ref.kind === 'eyeSwitch') {
+      ref.irisMat.color.set('#34d399');
+      ref.irisMat.emissive.set('#059669');
+      ref.ringMat.color.set('#34d399');
+    } else if (ref.kind === 'windVane') {
+      ref.arrowMat.color.set('#34d399');
+      ref.arrowMat.emissive.set('#10b981');
+      ref.ringMat.color.set('#34d399');
+    } else if (ref.kind === 'bell') {
+      ref.swing = 1.0;
+      ref.bellMat.color.set('#34d399');
+      ref.bellMat.emissive.set('#059669');
+      ref.bellMat.emissiveIntensity = 0.8;
+      ref.ringMat.color.set('#34d399');
+    } else if (ref.kind === 'stormConduit') {
+      ref.coilMat.color.set('#fde047');
+      ref.coilMat.emissive.set('#eab308');
+      ref.coilMat.emissiveIntensity = 1.6;
+      ref.ringMat.color.set('#fde047');
+    } else if (ref.kind === 'cursedSeal') {
+      ref.group.visible = false;
+    }
+  };
+
+  const resetBells = (groupName) => {
+    for (const ref of nodeRefs) {
+      if (ref && ref.kind === 'bell' && ref.def.group === groupName) {
+        ref.activated = false;
+        ref.swing = 0.6;
+        ref.bellMat.color.set('#f59e0b');
+        ref.bellMat.emissive.set('#78350f');
+        ref.bellMat.emissiveIntensity = 0.35;
+        ref.ringMat.color.set('#fbbf24');
+      }
+    }
+  };
+
+  const setCrystalState = (state) => {
+    const isRed = state === 'red';
+    for (const ref of nodeRefs) {
+      if (ref && ref.kind === 'crystalSwitch') {
+        ref.pulse = 1.0;
+        ref.crystalMat.color.set(isRed ? '#f43f5e' : '#38bdf8');
+        ref.crystalMat.emissive.set(isRed ? '#e11d48' : '#0284c7');
+      }
+    }
+  };
+
+  const openGate = (id) => {
+    const ref = gateRefs.get(id);
+    if (!ref) return;
+    ref.open = true;
+    if (ref.isCracked) {
+      ref.group.visible = false;
+    } else if (ref.def.kind === 'bridge') {
+      ref.group.visible = true;
+    }
+  };
+
+  const unsealCup = () => {
+    if (cupSealRef) {
+      cupSealRef.sealed = false;
+      cupSealRef.group.visible = false;
+    }
+  };
+
+  const markSolved = () => {
+    for (const rl of runeLineRefs) {
+      rl.solved = true;
+      rl.mat.color.set('#fde047');
+      rl.mat.opacity = 0.85;
+    }
+  };
+
+  const update = (realTime, dt = 0.016) => {
+    // Animate puzzle nodes
+    for (let i = 0; i < nodeRefs.length; i++) {
+      const ref = nodeRefs[i];
+      if (!ref) continue;
+      if (ref.kind === 'fuseKeg' && !ref.activated) {
+        const s = 0.8 + Math.sin(realTime * 22 + i) * 0.25;
+        ref.spark.scale.setScalar(s);
+        ref.spark.rotation.y = realTime * 8;
+      } else if (ref.kind === 'crystalSwitch') {
+        ref.crystal.rotation.y = realTime * 2.2;
+        ref.crystal.position.y = 0.72 + Math.sin(realTime * 3.4 + i) * 0.05;
+        if (ref.pulse > 0.01) {
+          ref.pulse *= 0.86;
+          ref.crystal.scale.set(0.85 + ref.pulse * 0.3, 1.45 + ref.pulse * 0.3, 0.85 + ref.pulse * 0.3);
+        }
+      } else if (ref.kind === 'brazier' && ref.activated) {
+        const f = 0.88 + Math.sin(realTime * 15 + i * 2) * 0.16;
+        ref.outerFlame.scale.set(1, f, 1);
+        ref.innerFlame.scale.set(1, 0.9 + f * 0.15, 1);
+      } else if (ref.kind === 'eyeSwitch') {
+        ref.eyeBall.position.y = 0.56 + Math.sin(realTime * 2.8) * 0.04;
+      } else if (ref.kind === 'windVane') {
+        const spd = ref.activated ? 4.2 : 1.3;
+        ref.spinner.rotation.y += dt * spd;
+      } else if (ref.kind === 'bell') {
+        if (ref.swing > 0.005) {
+          ref.swing *= Math.exp(-3.2 * dt);
+          ref.bellPivot.rotation.z = Math.sin(realTime * 20) * ref.swing * 0.45;
+        } else {
+          ref.bellPivot.rotation.z = Math.sin(realTime * 2 + i) * 0.04;
+        }
+      } else if (ref.kind === 'stormConduit') {
+        ref.orb.rotation.y = realTime * (ref.activated ? 6.5 : 2.0);
+        ref.orb.position.y = 1.56 + Math.sin(realTime * 4) * 0.05;
+      } else if (ref.kind === 'cursedSeal' && !ref.activated) {
+        ref.crystal.rotation.y = realTime * 2.4 + i;
+        ref.crystal.position.y = 0.55 + Math.sin(realTime * 3.2 + i) * 0.08;
+        ref.halo.rotation.z = realTime * 1.8;
+      }
+    }
+
+    // Animate barriers lowering smoothly into the floor
+    for (const ref of gateRefs.values()) {
+      if (ref.open && !ref.isCracked && ref.def.kind !== 'bridge' && ref.anim < 1) {
+        ref.anim = Math.min(1, ref.anim + dt * 2.4);
+        ref.group.position.y = ref.baseY - ref.anim * (ref.h + 0.15);
+        if (ref.anim >= 1) ref.group.visible = false;
+      }
+    }
+
+    // Pulse cup seal
+    if (cupSealRef && cupSealRef.sealed) {
+      cupSealRef.outerRing.rotation.z = realTime * 1.4;
+      cupSealRef.ringMat.emissiveIntensity = 1.0 + Math.sin(realTime * 4) * 0.35;
+    }
+
+    // Pulse rune lines softly
+    for (const rl of runeLineRefs) {
+      if (!rl.solved) {
+        rl.mat.opacity = 0.35 + Math.sin(realTime * 3.2) * 0.18;
+      }
+    }
+  };
+
+  return {
+    root,
+    update,
+    activateNode,
+    resetBells,
+    setCrystalState,
+    openGate,
+    unsealCup,
+    markSolved,
+  };
+}

@@ -16,6 +16,7 @@ import {
   createCourseGem,
 } from './proceduralArt.js';
 import { evalMoverState } from './physics.js';
+import { buildPuzzleVisuals } from './puzzleVisuals.js';
 
 /**
  * Procedural 3D Pirate Cove Diorama Course Builder
@@ -941,6 +942,12 @@ export function buildCourseDiorama(course, mats, openedChestIndices = new Set())
     });
   }
 
+  // 5d. Zelda-Style Interactive Dungeon Puzzle Visuals & Glowing Rune Signposting
+  const puzzleVis = buildPuzzleVisuals(course, mats);
+  root.add(puzzleVis.root);
+  let activeCrystalState = 'blue';
+  const frozenMoverSet = new Set();
+
   // 6. Animated Pirate Mechanisms
   for (const m of course.movers) {
     if (m.kind === 'gate') {
@@ -1135,21 +1142,42 @@ export function buildCourseDiorama(course, mats, openedChestIndices = new Set())
     }
 
     // Animate moving pirate mechanisms in exact sync with physics courseTime
-    for (const mr of moverRefs) {
+    for (let mi = 0; mi < moverRefs.length; mi++) {
+      const mr = moverRefs[mi];
       if (mr.smashed) continue;
-      const st = evalMoverState(mr.def, courseTime);
+      const isFrozen = frozenMoverSet.has(mi);
+      const isCrystalRetracted = Boolean(mr.def.crystalColor && activeCrystalState === mr.def.crystalColor);
+
       if (mr.def.kind === 'gate') {
-        mr.mesh.position.set(st.cx, mr.def.y, st.cz);
+        const st = isFrozen ? { cx: mr.mesh.position.x, cz: mr.mesh.position.z } : evalMoverState(mr.def, courseTime);
+        const targetY = isCrystalRetracted || isFrozen ? mr.def.y - mr.def.h - 0.12 : mr.def.y;
+        const curY = mr.mesh.position.y + (targetY - mr.mesh.position.y) * Math.min(1, dt * 10);
+        mr.mesh.position.set(st.cx, curY, st.cz);
       } else if (mr.def.kind === 'turnstile') {
-        mr.mesh.rotation.y = -st.angle;
+        if (!isFrozen) {
+          const st = evalMoverState(mr.def, courseTime);
+          mr.mesh.rotation.y = -st.angle;
+        }
       } else if (mr.def.kind === 'windmill') {
-        mr.mesh.rotation.z = st.angle;
+        if (!isFrozen) {
+          const st = evalMoverState(mr.def, courseTime);
+          mr.mesh.rotation.z = st.angle;
+        }
       } else if (mr.def.kind === 'pendulum') {
-        // Local swingGroup swings in local XY plane (rotated by frame if axis==='z')
-        // Note: frame.rotation.y = +PI/2 maps local +X to world -Z, so negate angle for axis==='z'
-        mr.mesh.rotation.z = mr.axis === 'z' ? -st.theta : st.theta;
+        if (isFrozen) {
+          // Lock pendulum raised cleanly to the side out of the ball's path!
+          const targetAngle = (mr.def.maxAngle ?? 0.84) * 1.08;
+          const targetZ = mr.axis === 'z' ? -targetAngle : targetAngle;
+          mr.mesh.rotation.z += (targetZ - mr.mesh.rotation.z) * Math.min(1, dt * 6);
+        } else {
+          const st = evalMoverState(mr.def, courseTime);
+          mr.mesh.rotation.z = mr.axis === 'z' ? -st.theta : st.theta;
+        }
       }
     }
+
+    // Animate Zelda puzzle props, barriers & rune lines
+    puzzleVis.update(realTime, dt);
 
     // Animate playable loot chests
     for (const ch of chestRefs) {
@@ -1271,6 +1299,15 @@ export function buildCourseDiorama(course, mats, openedChestIndices = new Set())
     }
   };
 
+  const freezeMover = (index) => {
+    frozenMoverSet.add(index);
+  };
+
+  const setCrystalState = (state) => {
+    activeCrystalState = state;
+    puzzleVis.setCrystalState(state);
+  };
+
   return {
     root,
     update,
@@ -1282,5 +1319,8 @@ export function buildCourseDiorama(course, mats, openedChestIndices = new Set())
     smashMover,
     dropFallingObstacle,
     smashFallingObstacle,
+    freezeMover,
+    setCrystalState,
+    puzzleVis,
   };
 }

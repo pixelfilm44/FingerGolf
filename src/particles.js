@@ -321,6 +321,58 @@ export class ParticleSystem {
     }
   }
 
+  emitFireTrail(pos) {
+    this.spawnBurst(pos, {
+      count: 2,
+      colors: ['#ff6b1a', '#ff922b', '#fff3bf'],
+      speed: 1.1,
+      up: 2.0,
+      life: 0.38,
+      shape: 'sphere',
+      gravity: -2.0,
+      scale: 0.72,
+    });
+  }
+
+  emitElectricTrail(pos) {
+    this.spawnBurst(pos, {
+      count: 2,
+      colors: ['#74c0fc', '#e7f5ff', '#fde047'],
+      speed: 1.6,
+      up: 1.8,
+      life: 0.3,
+      shape: 'box',
+      gravity: 2.0,
+      scale: 0.62,
+    });
+  }
+
+  emitPuzzleBurst(pos, color = '#fde047') {
+    this.spawnBurst(pos, {
+      count: 22,
+      colors: [color, '#ffffff', '#fde047'],
+      speed: 4.2,
+      up: 5.2,
+      life: 0.78,
+      shape: 'box',
+      gravity: 9.5,
+      scale: 0.95,
+    });
+  }
+
+  emitWallShatter(pos) {
+    this.spawnBurst(pos, {
+      count: 28,
+      colors: ['#78716c', '#57534e', '#fb923c', '#fde047'],
+      speed: 6.2,
+      up: 6.4,
+      life: 0.95,
+      shape: 'box',
+      gravity: 14,
+      scale: 1.2,
+    });
+  }
+
   update(dt) {
     for (let i = this.particles.length - 1; i >= 0; i--) {
       const p = this.particles[i];

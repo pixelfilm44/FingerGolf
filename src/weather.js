@@ -264,6 +264,24 @@ export class WeatherSystem {
     }
   }
 
+  /** Dynamically shift live wind direction/speed (Hole 13 Wind Vane puzzle) */
+  setWindOverride(newWind) {
+    if (!newWind) return;
+    this.weather = {
+      ...this.weather,
+      wind: { ...newWind },
+    };
+    this.windGroup.visible = (newWind.mph || 0) > 0.5;
+  }
+
+  /** Discharge & clear the active lightning crater (Hole 17 Storm Conduit puzzle) */
+  clearLightningCrater() {
+    this.craterActive = false;
+    this.introStrikePending = false;
+    this.introChargeActive = false;
+    this.craterGroup.visible = false;
+  }
+
   /** Position a cylinder segment cleanly between two 3D points */
   orientSegment(mesh, a, b) {
     const mid = new THREE.Vector3().addVectors(a, b).multiplyScalar(0.5);
