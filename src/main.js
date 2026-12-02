@@ -295,6 +295,8 @@ let deferHoleCompleteForUnlock = false;
 let activeUnlockItem = null;
 let lightningRestartPending = false;
 let lightningRestartTimer = null;
+let lightningIntroTimer = 0;
+let lightningIntroReturning = false;
 let fallenObstacleIndices = new Set();
 
 // Smooth damped spherical camera rig
@@ -1041,6 +1043,8 @@ function loadHole(index, instantCam = false) {
   pendingUnlockModal = null;
   deferHoleCompleteForUnlock = false;
   lightningRestartPending = false;
+  lightningIntroTimer = 0;
+  lightningIntroReturning = false;
   fallenObstacleIndices = new Set();
   clearTimeout(lightningRestartTimer);
   swipe.cancelAim();
@@ -1062,6 +1066,14 @@ function loadHole(index, instantCam = false) {
   physics.loadCourse(currentCourse, openedChests);
   ballTrailPts.length = 0;
   resetCameraToHole(currentCourse, instantCam);
+
+  // Hole 17 Cinematic Lightning Intro: pan camera to the strike spot, show the bolt hit, then return to tee & start!
+  if (mode === 'playing' && currentCourse.weather?.lightningSpot) {
+    lightningIntroTimer = 2.65;
+    lightningIntroReturning = false;
+    swipe.enabled = false;
+    audio.playLightningCharge();
+  }
 
   swipe.showTutorialGhost = index === 0;
   if (armedBall === 'curve') {
@@ -1213,7 +1225,7 @@ document.getElementById('btn-holes').addEventListener('click', () => {
 
 document.getElementById('btn-close-holes').addEventListener('click', () => {
   holesModal.classList.add('hidden');
-  if (mode === 'playing' && !isUnlockModalOpen) swipe.enabled = true;
+  if (mode === 'playing' && !isUnlockModalOpen && lightningIntroTimer <= 0) swipe.enabled = true;
 });
 
 document.getElementById('btn-reset-round').addEventListener('click', () => {
@@ -1473,16 +1485,43 @@ function animate(now) {
   lighting.hemi.intensity = lighting.baseHemiIntensity + flash * 1.3;
   lightningFlashEl.style.opacity = (flash * 0.42).toFixed(3);
 
+  // Advance Hole 17 Cinematic Lightning Intro Cutscene
+  if (lightningIntroTimer > 0 && mode === 'playing' && holesModal.classList.contains('hidden')) {
+    lightningIntroTimer = Math.max(0, lightningIntroTimer - realDt);
+    if (lightningIntroTimer <= 0.65 && !lightningIntroReturning) {
+      lightningIntroReturning = true;
+      resetCameraToHole(currentCourse, false);
+    }
+    if (lightningIntroTimer <= 0) {
+      if (!isUnlockModalOpen && !lightningRestartPending) {
+        swipe.enabled = true;
+      }
+      updateSpecialHud();
+    }
+  }
+
   particles.update(realDt * timeScale);
-  swipe.update(realTime, physics.pos, physics.state === 'ready' && !lightningRestartPending, currentCourse.cup);
+  swipe.update(
+    realTime,
+    physics.pos,
+    physics.state === 'ready' && !lightningRestartPending && lightningIntroTimer <= 0,
+    currentCourse.cup
+  );
   syncWindCompassToCamera();
 
-  // 4. Smooth Camera Controller (Title orbit, Gameplay tracking, Slow-Mo cinematic zoom)
+  // 4. Smooth Camera Controller (Title orbit, Lightning Intro Pan, Gameplay tracking, Slow-Mo cinematic zoom)
   if (mode === 'title') {
     camState.targetYaw = realTime * 0.22;
     camState.targetPitch = 0.62;
     camState.targetDistance = 14.5 * portraitDistanceScale();
     camState.targetLook.set(0, 0.2, 0);
+  } else if (lightningIntroTimer > 0.65 && currentCourse.weather?.lightningSpot) {
+    // Frame the lightning strike spot clearly so the player sees the bolt & crater!
+    const spot = currentCourse.weather.lightningSpot;
+    camState.targetYaw = 0.34;
+    camState.targetPitch = 0.56;
+    camState.targetDistance = 11.2 * portraitDistanceScale();
+    camState.targetLook.set(spot.x, spot.y + 0.55, spot.z);
   } else if (physics.isSlowMo) {
     // Dramatic low-angle zoom between ball and cup!
     camState.targetLook.set(

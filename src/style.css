@@ -483,6 +483,16 @@ body,
   margin-bottom: 6px;
 }
 
+.title-app-icon {
+  display: block;
+  width: 76px;
+  height: 76px;
+  margin: 0 auto 12px;
+  border-radius: 20px;
+  border: 2px solid rgba(255, 224, 102, 0.52);
+  box-shadow: 0 10px 26px rgba(4, 16, 28, 0.55);
+}
+
 .game-title {
   margin: 0;
   font-size: clamp(44px, 12vw, 62px);

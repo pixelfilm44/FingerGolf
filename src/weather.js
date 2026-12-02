@@ -13,7 +13,7 @@ import { queryGround } from './physics.js';
 
 const RAIN_COUNT = 320;
 const WIND_STREAK_COUNT = 28;
-const BOLT_DURATION = 0.38;
+const BOLT_DURATION = 0.62;
 
 export class WeatherSystem {
   constructor(scene, callbacks = {}) {
@@ -32,6 +32,7 @@ export class WeatherSystem {
 
     // Deterministic Opening Lightning Strike & Persistent Charged Crater state
     this.introStrikePending = false;
+    this.introChargeActive = false;
     this.introStrikeTimer = 0;
     this.craterActive = false;
     this.boltTimer = 0;
@@ -226,14 +227,18 @@ export class WeatherSystem {
     const spot = this.weather.lightningSpot;
     if (spot) {
       this.introStrikePending = true;
-      this.introStrikeTimer = 0.62;
+      this.introChargeActive = true;
+      this.introStrikeTimer = 1.05;
       this.craterActive = false;
-      this.craterGroup.visible = false;
+      // Show subtle crackling buildup ring right as camera glides to the strike spot
+      this.craterGroup.visible = true;
+      this.scorchDisc.visible = false;
       this.craterGroup.position.set(spot.x, spot.y + 0.025, spot.z);
       const r = spot.r ?? 1.2;
       this.craterGroup.scale.set(r, 1, r);
     } else {
       this.introStrikePending = false;
+      this.introChargeActive = false;
       this.introStrikeTimer = 0;
       this.craterActive = false;
       this.craterGroup.visible = false;
@@ -441,12 +446,24 @@ export class WeatherSystem {
       }
     }
 
-    // 5. Opening Lightning Strike on Hole 17 (creates the persistent charged crater)
+    // 5. Opening Lightning Strike on Hole 17 (buildup while camera frames spot, then dramatic bolt!)
     if (this.introStrikePending && isPlaying && this.weather.lightningSpot) {
       this.introStrikeTimer -= dt;
+      // Animate electric buildup ring during the ~1s camera pan
+      const buildup = 1 - Math.max(0, this.introStrikeTimer) / 1.05;
+      const flicker = 0.55 + 0.45 * Math.sin(realTime * (12 + buildup * 20));
+      this.craterOuterMat.opacity = 0.35 + flicker * 0.55;
+      this.craterOuterMat.color.set(buildup > 0.7 ? '#ffffff' : '#74c0fc');
+      this.craterGlowMat.opacity = 0.1 + buildup * 0.32;
+      const shrink = 1 - ((realTime * 2.4) % 1);
+      this.craterPulse.scale.setScalar(Math.max(0.15, shrink * 3.2));
+      this.craterPulseMat.opacity = shrink * 0.9;
+
       if (this.introStrikeTimer <= 0) {
         this.introStrikePending = false;
+        this.introChargeActive = false;
         this.craterActive = true;
+        this.scorchDisc.visible = true;
         this.craterGroup.visible = true;
         const spot = this.weather.lightningSpot;
         const pos = new THREE.Vector3(spot.x, spot.y, spot.z);

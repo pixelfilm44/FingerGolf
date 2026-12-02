@@ -1,0 +1,24 @@
+{
+  "name": "Golf Realms — Mini Golf with a twist",
+  "short_name": "Golf Realms",
+  "description": "18-hole 3D diorama mini-golf with mystery treasure chests, special balls, dynamic storms, and haunted pirate ships.",
+  "start_url": "./",
+  "display": "standalone",
+  "orientation": "portrait",
+  "background_color": "#165a96",
+  "theme_color": "#165a96",
+  "icons": [
+    {
+      "src": "./icon-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any maskable"
+    },
+    {
+      "src": "./icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any maskable"
+    }
+  ]
+}
