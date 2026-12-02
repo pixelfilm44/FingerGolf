@@ -7,8 +7,8 @@
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
   <meta name="theme-color" content="#165a96" />
   <title>Golf Realms — Mini Golf with a twist</title>
-  <script type="module" crossorigin src="./assets/index-DeQVd7Km.js"></script>
-  <link rel="stylesheet" crossorigin href="./assets/index-CwLToGJq.css">
+  <script type="module" crossorigin src="./assets/index-B8Es005b.js"></script>
+  <link rel="stylesheet" crossorigin href="./assets/index-hdjCIKG-.css">
 </head>
 <body>
   <div id="app">
@@ -111,9 +111,9 @@
       </div>
     </div>
 
-    <!-- Special Ball HUD Dock & Curve Ball Spin Control -->
-    <div id="special-hud" class="special-hud hidden">
-      <div id="curve-controls" class="curve-controls hidden">
+    <!-- Curve Ball Spin Slider (shown bottom-center when Curve Ball is armed) -->
+    <div id="curve-dock" class="curve-dock hidden">
+      <div id="curve-controls" class="curve-controls">
         <div class="curve-header">
           <button id="btn-spin-left" class="curve-end-btn" type="button">↺ HOOK</button>
           <span id="curve-readout" class="curve-readout">SLICE ↻ 60%</span>
@@ -121,23 +121,56 @@
         </div>
         <input id="curve-slider" class="curve-slider" type="range" min="-100" max="100" step="5" value="60" aria-label="Curve spin amount" />
       </div>
+    </div>
 
-      <div id="special-bag" class="special-bag">
-        <button id="btn-ball-curve" class="special-pill special-curve hidden" type="button">
+    <!-- Bottom-Left Unified Special Ball Inventory & Drawer -->
+    <div id="ball-inventory" class="ball-inventory hidden">
+      <div id="ball-inventory-drawer" class="ball-drawer hidden">
+        <div class="ball-drawer-header">
+          <span>SPECIAL BALLS</span>
+          <button id="btn-close-inventory" class="drawer-close-btn" type="button" aria-label="Close ball inventory">✕</button>
+        </div>
+
+        <div id="inv-empty-state" class="inv-empty-state">
+          No special balls yet — hit treasure chests on the course to discover them!
+        </div>
+
+        <button id="btn-ball-curve" class="inv-item inv-curve hidden" type="button">
           <span class="sp-orb sp-orb-curve"></span>
-          <span class="sp-meta">
+          <span class="inv-info">
             <span class="sp-name">Curve Ball</span>
-            <span id="status-ball-curve" class="sp-status">1 LEFT · TAP TO ARM</span>
+            <span class="inv-desc">Bend shots with Hook &amp; Slice spin</span>
           </span>
+          <span id="status-ball-curve" class="inv-badge">LOCKED</span>
         </button>
-        <button id="btn-ball-cannon" class="special-pill special-cannon hidden" type="button">
+
+        <button id="btn-ball-cannon" class="inv-item inv-cannon hidden" type="button">
           <span class="sp-orb sp-orb-cannon"></span>
-          <span class="sp-meta">
+          <span class="inv-info">
             <span class="sp-name">Cannon Ball</span>
-            <span id="status-ball-cannon" class="sp-status">1 LEFT · TAP TO ARM</span>
+            <span class="inv-desc">Blasts through obstacles &amp; sand</span>
           </span>
+          <span id="status-ball-cannon" class="inv-badge">LOCKED</span>
+        </button>
+
+        <button id="btn-ball-magic" class="inv-item inv-magic hidden" type="button">
+          <span class="sp-orb sp-orb-magic"></span>
+          <span class="inv-info">
+            <span class="sp-name">Magic Ball</span>
+            <span class="inv-desc">Defies wind, rain &amp; lightning</span>
+          </span>
+          <span id="status-ball-magic" class="inv-badge">LOCKED</span>
         </button>
       </div>
+
+      <button id="btn-ball-inventory" class="inv-toggle-btn" type="button" aria-label="Open Special Ball Inventory">
+        <span id="inv-toggle-orb" class="sp-orb sp-orb-bag"></span>
+        <span class="inv-toggle-meta">
+          <span id="inv-toggle-label" class="inv-toggle-label">BALLS</span>
+          <span id="inv-toggle-sub" class="inv-toggle-sub">INVENTORY</span>
+        </span>
+        <span id="inv-count-badge" class="inv-count-badge hidden">0</span>
+      </button>
     </div>
 
     <!-- Bottom Mode Hint -->
