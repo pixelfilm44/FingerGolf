@@ -73,6 +73,12 @@
             <line x1="17" y1="9" x2="23" y2="15"/>
           </svg>
         </button>
+        <button id="btn-pause" class="icon-btn" title="Pause" aria-label="Pause Game">
+          <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round">
+            <line x1="8" y1="5" x2="8" y2="19"/>
+            <line x1="16" y1="5" x2="16" y2="19"/>
+          </svg>
+        </button>
       </div>
     </header>
 
@@ -184,6 +190,7 @@
         <h1 class="game-title">GOLF<br/><span>REALMS</span></h1>
         <div class="title-tagline">Mini Golf with a twist</div>
         <div class="title-actions">
+          <button id="btn-continue" class="primary-btn hidden">CONTINUE</button>
           <button id="btn-play" class="primary-btn">PLAY 18 HOLES</button>
           <button id="btn-title-holes" class="secondary-btn">SELECT HOLE</button>
         </div>
@@ -204,6 +211,17 @@
         <div class="modal-actions">
           <button id="btn-unlock-equip" class="primary-btn">EQUIP</button>
           <button id="btn-unlock-save" class="secondary-btn">SAVE FOR LATER</button>
+        </div>
+      </div>
+    </section>
+
+    <!-- Pause Modal -->
+    <section id="pause-modal" class="overlay-screen hidden">
+      <div class="modal-card">
+        <h2 class="verdict-title">PAUSED</h2>
+        <div class="modal-actions">
+          <button id="btn-resume" class="primary-btn">RESUME</button>
+          <button id="btn-main-menu" class="secondary-btn">MAIN MENU</button>
         </div>
       </div>
     </section>

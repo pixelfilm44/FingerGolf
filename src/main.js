@@ -84,6 +84,8 @@ const bottomHint = document.getElementById('bottom-hint');
 const hintText = document.getElementById('hint-text');
 
 const titleScreen = document.getElementById('title-screen');
+const btnContinue = document.getElementById('btn-continue');
+const btnPlay = document.getElementById('btn-play');
 const bestScoreBanner = document.getElementById('best-score-banner');
 const holeCompleteScreen = document.getElementById('hole-complete');
 const completeKicker = document.getElementById('complete-kicker');
@@ -134,6 +136,7 @@ const btnBallMagic = document.getElementById('btn-ball-magic');
 const statusBallMagic = document.getElementById('status-ball-magic');
 
 const unlockModal = document.getElementById('unlock-modal');
+const pauseModal = document.getElementById('pause-modal');
 const unlockOrb = document.getElementById('unlock-orb');
 const unlockTitle = document.getElementById('unlock-title');
 const unlockSummary = document.getElementById('unlock-summary');
@@ -304,6 +307,7 @@ let armedBall = null;        // null | 'curve' | 'cannon' | 'magic'
 let isInventoryOpen = false;
 let pendingUnlockModal = null; // null | 'curve' | 'cannon' | 'magic'
 let isUnlockModalOpen = false;
+let isPaused = false;
 let deferHoleCompleteForUnlock = false;
 let activeUnlockItem = null;
 let lightningRestartPending = false;
@@ -358,7 +362,7 @@ function showToast(text, duration = 1500, variant = 'danger') {
 }
 
 function updateBottomHint() {
-  if (mode !== 'playing' || swipe.isAiming) {
+  if (mode !== 'playing' || isPaused || swipe.isAiming) {
     bottomHint.classList.add('hidden');
     return;
   }
@@ -553,7 +557,7 @@ function armSpecialBall(type, { silent = false } = {}) {
 }
 
 function updateSpecialHud() {
-  const showInventory = mode === 'playing' && !isUnlockModalOpen && !swipe.isAiming;
+  const showInventory = mode === 'playing' && !isPaused && !isUnlockModalOpen && !swipe.isAiming;
   ballInventory.classList.toggle('hidden', !showInventory);
   if (!showInventory) {
     isInventoryOpen = false;
@@ -769,6 +773,7 @@ const physics = new GolfPhysics({
       showToast(`Treasure Found! ${itemName} Unlocked!`, 1850, 'gold');
     }
     updateSpecialHud();
+    saveRoundProgress(currentHoleIdx);
   },
   onGemCollect(gemIdx, gem, pos, count, total) {
     currentDiorama?.collectGem(gemIdx);
@@ -918,7 +923,6 @@ const physics = new GolfPhysics({
     swipe.cancelAim();
     ballTrailPts.length = 0;
     shakeIntensity = Math.max(shakeIntensity, 0.12);
-    showToast('🏴‍☠️ Pirate tossed your ball!', 1500, 'info');
   },
   onHazard(kind, pos) {
     strokesThisHole += 1;
@@ -991,6 +995,9 @@ const physics = new GolfPhysics({
       writeSave(saveData);
     }
     updateHud();
+    const nextHoleIdx =
+      currentHoleIdx < COURSES.length - 1 ? currentHoleIdx + 1 : currentHoleIdx;
+    saveRoundProgress(nextHoleIdx);
 
     setTimeout(() => {
       if (mode !== 'playing') return;
@@ -1084,6 +1091,7 @@ const swipe = new SwipeController(canvas, camera, scene, {
     }
 
     updateHud();
+    saveRoundProgress(currentHoleIdx);
     updateSpecialHud();
     updateBottomHint();
 
@@ -1140,6 +1148,89 @@ function updateHud() {
   hudStrokes.textContent = strokesThisHole;
   const { diff } = computeRunningVsPar();
   hudTotal.textContent = formatVsPar(diff);
+}
+
+function serializeOpenedChests() {
+  const out = {};
+  for (const [holeId, set] of Object.entries(openedChestsByHole)) {
+    if (set && set.size > 0) {
+      out[holeId] = Array.from(set);
+    }
+  }
+  return out;
+}
+
+function saveRoundProgress(holeIdxOverride = null) {
+  const allPlayed = roundScores.every((s) => s !== null);
+  if (allPlayed) {
+    saveData.inProgress = null;
+    writeSave(saveData);
+    updateTitleButtons();
+    return;
+  }
+  const holeIdx = holeIdxOverride !== null ? holeIdxOverride : currentHoleIdx;
+  const anyPlayed = roundScores.some((s) => s !== null);
+  const anyChests = Object.values(openedChestsByHole).some((s) => s && s.size > 0);
+  if (!anyPlayed && holeIdx === 0 && !anyChests && strokesThisHole === 0) {
+    return;
+  }
+  saveData.inProgress = {
+    currentHoleIdx: Math.max(0, Math.min(COURSES.length - 1, holeIdx)),
+    roundScores: [...roundScores],
+    specialBalls: { ...specialBalls },
+    armedBall,
+    openedChestsByHole: serializeOpenedChests(),
+    hasStartedPlaying,
+  };
+  writeSave(saveData);
+  updateTitleButtons();
+}
+
+function clearRoundProgress() {
+  saveData.inProgress = null;
+  writeSave(saveData);
+  updateTitleButtons();
+}
+
+function restoreRoundProgress() {
+  const p = saveData.inProgress;
+  if (!p || !Array.isArray(p.roundScores) || p.roundScores.length !== COURSES.length) {
+    return false;
+  }
+  roundScores = p.roundScores.map((s) => (typeof s === 'number' ? s : null));
+  specialBalls = {
+    curve: p.specialBalls?.curve || 'locked',
+    cannon: p.specialBalls?.cannon || 'locked',
+    magic: p.specialBalls?.magic || 'locked',
+  };
+  openedChestsByHole = {};
+  if (p.openedChestsByHole && typeof p.openedChestsByHole === 'object') {
+    for (const [k, arr] of Object.entries(p.openedChestsByHole)) {
+      if (Array.isArray(arr)) {
+        openedChestsByHole[k] = new Set(arr);
+      }
+    }
+  }
+  armedBall = p.armedBall && isSpecialBallAvailable(p.armedBall) ? p.armedBall : null;
+  swipe.ballMode = armedBall || 'standard';
+  hasStartedPlaying = Boolean(p.hasStartedPlaying);
+  currentHoleIdx = Math.max(0, Math.min(COURSES.length - 1, Number(p.currentHoleIdx) || 0));
+  return true;
+}
+
+function updateTitleButtons() {
+  const p = saveData.inProgress;
+  if (p && Array.isArray(p.roundScores)) {
+    const holeNum = Math.max(1, Math.min(COURSES.length, (Number(p.currentHoleIdx) || 0) + 1));
+    btnContinue.textContent = `CONTINUE · HOLE ${holeNum}`;
+    btnContinue.classList.remove('hidden');
+    btnPlay.textContent = 'NEW ROUND';
+    btnPlay.className = 'secondary-btn';
+  } else {
+    btnContinue.classList.add('hidden');
+    btnPlay.textContent = 'PLAY 18 HOLES';
+    btnPlay.className = 'primary-btn';
+  }
 }
 
 function updateBestBanner() {
@@ -1204,16 +1295,73 @@ function loadHole(index, instantCam = false) {
 function startPlaying(holeIndex = 0) {
   audio.unlock();
   titleScreen.classList.add('hidden');
+  pauseModal.classList.add('hidden');
   holeCompleteScreen.classList.add('hidden');
   holesModal.classList.add('hidden');
   roundCompleteScreen.classList.add('hidden');
   unlockModal.classList.add('hidden');
   isUnlockModalOpen = false;
+  isPaused = false;
   hud.classList.remove('hidden');
 
   mode = 'playing';
   swipe.enabled = true;
   loadHole(holeIndex, false);
+  saveRoundProgress(holeIndex);
+}
+
+function openPauseModal() {
+  if (mode !== 'playing' || isPaused) return;
+  isPaused = true;
+  swipe.cancelAim();
+  swipe.enabled = false;
+  audio.updateRolling(0, 'green');
+  pauseModal.classList.remove('hidden');
+  updateSpecialHud();
+  updateBottomHint();
+}
+
+function closePauseModal() {
+  if (!isPaused) return;
+  isPaused = false;
+  pauseModal.classList.add('hidden');
+  if (
+    mode === 'playing' &&
+    !isUnlockModalOpen &&
+    lightningIntroTimer <= 0 &&
+    holesModal.classList.contains('hidden')
+  ) {
+    swipe.enabled = true;
+  }
+  updateSpecialHud();
+  updateBottomHint();
+}
+
+function returnToMainMenu() {
+  saveRoundProgress(currentHoleIdx);
+  isPaused = false;
+  isUnlockModalOpen = false;
+  pendingUnlockModal = null;
+  deferHoleCompleteForUnlock = false;
+  lightningRestartPending = false;
+  lightningIntroTimer = 0;
+  clearTimeout(lightningRestartTimer);
+  mode = 'title';
+  swipe.cancelAim();
+  swipe.enabled = false;
+  audio.updateRolling(0, 'green');
+  audio.setWeatherAmbience(0, 0);
+  pauseModal.classList.add('hidden');
+  hud.classList.add('hidden');
+  holeCompleteScreen.classList.add('hidden');
+  holesModal.classList.add('hidden');
+  roundCompleteScreen.classList.add('hidden');
+  unlockModal.classList.add('hidden');
+  slowMoVignette.classList.add('hidden');
+  titleScreen.classList.remove('hidden');
+  updateSpecialHud();
+  updateWeatherHud();
+  updateBottomHint();
 }
 
 function showHoleComplete() {
@@ -1320,9 +1468,15 @@ function openHolesModal() {
 // ============================================================
 // BUTTON LISTENERS
 // ============================================================
-document.getElementById('btn-play').addEventListener('click', () => {
+btnContinue.addEventListener('click', () => {
+  const resumeIdx = saveData.inProgress?.currentHoleIdx ?? currentHoleIdx;
+  startPlaying(resumeIdx);
+});
+
+btnPlay.addEventListener('click', () => {
   roundScores = new Array(COURSES.length).fill(null);
   resetVoyageLoot();
+  clearRoundProgress();
   startPlaying(0);
 });
 
@@ -1343,6 +1497,7 @@ document.getElementById('btn-close-holes').addEventListener('click', () => {
 document.getElementById('btn-reset-round').addEventListener('click', () => {
   roundScores = new Array(COURSES.length).fill(null);
   resetVoyageLoot();
+  clearRoundProgress();
   startPlaying(0);
 });
 
@@ -1361,6 +1516,7 @@ document.getElementById('btn-replay-hole').addEventListener('click', () => {
 document.getElementById('btn-play-again').addEventListener('click', () => {
   roundScores = new Array(COURSES.length).fill(null);
   resetVoyageLoot();
+  clearRoundProgress();
   startPlaying(0);
 });
 
@@ -1444,6 +1600,28 @@ document.getElementById('btn-sound').addEventListener('click', () => {
   iconSoundOff.classList.toggle('hidden', !audio.muted);
 });
 
+document.getElementById('btn-pause').addEventListener('click', () => {
+  openPauseModal();
+});
+
+document.getElementById('btn-resume').addEventListener('click', () => {
+  closePauseModal();
+});
+
+document.getElementById('btn-main-menu').addEventListener('click', () => {
+  returnToMainMenu();
+});
+
+window.addEventListener('keydown', (e) => {
+  if (e.key === 'Escape' && mode === 'playing') {
+    if (isPaused) {
+      closePauseModal();
+    } else if (!isUnlockModalOpen && holesModal.classList.contains('hidden')) {
+      openPauseModal();
+    }
+  }
+});
+
 window.addEventListener('resize', () => {
   camera.aspect = window.innerWidth / window.innerHeight;
   camera.updateProjectionMatrix();
@@ -1453,8 +1631,10 @@ window.addEventListener('resize', () => {
 // ============================================================
 // MAIN RENDER & SIMULATION LOOP
 // ============================================================
-loadHole(0, true);
+const hasSavedRound = restoreRoundProgress();
+loadHole(hasSavedRound ? currentHoleIdx : 0, true);
 updateBestBanner();
+updateTitleButtons();
 
 let prevTime = performance.now();
 
@@ -1466,7 +1646,7 @@ function animate(now) {
 
   // 1. Physics & slow-mo update
   const timeScale =
-    mode === 'playing' && !lightningRestartPending ? physics.update(realDt) : 1.0;
+    mode === 'playing' && !isPaused && !lightningRestartPending ? physics.update(realDt) : 1.0;
 
   // 2. Sync golf ball mesh, special ball skin/attachments, contact shadow & trail
   ballMesh.position.copy(physics.pos);
@@ -1542,7 +1722,7 @@ function animate(now) {
   }
 
   // Rolling audio & dynamic surface/spin particles
-  audio.updateRolling(physics.rollSoundSpeed, physics.surfaceType);
+  audio.updateRolling(isPaused ? 0 : physics.rollSoundSpeed, physics.surfaceType);
   if (physics.state === 'moving') {
     ballTrailPts.push(physics.pos.clone());
     if (ballTrailPts.length > BALL_TRAIL_LEN) ballTrailPts.shift();
@@ -1610,6 +1790,7 @@ function animate(now) {
 
   const weatherPlaying =
     mode === 'playing' &&
+    !isPaused &&
     !isUnlockModalOpen &&
     holesModal.classList.contains('hidden');
   weatherSys.update(realDt, realTime, { isPlaying: weatherPlaying });

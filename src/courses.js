@@ -1532,10 +1532,16 @@ const HOLE_PIRATES = {
     { x: -0.9, y: 0, z: -4.2, aggroRadius: 7.5, speed: 0.9 },
     { x: 1.6, y: 0, z: -5.2, aggroRadius: 7.5, speed: 0.85 },
   ],
-  17: [{ x: 1.4, y: 0.8, z: -5.2, aggroRadius: 7.5, speed: 0.9 }],
+  17: [
+    { x: 1.4, y: 0.8, z: -5.2, aggroRadius: 7.5, speed: 0.9 },
+    { x: -1.4, y: 0.8, z: -5.2, aggroRadius: 7.5, speed: 0.86 },
+    { x: 1.4, y: 0, z: 4.0, aggroRadius: 6.5, speed: 0.84 },
+  ],
   18: [
+    { x: 1.8, y: 0, z: 0.6, aggroRadius: 7.2, speed: 0.88 },
     { x: -1.3, y: 0.9, z: -10.4, aggroRadius: 7.2, speed: 0.88 },
     { x: 1.1, y: 1.5, z: -16.8, aggroRadius: 7.5, speed: 0.92 },
+    { x: -1.1, y: 1.5, z: -16.8, aggroRadius: 7.5, speed: 0.9 },
   ],
 };
 
