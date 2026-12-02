@@ -1853,3 +1853,86 @@ export function createHoleFlag(jollyRogerTex = null) {
 
   return group;
 }
+
+/** Floating faceted collectible gem with subtle ground halo & pop-out collect animation */
+export function createCourseGem(color = '#4cc9f0', phase = 0) {
+  const group = new THREE.Group();
+
+  const crystalGroup = new THREE.Group();
+  crystalGroup.position.y = 0.36;
+
+  // Faceted diamond/octahedron crystal body
+  const crystalMat = new THREE.MeshStandardMaterial({
+    color,
+    emissive: color,
+    emissiveIntensity: 0.42,
+    roughness: 0.14,
+    metalness: 0.28,
+    flatShading: true,
+  });
+  const crystal = new THREE.Mesh(new THREE.OctahedronGeometry(0.24, 0), crystalMat);
+  crystal.scale.set(0.84, 1.32, 0.84);
+  crystal.castShadow = true;
+  crystalGroup.add(crystal);
+
+  // Gleaming inner white-tinted highlight core
+  const coreMat = new THREE.MeshBasicMaterial({
+    color: '#ffffff',
+    transparent: true,
+    opacity: 0.55,
+  });
+  const core = new THREE.Mesh(new THREE.OctahedronGeometry(0.11, 0), coreMat);
+  core.scale.set(0.8, 1.25, 0.8);
+  crystalGroup.add(core);
+
+  group.add(crystalGroup);
+
+  // Subtle glowing turf ring directly beneath the gem so players can read its exact lie
+  const ringMat = new THREE.MeshBasicMaterial({
+    color,
+    transparent: true,
+    opacity: 0.48,
+    side: THREE.DoubleSide,
+    depthWrite: false,
+  });
+  const ring = new THREE.Mesh(new THREE.RingGeometry(0.14, 0.24, 22), ringMat);
+  ring.rotation.x = -Math.PI / 2;
+  ring.position.y = 0.015;
+  group.add(ring);
+
+  let collected = false;
+  let collectAnim = 0;
+
+  group.userData.collect = () => {
+    if (collected) return;
+    collected = true;
+    collectAnim = 0;
+  };
+
+  group.userData.update = (t, dt = 0.016) => {
+    if (!group.visible) return;
+    if (collected) {
+      collectAnim += dt;
+      const u = Math.min(1, collectAnim / 0.24);
+      const scale = u < 0.35 ? 1 + (u / 0.35) * 0.38 : Math.max(0.001, 1.38 * (1 - (u - 0.35) / 0.65));
+      crystalGroup.scale.setScalar(scale);
+      crystalGroup.position.y = 0.36 + u * 0.65;
+      crystalGroup.rotation.y += dt * 14;
+      ringMat.opacity = 0.48 * (1 - u);
+      ring.scale.setScalar(1 + u * 0.9);
+      if (u >= 1) {
+        group.visible = false;
+      }
+      return;
+    }
+
+    crystalGroup.position.y = 0.36 + Math.sin(t * 2.8 + phase) * 0.08;
+    crystalGroup.rotation.y = t * 1.9 + phase;
+    crystalGroup.rotation.z = Math.sin(t * 1.6 + phase) * 0.1;
+    const pulse = 0.92 + Math.sin(t * 3.4 + phase) * 0.12;
+    ring.scale.setScalar(pulse);
+    ringMat.opacity = 0.34 + Math.sin(t * 3.4 + phase) * 0.14;
+  };
+
+  return group;
+}

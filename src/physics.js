@@ -150,6 +150,8 @@ export class GolfPhysics {
     this.currentStroke = 0;
     this.activeBallType = 'standard'; // 'standard' | 'curve' | 'cannon'
     this.openedChests = new Set();
+    this.collectedGems = new Set();
+    this.cupRevealed = true;
     this.destroyedBumpers = new Set();
     this.destroyedMovers = new Set();
     this.activeFallingObstacles = new Set();
@@ -198,6 +200,8 @@ export class GolfPhysics {
     this.currentStroke = 0;
     this.activeBallType = 'standard';
     this.openedChests = new Set(openedChestIndices);
+    this.collectedGems.clear();
+    this.cupRevealed = !course.hiddenCup;
     this.destroyedBumpers.clear();
     this.destroyedMovers.clear();
     this.activeFallingObstacles.clear();
@@ -309,7 +313,7 @@ export class GolfPhysics {
       this.currentStroke > 0 &&
       (this.currentStroke === 1 || this.currentStroke <= this.course.par - 2);
 
-    if (this.state === 'moving' && isDramaticShot) {
+    if (this.state === 'moving' && isDramaticShot && this.cupRevealed) {
       const cup = this.course.cup;
       const dx = cup.x - this.pos.x;
       const dz = cup.z - this.pos.z;
@@ -385,11 +389,11 @@ export class GolfPhysics {
     this.pos.y += this.vel.y * dt;
     this.pos.z += this.vel.z * dt;
 
-    // 4. Cup capture & lip-out check
+    // 4. Cup capture & lip-out check (only active once cup is revealed)
     const dxCup = this.pos.x - cup.x;
     const dzCup = this.pos.z - cup.z;
     const distCup = Math.hypot(dxCup, dzCup);
-    const overCup = distCup < cup.radius && this.pos.y <= cup.y + BALL_RADIUS + 0.14;
+    const overCup = this.cupRevealed && distCup < cup.radius && this.pos.y <= cup.y + BALL_RADIUS + 0.14;
     let capturingCup = false;
 
     if (overCup) {
@@ -545,6 +549,9 @@ export class GolfPhysics {
 
     // 7b. Interactive Loot Chests
     this.resolveChests();
+
+    // 7c. Collectible Mystery Gems
+    this.resolveGems();
 
     // 8. Circular spring bumpers
     const hitBumper = this.resolveBumpers();
@@ -746,6 +753,34 @@ export class GolfPhysics {
           }
         }
         this.cb.onChestHit?.(i, ch, new THREE.Vector3(ch.x, ch.y + 0.35, ch.z));
+      }
+    }
+  }
+
+  resolveGems() {
+    const gems = this.course.gems;
+    if (!gems || gems.length === 0) return;
+
+    for (let i = 0; i < gems.length; i++) {
+      if (this.collectedGems.has(i)) continue;
+      const g = gems[i];
+      if (this.pos.y < g.y - 0.25 || this.pos.y > g.y + 0.95) continue;
+
+      const dx = this.pos.x - g.x;
+      const dz = this.pos.z - g.z;
+      const dist = Math.hypot(dx, dz);
+      const minDist = (g.r ?? 0.34) + BALL_RADIUS;
+
+      if (dist < minDist) {
+        this.collectedGems.add(i);
+        const count = this.collectedGems.size;
+        const total = gems.length;
+        this.cb.onGemCollect?.(i, g, new THREE.Vector3(g.x, g.y + 0.35, g.z), count, total);
+        if (!this.cupRevealed && count >= total) {
+          this.cupRevealed = true;
+          const cup = this.course.cup;
+          this.cb.onCupRevealed?.(new THREE.Vector3(cup.x, cup.y + 0.15, cup.z));
+        }
       }
     }
   }

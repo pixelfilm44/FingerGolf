@@ -196,6 +196,32 @@ export class ParticleSystem {
     });
   }
 
+  emitGemCollect(pos, color = '#4cc9f0') {
+    this.spawnBurst(pos, {
+      count: 18,
+      colors: [color, '#ffffff', '#fff3bf'],
+      speed: 3.6,
+      up: 4.4,
+      life: 0.68,
+      shape: 'box',
+      gravity: 9.5,
+      scale: 0.85,
+    });
+  }
+
+  emitCupReveal(pos) {
+    this.spawnBurst(pos, {
+      count: 38,
+      colors: ['#ffd166', '#34d399', '#4cc9f0', '#ffffff', '#c77dff'],
+      speed: 4.8,
+      up: 6.8,
+      life: 1.15,
+      shape: 'box',
+      gravity: 9.0,
+      scale: 1.05,
+    });
+  }
+
   emitWreckageCrash(pos) {
     // Splintered dark ship timber + eerie ghostly deck dust
     this.spawnBurst(pos, {

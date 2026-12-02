@@ -156,8 +156,17 @@ export const COURSES = [
     name: 'Walk the Plank',
     par: 3,
     hint: 'Shoot straight down the ship plank — stay out of the lagoon!',
+    hiddenCup: true,
     tee: { x: 0, y: 0, z: 5.1 },
     cup: { x: 0, y: 0, z: -5.2, radius: 0.36 },
+    gems: [
+      { x: -1.7, y: 0, z: -3.7, r: 0.34, color: '#ff4d6d' },
+      { x: 1.7, y: 0, z: -3.7, r: 0.34, color: '#4cc9f0' },
+      { x: -1.9, y: 0, z: -5.1, r: 0.34, color: '#2ec4b6' },
+      { x: 1.9, y: 0, z: -5.1, r: 0.34, color: '#ffd166' },
+      { x: -1.4, y: 0, z: -6.3, r: 0.34, color: '#c77dff' },
+      { x: 1.4, y: 0, z: -6.3, r: 0.34, color: '#ff9f1c' },
+    ],
     camera: { yaw: 0.28, pitch: 0.72, distance: 16.5, target: [0, 0.1, -0.2] },
     island: { cx: 0, cz: -0.2, rx: 6.3, rz: 9.1, baseY: -0.78 },
     surfaces: [

@@ -777,6 +777,17 @@ const physics = new GolfPhysics({
     }
     updateSpecialHud();
   },
+  onGemCollect(gemIdx, gem, pos, count, total) {
+    currentDiorama?.collectGem(gemIdx);
+    particles.emitGemCollect(pos, gem.color);
+    audio.playGemCollect(count, total);
+  },
+  onCupRevealed(cupPos) {
+    currentDiorama?.revealCup();
+    particles.emitCupReveal(cupPos);
+    audio.playCupReveal();
+    shakeIntensity = Math.max(shakeIntensity, 0.22);
+  },
   onCannonSmash(kind, index, pos) {
     if (kind === 'bumper') {
       currentDiorama?.smashBumper(index);
@@ -1588,6 +1599,9 @@ window.__fingerGolf = {
     ballPos: { x: physics.pos.x, y: physics.pos.y, z: physics.pos.z },
     teePos: currentCourse.tee,
     cupPos: currentCourse.cup,
+    cupRevealed: physics.cupRevealed,
+    collectedGems: Array.from(physics.collectedGems),
+    totalGems: currentCourse.gems?.length || 0,
     slowMo: physics.isSlowMo,
     specialBalls: { ...specialBalls },
     armedBall,

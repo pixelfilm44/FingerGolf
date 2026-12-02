@@ -13,6 +13,7 @@ import {
   createPirateTorch,
   createShipAnchor,
   createHoleFlag,
+  createCourseGem,
 } from './proceduralArt.js';
 import { evalMoverState } from './physics.js';
 
@@ -760,9 +761,11 @@ export function buildCourseDiorama(course, mats, openedChestIndices = new Set())
   const bumperMeshes = [];
   const moverRefs = [];
   const chestRefs = [];
+  const gemRefs = [];
   const fallingRefs = [];
   const torchProps = [];
   let ghostLanterns = [];
+  let cupSurface = null;
 
   // 1. Floating island base — OR open-cutaway Haunted Ghost Galleon Hull!
   if (course.hauntedShip) {
@@ -792,6 +795,17 @@ export function buildCourseDiorama(course, mats, openedChestIndices = new Set())
     } else {
       const pad = buildGreenPad(surf, course.cup, mats);
       root.add(pad);
+      if (
+        surf.type === 'green' &&
+        surf.y0 === surf.y1 &&
+        Math.abs(course.cup.y - surf.y0) < 0.05 &&
+        course.cup.x > surf.x - surf.w * 0.5 + course.cup.radius + 0.1 &&
+        course.cup.x < surf.x + surf.w * 0.5 - course.cup.radius - 0.1 &&
+        course.cup.z > surf.z - surf.d * 0.5 + course.cup.radius + 0.1 &&
+        course.cup.z < surf.z + surf.d * 0.5 - course.cup.radius - 0.1
+      ) {
+        cupSurface = surf;
+      }
       if (surf.type === 'boost' && pad.material?.map) {
         boostMeshes.push(pad);
       }
@@ -800,12 +814,19 @@ export function buildCourseDiorama(course, mats, openedChestIndices = new Set())
 
   // 3. Recessed Gold-Rimmed Treasure Cup & Waving Jolly Roger Flag
   const cup = course.cup;
+  let cupRevealed = !course.hiddenCup;
+  let cupRevealAnim = cupRevealed ? 1 : 0;
+
+  const cupGroup = new THREE.Group();
+  cupGroup.visible = cupRevealed;
+  root.add(cupGroup);
+
   const sleeve = new THREE.Mesh(
     new THREE.CylinderGeometry(cup.radius, cup.radius * 0.96, 0.36, 28, 1, true),
     mats.cupInner
   );
   sleeve.position.set(cup.x, cup.y - 0.18, cup.z);
-  root.add(sleeve);
+  cupGroup.add(sleeve);
 
   const cupFloor = new THREE.Mesh(
     new THREE.CircleGeometry(cup.radius, 24),
@@ -813,7 +834,7 @@ export function buildCourseDiorama(course, mats, openedChestIndices = new Set())
   );
   cupFloor.rotation.x = -Math.PI / 2;
   cupFloor.position.set(cup.x, cup.y - 0.34, cup.z);
-  root.add(cupFloor);
+  cupGroup.add(cupFloor);
 
   const rimRing = new THREE.Mesh(
     new THREE.TorusGeometry(cup.radius, 0.028, 10, 28),
@@ -821,11 +842,41 @@ export function buildCourseDiorama(course, mats, openedChestIndices = new Set())
   );
   rimRing.rotation.x = Math.PI / 2;
   rimRing.position.set(cup.x, cup.y + 0.006, cup.z);
-  root.add(rimRing);
+  cupGroup.add(rimRing);
 
+  const flagRevealGroup = new THREE.Group();
+  flagRevealGroup.position.set(cup.x, cup.y, cup.z);
   const flag = createHoleFlag(mats.jollyRogerTex);
-  flag.position.set(cup.x, cup.y, cup.z);
-  root.add(flag);
+  flagRevealGroup.add(flag);
+  cupGroup.add(flagRevealGroup);
+
+  // Seamless turf cap covering the hidden cup cutout until revealed
+  let cupCover = null;
+  if (course.hiddenCup) {
+    const coverGeo = new THREE.CircleGeometry(cup.radius + 0.025, 32);
+    coverGeo.rotateX(-Math.PI / 2);
+    const uvAttr = coverGeo.attributes.uv;
+    const pAttr = coverGeo.attributes.position;
+    const surf = cupSurface || { x: cup.x, z: cup.z, w: 5.6, d: 4.6 };
+    const halfW = surf.w * 0.5;
+    const halfD = surf.d * 0.5;
+    for (let i = 0; i < uvAttr.count; i++) {
+      const localX = cup.x - surf.x + pAttr.getX(i);
+      const localZ = cup.z - surf.z + pAttr.getZ(i);
+      uvAttr.setXY(i, (localX + halfW) / 3.4, (localZ + halfD) / 3.4);
+    }
+    uvAttr.needsUpdate = true;
+
+    const coverMat = mats.green.clone();
+    if (coverMat.map) {
+      coverMat.map = coverMat.map.clone();
+      coverMat.map.needsUpdate = true;
+    }
+    cupCover = new THREE.Mesh(coverGeo, coverMat);
+    cupCover.position.set(cup.x, cup.y + 0.001, cup.z);
+    cupCover.receiveShadow = true;
+    root.add(cupCover);
+  }
 
   // Brass compass medallion tee pad
   const teeGroup = new THREE.Group();
@@ -867,6 +918,16 @@ export function buildCourseDiorama(course, mats, openedChestIndices = new Set())
       }
       root.add(chestMesh);
       chestRefs.push(chestMesh);
+    });
+  }
+
+  // 5b2. Collectible Mystery Gems on the green
+  if (course.gems && course.gems.length > 0) {
+    course.gems.forEach((gem, idx) => {
+      const gemMesh = createCourseGem(gem.color, idx * 1.05);
+      gemMesh.position.set(gem.x, gem.y, gem.z);
+      root.add(gemMesh);
+      gemRefs.push(gemMesh);
     });
   }
 
@@ -1095,6 +1156,24 @@ export function buildCourseDiorama(course, mats, openedChestIndices = new Set())
       ch.userData.update(realTime);
     }
 
+    // Animate collectible mystery gems
+    for (const g of gemRefs) {
+      g.userData.update(realTime, dt);
+    }
+
+    // Animate hidden cup reveal pop-in
+    if (cupRevealed && cupRevealAnim < 1) {
+      cupRevealAnim = Math.min(1, cupRevealAnim + dt / 0.65);
+      const u = cupRevealAnim;
+      // Smooth ease-out-back curve for crisp magical reveal
+      const c1 = 1.70158;
+      const c3 = c1 + 1;
+      const pop = 1 + c3 * Math.pow(u - 1, 3) + c1 * Math.pow(u - 1, 2);
+      rimRing.scale.setScalar(Math.max(0.01, pop));
+      flagRevealGroup.position.y = cup.y - (1 - Math.min(1, pop)) * 2.5;
+      flagRevealGroup.scale.setScalar(Math.max(0.01, Math.min(1, u * 1.4)));
+    }
+
     // Flicker pirate brazier torches
     for (const tp of torchProps) {
       const flick = 0.9 + Math.sin(realTime * 13 + tp.phase) * 0.14 + Math.cos(realTime * 21 + tp.phase) * 0.08;
@@ -1121,8 +1200,29 @@ export function buildCourseDiorama(course, mats, openedChestIndices = new Set())
     }
 
     // Animate waving Jolly Roger flag oriented downwind & lift when ball approaches cup
-    const dist = Math.hypot(ballPos.x - cup.x, ballPos.z - cup.z);
-    flag.userData.update(realTime, dist, course.weather?.wind);
+    if (cupRevealed) {
+      const dist = Math.hypot(ballPos.x - cup.x, ballPos.z - cup.z);
+      flag.userData.update(realTime, dist, course.weather?.wind);
+    }
+  };
+
+  const collectGem = (index) => {
+    if (gemRefs[index]) {
+      gemRefs[index].userData.collect();
+    }
+  };
+
+  const revealCup = () => {
+    if (cupRevealed) return;
+    cupRevealed = true;
+    cupRevealAnim = 0;
+    if (cupCover) {
+      cupCover.visible = false;
+    }
+    cupGroup.visible = true;
+    rimRing.scale.setScalar(0.01);
+    flagRevealGroup.position.y = cup.y - 2.5;
+    flagRevealGroup.scale.setScalar(0.01);
   };
 
   const pulseBumper = (index) => {
@@ -1176,6 +1276,8 @@ export function buildCourseDiorama(course, mats, openedChestIndices = new Set())
     update,
     pulseBumper,
     openChest,
+    collectGem,
+    revealCup,
     smashBumper,
     smashMover,
     dropFallingObstacle,

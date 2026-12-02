@@ -701,4 +701,57 @@ export class ProceduralAudio {
     src.start(t);
     src.stop(t + 0.26);
   }
+
+  /** Ascending crystalline chime when collecting a gem on the green */
+  playGemCollect(collectedCount = 1, totalCount = 6) {
+    this.vibrate(14);
+    if (this.muted) return;
+    this.unlock();
+    if (!this.ctx) return;
+
+    const t = this.ctx.currentTime;
+    const scale = [523.25, 587.33, 659.25, 783.99, 880.0, 1046.5];
+    const idx = Math.max(0, Math.min(scale.length - 1, collectedCount - 1));
+    const rootFreq = scale[idx];
+
+    [rootFreq, rootFreq * 1.5, rootFreq * 2].forEach((freq, i) => {
+      const start = t + i * 0.032;
+      const osc = this.ctx.createOscillator();
+      osc.type = i === 0 ? 'sine' : 'triangle';
+      osc.frequency.setValueAtTime(freq, start);
+      const g = this.ctx.createGain();
+      g.gain.setValueAtTime(0.001, start);
+      g.gain.linearRampToValueAtTime(i === 0 ? 0.16 : 0.08, start + 0.012);
+      g.gain.exponentialRampToValueAtTime(0.001, start + 0.36);
+      osc.connect(g);
+      g.connect(this.ctx.destination);
+      osc.start(start);
+      osc.stop(start + 0.38);
+    });
+  }
+
+  /** Mystical shimmering chord when the hidden hole reveals itself */
+  playCupReveal() {
+    this.vibrate([18, 25, 22, 30, 45]);
+    if (this.muted) return;
+    this.unlock();
+    if (!this.ctx) return;
+
+    const t = this.ctx.currentTime;
+    const notes = [392.0, 493.88, 587.33, 783.99, 987.77, 1174.66];
+    notes.forEach((freq, idx) => {
+      const start = t + idx * 0.055;
+      const osc = this.ctx.createOscillator();
+      osc.type = 'sine';
+      osc.frequency.setValueAtTime(freq, start);
+      const g = this.ctx.createGain();
+      g.gain.setValueAtTime(0.001, start);
+      g.gain.linearRampToValueAtTime(0.14, start + 0.025);
+      g.gain.exponentialRampToValueAtTime(0.001, start + 0.72);
+      osc.connect(g);
+      g.connect(this.ctx.destination);
+      osc.start(start);
+      osc.stop(start + 0.75);
+    });
+  }
 }
