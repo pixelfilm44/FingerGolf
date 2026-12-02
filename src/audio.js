@@ -980,4 +980,58 @@ export class ProceduralAudio {
       osc.stop(start + 0.32);
     });
   }
+
+  /** Playful cartoon bonk + descending whistle when knocking over a mini-pirate */
+  playPirateBonk() {
+    this.vibrate(14);
+    if (this.muted) return;
+    this.unlock();
+    if (!this.ctx) return;
+    const t = this.ctx.currentTime;
+
+    const bonk = this.ctx.createOscillator();
+    bonk.type = 'triangle';
+    bonk.frequency.setValueAtTime(340, t);
+    bonk.frequency.exponentialRampToValueAtTime(110, t + 0.14);
+    const bg = this.ctx.createGain();
+    bg.gain.setValueAtTime(0.24, t);
+    bg.gain.exponentialRampToValueAtTime(0.001, t + 0.16);
+    bonk.connect(bg);
+    bg.connect(this.ctx.destination);
+    bonk.start(t);
+    bonk.stop(t + 0.18);
+
+    const slip = this.ctx.createOscillator();
+    slip.type = 'sine';
+    slip.frequency.setValueAtTime(760, t + 0.05);
+    slip.frequency.exponentialRampToValueAtTime(240, t + 0.3);
+    const sg = this.ctx.createGain();
+    sg.gain.setValueAtTime(0.11, t + 0.05);
+    sg.gain.exponentialRampToValueAtTime(0.001, t + 0.32);
+    slip.connect(sg);
+    sg.connect(this.ctx.destination);
+    slip.start(t + 0.05);
+    slip.stop(t + 0.34);
+  }
+
+  /** Cheeky ascending boing/fling when a mini-pirate tosses your ball away */
+  playPirateThrow() {
+    this.vibrate([16, 20, 16]);
+    if (this.muted) return;
+    this.unlock();
+    if (!this.ctx) return;
+    const t = this.ctx.currentTime;
+
+    const osc = this.ctx.createOscillator();
+    osc.type = 'sine';
+    osc.frequency.setValueAtTime(260, t);
+    osc.frequency.exponentialRampToValueAtTime(880, t + 0.24);
+    const g = this.ctx.createGain();
+    g.gain.setValueAtTime(0.18, t);
+    g.gain.exponentialRampToValueAtTime(0.001, t + 0.28);
+    osc.connect(g);
+    g.connect(this.ctx.destination);
+    osc.start(t);
+    osc.stop(t + 0.3);
+  }
 }

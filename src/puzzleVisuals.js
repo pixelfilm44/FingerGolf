@@ -211,6 +211,75 @@ function buildBrazier(n, mats) {
   return { group, flameGroup, outerFlame, innerFlame, ringMat, activated: Boolean(n.lit) };
 }
 
+function buildFirePit(n) {
+  const group = new THREE.Group();
+  group.position.set(n.x, n.y ?? 0, n.z);
+
+  const r = n.r ?? 0.68;
+
+  // Low glowing ember bed flush with the turf so the ball rolls cleanly through it
+  const emberMat = new THREE.MeshStandardMaterial({
+    color: '#2b1208',
+    emissive: '#ff4d00',
+    emissiveIntensity: 0.9,
+    roughness: 0.9,
+  });
+  const emberBed = new THREE.Mesh(new THREE.CylinderGeometry(r * 0.72, r * 0.82, 0.04, 14), emberMat);
+  emberBed.position.y = 0.02;
+  group.add(emberBed);
+
+  // Small low perimeter hearth stones (purely visual, pass-through)
+  const stoneMat = new THREE.MeshStandardMaterial({ color: '#475569', roughness: 0.9, flatShading: true });
+  for (let i = 0; i < 8; i++) {
+    const ang = (i / 8) * Math.PI * 2;
+    const stone = new THREE.Mesh(new THREE.DodecahedronGeometry(0.09, 0), stoneMat);
+    stone.position.set(Math.cos(ang) * r * 0.82, 0.05, Math.sin(ang) * r * 0.82);
+    stone.scale.set(1.1, 0.65, 1.0);
+    group.add(stone);
+  }
+
+  // Dancing multi-tongue campfire flames
+  const flames = [];
+  const outerMat = new THREE.MeshBasicMaterial({ color: '#ff6b1a', transparent: true, opacity: 0.88 });
+  const innerMat = new THREE.MeshBasicMaterial({ color: '#fff3bf', transparent: true, opacity: 0.95 });
+
+  const specs = [
+    { x: 0, z: 0, rad: 0.24, h: 0.72, inner: false, phase: 0 },
+    { x: 0, z: 0, rad: 0.13, h: 0.48, inner: true, phase: 0.6 },
+    { x: 0.2, z: 0.14, rad: 0.15, h: 0.46, inner: false, phase: 1.4 },
+    { x: -0.22, z: 0.1, rad: 0.14, h: 0.42, inner: false, phase: 2.5 },
+    { x: 0.05, z: -0.2, rad: 0.16, h: 0.5, inner: false, phase: 3.7 },
+  ];
+  for (const sp of specs) {
+    const cone = new THREE.Mesh(
+      new THREE.ConeGeometry(sp.rad, sp.h, 7),
+      sp.inner ? innerMat : outerMat
+    );
+    cone.position.set(sp.x, 0.04 + sp.h * 0.5, sp.z);
+    group.add(cone);
+    flames.push({ mesh: cone, baseY: 0.04 + sp.h * 0.5, phase: sp.phase });
+  }
+
+  // Glowing ground ring showing roll-through ignition zone
+  const ringMat = new THREE.MeshBasicMaterial({
+    color: '#ff922b',
+    transparent: true,
+    opacity: 0.62,
+    side: THREE.DoubleSide,
+    depthWrite: false,
+  });
+  const ring = new THREE.Mesh(new THREE.RingGeometry(r * 0.88, r * 1.02, 28), ringMat);
+  ring.rotation.x = -Math.PI / 2;
+  ring.position.y = 0.015;
+  group.add(ring);
+
+  const light = new THREE.PointLight('#ff6b1a', 2.4, 7.5, 1.5);
+  light.position.set(0, 0.65, 0);
+  group.add(light);
+
+  return { group, flames, ringMat, light, activated: true };
+}
+
 function buildEyeSwitch(n, mats) {
   const group = new THREE.Group();
   group.position.set(n.x, n.y ?? 0, n.z);
@@ -642,6 +711,7 @@ export function buildPuzzleVisuals(course, mats) {
       else if (n.kind === 'fuseKeg') ref = buildFuseKeg(n, mats);
       else if (n.kind === 'crystalSwitch') ref = buildCrystalSwitch(n, mats);
       else if (n.kind === 'brazier') ref = buildBrazier(n, mats);
+      else if (n.kind === 'firePit') ref = buildFirePit(n);
       else if (n.kind === 'eyeSwitch') ref = buildEyeSwitch(n, mats);
       else if (n.kind === 'windVane') ref = buildWindVane(n, mats);
       else if (n.kind === 'bell') ref = buildBell(n, mats);
@@ -773,6 +843,14 @@ export function buildPuzzleVisuals(course, mats) {
         const f = 0.88 + Math.sin(realTime * 15 + i * 2) * 0.16;
         ref.outerFlame.scale.set(1, f, 1);
         ref.innerFlame.scale.set(1, 0.9 + f * 0.15, 1);
+      } else if (ref.kind === 'firePit') {
+        for (const fl of ref.flames) {
+          const sy = 0.84 + Math.sin(realTime * 16 + fl.phase) * 0.22;
+          const sx = 0.92 + Math.cos(realTime * 11 + fl.phase) * 0.1;
+          fl.mesh.scale.set(sx, sy, sx);
+        }
+        ref.ringMat.opacity = 0.45 + Math.sin(realTime * 5 + i) * 0.2;
+        ref.light.intensity = 2.1 + Math.sin(realTime * 14 + i) * 0.45;
       } else if (ref.kind === 'eyeSwitch') {
         ref.eyeBall.position.y = 0.56 + Math.sin(realTime * 2.8) * 0.04;
       } else if (ref.kind === 'windVane') {

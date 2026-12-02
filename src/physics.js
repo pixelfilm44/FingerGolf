@@ -194,6 +194,8 @@ export class GolfPhysics {
     this.destroyedMovers = new Set();
     this.activeFallingObstacles = new Set();
     this.destroyedFallingObstacles = new Set();
+    this.pirates = [];
+    this.throwState = null;
 
     // Stuck-in-mechanism detection state
     this.mechPinchTimer = 0;
@@ -269,6 +271,25 @@ export class GolfPhysics {
     this.destroyedMovers.clear();
     this.activeFallingObstacles.clear();
     this.destroyedFallingObstacles.clear();
+    this.throwState = null;
+    this.pirates = (course.pirates || []).map((p, idx) => ({
+      homeX: p.x,
+      homeY: p.y ?? 0,
+      homeZ: p.z,
+      x: p.x,
+      y: p.y ?? 0,
+      z: p.z,
+      r: p.r ?? 0.34,
+      speed: p.speed ?? 0.85,
+      aggroRadius: p.aggroRadius ?? 7.2,
+      yaw: 0,
+      curSpeed: 0,
+      chasing: false,
+      state: 'active', // 'active' | 'knocked'
+      throwCooldown: 0,
+      throwAnim: 0,
+      patrolPhase: idx * 2.1,
+    }));
     this.clearMechanismTracking();
   }
 
@@ -352,6 +373,29 @@ export class GolfPhysics {
       return this.slowMoFactor;
     }
 
+    if (this.state === 'thrown' && this.throwState) {
+      const ts = this.throwState;
+      ts.elapsed += clampedDt;
+      const u = Math.min(1, ts.elapsed / ts.duration);
+      this.pos.lerpVectors(ts.start, ts.end, u);
+      this.pos.y += Math.sin(u * Math.PI) * ts.arcHeight;
+      this.rollSoundSpeed = 0;
+      this.updatePirates(scaledDt);
+      if (u >= 1) {
+        this.pos.copy(ts.end);
+        this.vel.set(0, 0, 0);
+        this.spinY = 0;
+        this.grounded = true;
+        this.state = 'ready';
+        this.lastSafePos.copy(ts.end);
+        this.restAnchor.copy(ts.end);
+        this.restTimer = 0;
+        this.throwState = null;
+        this.cb.onRecovered?.();
+      }
+      return this.slowMoFactor;
+    }
+
     if (this.state === 'sunk') {
       this.sunkTimer += clampedDt;
       const cup = this.course.cup;
@@ -373,6 +417,10 @@ export class GolfPhysics {
 
     const hSpeed = Math.hypot(this.vel.x, this.vel.z);
     this.rollSoundSpeed = this.grounded && this.state === 'moving' ? hSpeed : 0;
+
+    if (this.pirates.length > 0 && (this.state === 'ready' || this.state === 'moving')) {
+      this.updatePirates(scaledDt);
+    }
 
     return this.slowMoFactor;
   }
@@ -947,6 +995,14 @@ export class GolfPhysics {
             if (this.bounceOffCircle(n.x, n.z, physDist, 0.92)) anyHit = true;
           }
         }
+      } else if (n.kind === 'firePit') {
+        // Pass-through ground fire pit: rolling through it ignites the ball without bouncing!
+        if (dist < triggerDist) {
+          if (this.ballElement !== 'fire') {
+            this.ballElement = 'fire';
+            this.cb.onBallElement?.('fire', nodePos);
+          }
+        }
       } else if (n.kind === 'brazier') {
         const isLit = this.activatedNodes.has(i);
         if (dist < triggerDist) {
@@ -955,7 +1011,7 @@ export class GolfPhysics {
               this.ballElement = 'fire';
               this.cb.onBallElement?.('fire', nodePos);
             }
-          } else if (this.ballElement === 'fire' || isMagic) {
+          } else if (this.ballElement === 'fire') {
             this.activatedNodes.add(i);
             this.cb.onPuzzleNode?.(i, n, nodePos, { type: 'brazier' });
             this.checkGroupComplete(n.group, 'brazier', n.action, nodePos);
@@ -1594,5 +1650,190 @@ export class GolfPhysics {
       return { impactSpeed: 0, penetration };
     }
     return null;
+  }
+
+  /** Pick a guaranteed walkable on-course spot far away from the cup for a pirate throw */
+  findFarOnCoursePoint() {
+    const cup = this.course.cup;
+    const tee = this.course.tee;
+    let best = null;
+    let bestScore = -1;
+
+    for (const s of this.course.surfaces) {
+      if (s.type === 'water') continue;
+      const margin = 0.65;
+      const halfW = s.w * 0.5 - margin;
+      const halfD = s.d * 0.5 - margin;
+      if (halfW <= 0 || halfD <= 0) continue;
+
+      const step = 0.85;
+      for (let gx = s.x - halfW; gx <= s.x + halfW; gx += step) {
+        for (let gz = s.z - halfD; gz <= s.z + halfD; gz += step) {
+          const hit = this.sampleSurface(gx, gz, (s.y0 + s.y1) * 0.5 + BALL_RADIUS);
+          if (!hit || hit.surf.type === 'water') continue;
+          // Ensure surrounding 4 neighbors are also walkable (safe margin from ledges/water)
+          const safeMargin = 0.42;
+          if (
+            !this.sampleSurface(gx + safeMargin, gz, hit.y + BALL_RADIUS) ||
+            !this.sampleSurface(gx - safeMargin, gz, hit.y + BALL_RADIUS) ||
+            !this.sampleSurface(gx, gz + safeMargin, hit.y + BALL_RADIUS) ||
+            !this.sampleSurface(gx, gz - safeMargin, hit.y + BALL_RADIUS)
+          ) {
+            continue;
+          }
+          // Avoid landing right on a bumper or pirate
+          let blocked = false;
+          for (const b of this.course.bumpers || []) {
+            if (Math.hypot(gx - b.x, gz - b.z) < b.r + 0.5) {
+              blocked = true;
+              break;
+            }
+          }
+          if (blocked) continue;
+
+          const distFromCup = Math.hypot(gx - cup.x, gz - cup.z);
+          const distFromBall = Math.hypot(gx - this.pos.x, gz - this.pos.z);
+          if (distFromBall < 2.2) continue;
+
+          // Score strongly favors far from the cup, with slight randomness so throws feel lively
+          const score = distFromCup + Math.random() * 1.1;
+          if (score > bestScore) {
+            bestScore = score;
+            best = new THREE.Vector3(gx, hit.y + BALL_RADIUS, gz);
+          }
+        }
+      }
+    }
+
+    return best || new THREE.Vector3(tee.x, tee.y + BALL_RADIUS, tee.z);
+  }
+
+  /** Update cute mini-pirate guards: patrol/chase, knockdown on ball hit, or grab & throw */
+  updatePirates(dt) {
+    if (!this.pirates || this.pirates.length === 0) return;
+    const hSpeed = Math.hypot(this.vel.x, this.vel.z);
+    const cup = this.course.cup;
+
+    for (let i = 0; i < this.pirates.length; i++) {
+      const p = this.pirates[i];
+      if (p.state === 'knocked') continue;
+
+      if (p.throwCooldown > 0) p.throwCooldown = Math.max(0, p.throwCooldown - dt);
+      if (p.throwAnim > 0) p.throwAnim = Math.max(0, p.throwAnim - dt);
+
+      const dx = this.pos.x - p.x;
+      const dz = this.pos.z - p.z;
+      const dist = Math.hypot(dx, dz);
+      const dy = Math.abs(this.pos.y - (p.y + BALL_RADIUS));
+      const hitDist = p.r + BALL_RADIUS;
+
+      // 1. Moving ball hits pirate -> knock pirate over & disappear!
+      if (
+        this.state === 'moving' &&
+        (hSpeed > 0.65 || this.activeBallType === 'cannon') &&
+        dist < hitDist &&
+        dy < 0.78
+      ) {
+        p.state = 'knocked';
+        p.curSpeed = 0;
+        if (this.activeBallType !== 'cannon' && dist > 1e-4) {
+          this.bounceOffCircle(p.x, p.z, hitDist, 0.55);
+        }
+        this.cb.onPirateKnocked?.(i, new THREE.Vector3(p.x, p.y + 0.35, p.z));
+        continue;
+      }
+
+      // 2. Upright pirate reaches resting/slow ball -> grab & chuck it far from the cup!
+      if (
+        p.throwCooldown <= 0 &&
+        !this.throwState &&
+        (this.state === 'ready' || (this.state === 'moving' && hSpeed <= 0.65)) &&
+        dist < hitDist + 0.1 &&
+        dy < 0.68
+      ) {
+        const target = this.findFarOnCoursePoint();
+        const throwDist = this.pos.distanceTo(target);
+        this.state = 'thrown';
+        this.vel.set(0, 0, 0);
+        this.spinY = 0;
+        this.throwState = {
+          start: this.pos.clone(),
+          end: target.clone(),
+          elapsed: 0,
+          duration: 0.92,
+          arcHeight: Math.min(4.2, 2.2 + throwDist * 0.15),
+        };
+        p.throwCooldown = 2.8;
+        p.throwAnim = 0.55;
+        p.curSpeed = 0;
+        p.chasing = false;
+        p.yaw = Math.atan2(target.x - p.x, target.z - p.z);
+        this.cb.onPirateThrow?.(i, this.pos.clone(), target.clone());
+        continue;
+      }
+
+      // 3. Movement AI: slowly waddle toward the ball when nearby, otherwise patrol home post
+      const canChase =
+        (this.state === 'ready' || this.state === 'moving') &&
+        p.throwCooldown <= 0 &&
+        dist < p.aggroRadius &&
+        dy < 1.1;
+
+      p.chasing = canChase;
+      let targetX;
+      let targetZ;
+      let moveSpeed;
+
+      if (canChase) {
+        targetX = this.pos.x;
+        targetZ = this.pos.z;
+        moveSpeed = p.speed;
+      } else {
+        p.patrolPhase += dt * 0.9;
+        targetX = p.homeX + Math.cos(p.patrolPhase) * 0.65;
+        targetZ = p.homeZ + Math.sin(p.patrolPhase) * 0.65;
+        moveSpeed = 0.42;
+      }
+
+      const tx = targetX - p.x;
+      const tz = targetZ - p.z;
+      const tDist = Math.hypot(tx, tz);
+      if (tDist > 0.06) {
+        const stepLen = Math.min(tDist, moveSpeed * dt);
+        const vx = (tx / tDist) * stepLen;
+        const vz = (tz / tDist) * stepLen;
+
+        const tryMove = (nx, nz) => {
+          if (Math.hypot(nx - cup.x, nz - cup.z) < 0.56) return null;
+          const hit = this.sampleSurface(nx, nz, p.y + BALL_RADIUS);
+          if (!hit || hit.surf.type === 'water') return null;
+          if (Math.abs(hit.y - p.y) > 0.25) return null;
+          return hit.y;
+        };
+
+        let nextY = tryMove(p.x + vx, p.z + vz);
+        if (nextY !== null) {
+          p.x += vx;
+          p.z += vz;
+          p.y = nextY;
+          p.curSpeed = moveSpeed;
+          p.yaw = Math.atan2(vx, vz);
+        } else if ((nextY = tryMove(p.x + vx, p.z)) !== null) {
+          p.x += vx;
+          p.y = nextY;
+          p.curSpeed = moveSpeed * 0.7;
+          p.yaw = Math.atan2(vx, 0);
+        } else if ((nextY = tryMove(p.x, p.z + vz)) !== null) {
+          p.z += vz;
+          p.y = nextY;
+          p.curSpeed = moveSpeed * 0.7;
+          p.yaw = Math.atan2(0, vz);
+        } else {
+          p.curSpeed = 0;
+        }
+      } else {
+        p.curSpeed = 0;
+      }
+    }
   }
 }

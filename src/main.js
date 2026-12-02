@@ -293,11 +293,11 @@ let magicParticleAcc = 0;
 let elementParticleAcc = 0;
 let shakeIntensity = 0;
 
-// Special Pirate Balls Inventory (per-voyage, single-use once unlocked!)
+// Special Pirate Balls Inventory (per-voyage, each lasts for 1 full hole once fired!)
 let specialBalls = {
-  curve: 'locked',  // 'locked' | 'ready' | 'used'
-  cannon: 'locked', // 'locked' | 'ready' | 'used'
-  magic: 'locked',  // 'locked' | 'ready' | 'used'
+  curve: 'locked',  // 'locked' | 'ready' | 'active' | 'used'
+  cannon: 'locked', // 'locked' | 'ready' | 'active' | 'used'
+  magic: 'locked',  // 'locked' | 'ready' | 'active' | 'used'
 };
 let openedChestsByHole = {}; // holeId -> Set<number>
 let armedBall = null;        // null | 'curve' | 'cannon' | 'magic'
@@ -516,8 +516,24 @@ function updateCurveReadout() {
   }
 }
 
+function isSpecialBallAvailable(type) {
+  return specialBalls[type] === 'ready' || specialBalls[type] === 'active';
+}
+
+function consumeActiveSpecialBalls() {
+  for (const key of ['curve', 'cannon', 'magic']) {
+    if (specialBalls[key] === 'active') {
+      specialBalls[key] = 'used';
+      if (armedBall === key) {
+        armedBall = null;
+        swipe.ballMode = 'standard';
+      }
+    }
+  }
+}
+
 function armSpecialBall(type, { silent = false } = {}) {
-  if (type !== null && specialBalls[type] !== 'ready') return;
+  if (type !== null && !isSpecialBallAvailable(type)) return;
   armedBall = type;
   isInventoryOpen = false;
   swipe.ballMode = armedBall || 'standard';
@@ -545,7 +561,7 @@ function updateSpecialHud() {
   ballInventoryDrawer.classList.toggle('hidden', !showInventory || !isInventoryOpen);
 
   // Count available special balls for badge
-  const readyCount = Object.values(specialBalls).filter((s) => s === 'ready').length;
+  const readyCount = Object.values(specialBalls).filter((s) => s === 'ready' || s === 'active').length;
   invCountBadge.textContent = String(readyCount);
   invCountBadge.classList.toggle('hidden', readyCount === 0);
 
@@ -554,18 +570,19 @@ function updateSpecialHud() {
   btnBallInventory.classList.toggle('armed-cannon', armedBall === 'cannon');
   btnBallInventory.classList.toggle('armed-magic', armedBall === 'magic');
 
+  const armedSub = armedBall && specialBalls[armedBall] === 'active' ? 'THIS HOLE' : 'ARMED';
   if (armedBall === 'curve') {
     invToggleOrb.className = 'sp-orb sp-orb-curve';
     invToggleLabel.textContent = 'CURVE';
-    invToggleSub.textContent = 'ARMED';
+    invToggleSub.textContent = armedSub;
   } else if (armedBall === 'cannon') {
     invToggleOrb.className = 'sp-orb sp-orb-cannon';
     invToggleLabel.textContent = 'CANNON';
-    invToggleSub.textContent = 'ARMED';
+    invToggleSub.textContent = armedSub;
   } else if (armedBall === 'magic') {
     invToggleOrb.className = 'sp-orb sp-orb-magic';
     invToggleLabel.textContent = 'MAGIC';
-    invToggleSub.textContent = 'ARMED';
+    invToggleSub.textContent = armedSub;
   } else {
     invToggleOrb.className = 'sp-orb sp-orb-bag';
     invToggleLabel.textContent = 'BALLS';
@@ -583,17 +600,18 @@ function updateSpecialHud() {
     const st = specialBalls[key];
     const isLocked = st === 'locked';
     const isUsed = st === 'used';
-    const isReady = st === 'ready';
-    const isArmed = armedBall === key && isReady;
+    const isActive = st === 'active';
+    const isAvailable = st === 'ready' || isActive;
+    const isArmed = armedBall === key && isAvailable;
 
     btn.classList.toggle('hidden', isLocked);
     if (!isLocked) unlockedCount++;
 
     btn.classList.toggle('used', isUsed);
-    btn.classList.toggle('ready', isReady && !isArmed);
+    btn.classList.toggle('ready', isAvailable && !isArmed);
     btn.classList.toggle('armed', isArmed);
-    btn.disabled = !isReady;
-    badge.textContent = isUsed ? 'USED' : isArmed ? 'ARMED' : '1 LEFT';
+    btn.disabled = !isAvailable;
+    badge.textContent = isUsed ? 'USED' : isArmed ? (isActive ? 'THIS HOLE' : 'ARMED') : isActive ? 'THIS HOLE' : '1 HOLE';
   }
   invEmptyState.classList.toggle('hidden', unlockedCount > 0);
 
@@ -822,7 +840,7 @@ const physics = new GolfPhysics({
     if (element === 'fire') {
       audio.playBrazierLight();
       particles.emitFireTrail(pos);
-      showToast('🔥 Fire Ball! Roll past unlit Braziers!', 1400, 'gold');
+      showToast('🔥 Fire Ball! Light the unlit torches!', 1400, 'gold');
     } else if (element === 'electric') {
       audio.playLightningCharge();
       particles.emitElectricTrail(pos);
@@ -889,6 +907,19 @@ const physics = new GolfPhysics({
     slowMoVignette.classList.toggle('hidden', !active);
     audio.setSlowMo(active);
   },
+  onPirateKnocked(pirateIdx, pos) {
+    audio.playPirateBonk();
+    particles.emitBumper(pos);
+    shakeIntensity = Math.max(shakeIntensity, 0.1);
+  },
+  onPirateThrow(pirateIdx, fromPos) {
+    audio.playPirateThrow();
+    particles.emitBumper(fromPos);
+    swipe.cancelAim();
+    ballTrailPts.length = 0;
+    shakeIntensity = Math.max(shakeIntensity, 0.12);
+    showToast('🏴‍☠️ Pirate tossed your ball!', 1500, 'info');
+  },
   onHazard(kind, pos) {
     strokesThisHole += 1;
     updateHud();
@@ -941,6 +972,7 @@ const physics = new GolfPhysics({
     }
   },
   onHoleSunk() {
+    consumeActiveSpecialBalls();
     const isHoleInOne = strokesThisHole === 1;
     const underPar = strokesThisHole < currentCourse.par;
     audio.playHoleSunk(isHoleInOne, underPar);
@@ -1045,12 +1077,10 @@ const swipe = new SwipeController(canvas, camera, scene, {
     hasStartedPlaying = true;
     swipe.showTutorialGhost = false;
 
-    // Single-use consumption: once fired, the special ball can no longer be used!
+    // Persist special ball for the rest of this hole until the player sinks it
     if (ballType === 'curve' || ballType === 'cannon' || ballType === 'magic') {
-      specialBalls[ballType] = 'used';
-      armedBall = null;
+      specialBalls[ballType] = 'active';
       isInventoryOpen = false;
-      swipe.ballMode = 'standard';
     }
 
     updateHud();
@@ -1123,6 +1153,9 @@ function updateBestBanner() {
 }
 
 function loadHole(index, instantCam = false) {
+  if (index !== currentHoleIdx) {
+    consumeActiveSpecialBalls();
+  }
   currentHoleIdx = index;
   currentCourse = COURSES[index];
   strokesThisHole = 0;
@@ -1345,17 +1378,17 @@ btnCloseInventory.addEventListener('click', () => {
 });
 
 btnBallCurve.addEventListener('click', () => {
-  if (physics.state !== 'ready' || specialBalls.curve !== 'ready') return;
+  if (physics.state !== 'ready' || !isSpecialBallAvailable('curve')) return;
   armSpecialBall(armedBall === 'curve' ? null : 'curve');
 });
 
 btnBallCannon.addEventListener('click', () => {
-  if (physics.state !== 'ready' || specialBalls.cannon !== 'ready') return;
+  if (physics.state !== 'ready' || !isSpecialBallAvailable('cannon')) return;
   armSpecialBall(armedBall === 'cannon' ? null : 'cannon');
 });
 
 btnBallMagic.addEventListener('click', () => {
-  if (physics.state !== 'ready' || specialBalls.magic !== 'ready') return;
+  if (physics.state !== 'ready' || !isSpecialBallAvailable('magic')) return;
   armSpecialBall(armedBall === 'magic' ? null : 'magic');
 });
 
@@ -1571,6 +1604,7 @@ function animate(now) {
 
   // 3. Animate diorama (water, boost chevrons, windmill/gates/turnstile, falling wreckage, flag), clouds & weather
   currentDiorama?.update(physics.courseTime, realTime, physics.pos, realDt);
+  currentDiorama?.syncPirates(physics.pirates, realTime, realDt);
   clouds.userData.update(realTime);
   skyDome.material.uniforms.uTime.value = realTime;
 
@@ -1721,10 +1755,8 @@ window.__fingerGolf = {
     const effSpin = spinY !== null ? spinY : effType === 'curve' ? swipe.getActiveSpinY() : 0;
     if (!physics.strike(vx, vz, effSpin, 0, strokesThisHole + 1, effType)) return;
     if (effType === 'curve' || effType === 'cannon' || effType === 'magic') {
-      specialBalls[effType] = 'used';
-      armedBall = null;
+      specialBalls[effType] = 'active';
       isInventoryOpen = false;
-      swipe.ballMode = 'standard';
     }
     strokesThisHole += 1;
     updateHud();

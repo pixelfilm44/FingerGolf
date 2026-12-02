@@ -50,7 +50,6 @@ export const COURSES = [
     scenery: [
       { type: 'palm', x: -3.5, y: -0.1, z: -4.1, scale: 1.15, variant: 0 },
       { type: 'palm', x: 3.4, y: -0.1, z: -3.2, scale: 1.0, variant: 1 },
-      { type: 'chest', x: 2.8, y: -0.12, z: -4.8, scale: 1.05, rot: -0.6 },
       { type: 'barrel', x: -3.1, y: -0.12, z: 3.4, scale: 1.05 },
       { type: 'torch', x: -2.6, y: -0.1, z: -4.9, scale: 0.95 },
       { type: 'torch', x: 2.6, y: -0.1, z: 4.5, scale: 0.95 },
@@ -96,7 +95,6 @@ export const COURSES = [
       { type: 'cannon', x: 3.6, y: -0.12, z: 2.2, scale: 1.1, rot: -2.5 },
       { type: 'shipwreck', x: -6.2, y: -0.2, z: -3.6, scale: 0.95, rot: 0.4 },
       { type: 'barrel', x: 0.5, y: -0.12, z: 1.0, scale: 1.0 },
-      { type: 'chest', x: 5.2, y: -0.12, z: 1.1, scale: 1.0, rot: -0.8 },
       { type: 'skullRock', x: -6.0, y: -0.15, z: 3.2, scale: 0.95, rot: 0.9 },
       { type: 'bush', x: 2.6, y: -0.1, z: 4.2, scale: 1.0 },
     ],
@@ -167,7 +165,6 @@ export const COURSES = [
       { type: 'palm', x: -4.2, y: 0.4, z: -5.4, scale: 1.2, variant: 2 },
       { type: 'palm', x: 4.3, y: 0.4, z: -4.5, scale: 1.05, variant: 0 },
       { type: 'palm', x: 3.8, y: -0.05, z: 3.9, scale: 0.95, variant: 1 },
-      { type: 'chest', x: -3.9, y: -0.05, z: 4.2, scale: 1.0, rot: 0.6 },
       { type: 'skullRock', x: -4.2, y: 0.25, z: -1.4, scale: 1.0, rot: 0.8 },
       { type: 'barrel', x: 4.1, y: 0.25, z: -0.8, scale: 1.0 },
       { type: 'torch', x: -3.6, y: 0.45, z: -6.1, scale: 0.9 },
@@ -228,7 +225,6 @@ export const COURSES = [
       { type: 'skullRock', x: 3.6, y: -0.48, z: -0.5, scale: 1.1, rot: -0.8 },
       { type: 'cannon', x: -3.7, y: -0.12, z: 4.9, scale: 1.0, rot: 0.5 },
       { type: 'barrel', x: 3.5, y: -0.12, z: 5.1, scale: 1.0 },
-      { type: 'chest', x: 3.6, y: -0.12, z: -6.4, scale: 1.0, rot: -0.7 },
     ],
   },
 
@@ -284,7 +280,6 @@ export const COURSES = [
       { type: 'barrel', x: 3.6, y: -0.05, z: 4.4, scale: 1.05 },
       { type: 'torch', x: -3.2, y: 0.55, z: -1.3, scale: 0.95 },
       { type: 'torch', x: 3.2, y: 0.55, z: -1.3, scale: 0.95 },
-      { type: 'chest', x: 3.6, y: 0.35, z: -2.9, scale: 0.95, rot: -0.9 },
     ],
   },
 
@@ -369,7 +364,6 @@ export const COURSES = [
       { type: 'cannon', x: -4.7, y: -0.1, z: 0.0, scale: 1.05, rot: 1.5 },
       { type: 'cannon', x: 4.7, y: -0.1, z: 0.0, scale: 1.05, rot: -1.5 },
       { type: 'barrel', x: -4.5, y: -0.1, z: 4.3, scale: 1.05 },
-      { type: 'chest', x: 4.5, y: -0.1, z: 4.2, scale: 1.0, rot: -2.2 },
     ],
   },
 
@@ -505,7 +499,6 @@ export const COURSES = [
       { type: 'palm', x: 5.0, y: 0.1, z: -5.2, scale: 1.1, variant: 0 },
       { type: 'cannon', x: -3.7, y: -0.05, z: 4.8, scale: 1.15, rot: 2.9 },
       { type: 'shipwreck', x: -3.9, y: -0.55, z: -0.4, scale: 1.05, rot: 0.9 },
-      { type: 'chest', x: 4.8, y: -0.05, z: 4.9, scale: 1.0, rot: -0.8 },
       { type: 'torch', x: -3.2, y: 0.3, z: -2.2, scale: 0.95 },
     ],
   },
@@ -517,7 +510,7 @@ export const COURSES = [
     id: 9,
     name: 'Capstan Courtyard',
     par: 5,
-    hint: 'Roll past the lit Brazier to ignite your ball, then light both unlit Braziers!',
+    hint: 'Roll through the fire pit to ignite your ball, then light both unlit torches!',
     tee: { x: -3.2, y: 0, z: 5.4 },
     cup: { x: 2.3, y: 0.1, z: -7.6, radius: 0.36 },
     camera: { yaw: 0.3, pitch: 0.72, distance: 18.8, target: [-0.3, 0.35, -1.2] },
@@ -558,7 +551,7 @@ export const COURSES = [
       { id: 'h9_barrier', kind: 'barrier', x1: 0.95, z1: -6.0, x2: 3.65, z2: -6.0, y: 0.1, h: 0.68 },
     ],
     puzzleNodes: [
-      { kind: 'brazier', x: -0.2, y: 0.7, z: -2.55, r: 0.55, lit: true, group: 'h9_fire' },
+      { kind: 'firePit', x: -0.2, y: 0.7, z: -2.55, r: 0.68 },
       {
         kind: 'brazier',
         x: 2.85,
@@ -567,7 +560,7 @@ export const COURSES = [
         r: 0.55,
         lit: false,
         group: 'h9_fire',
-        action: { openGateIds: ['h9_barrier'], message: '🔥 All Braziers Lit! Treasure Gate Opened!' },
+        action: { openGateIds: ['h9_barrier'], message: '🔥 All Torches Lit! Treasure Gate Opened!' },
       },
       {
         kind: 'brazier',
@@ -577,7 +570,7 @@ export const COURSES = [
         r: 0.55,
         lit: false,
         group: 'h9_fire',
-        action: { openGateIds: ['h9_barrier'], message: '🔥 All Braziers Lit! Treasure Gate Opened!' },
+        action: { openGateIds: ['h9_barrier'], message: '🔥 All Torches Lit! Treasure Gate Opened!' },
       },
     ],
     runeLines: [
@@ -600,7 +593,6 @@ export const COURSES = [
       { type: 'palm', x: 1.4, y: -0.05, z: 3.8, scale: 1.25, variant: 0 },
       { type: 'palm', x: 5.6, y: -0.05, z: -8.2, scale: 1.1, variant: 1 },
       { type: 'skullRock', x: -3.2, y: -0.42, z: -6.4, scale: 1.25, rot: 0.5 },
-      { type: 'chest', x: 3.6, y: -0.05, z: 4.4, scale: 1.1, rot: -1.0 },
       { type: 'cannon', x: -5.8, y: 0.2, z: -4.2, scale: 1.1, rot: 0.8 },
       { type: 'barrel', x: 5.1, y: 0.25, z: -1.4, scale: 1.05 },
       { type: 'torch', x: -0.5, y: 0.05, z: -9.0, scale: 0.95 },
@@ -642,9 +634,6 @@ export const COURSES = [
       { x1: -2.8, z1: -6.2, x2: 2.8, z2: -6.2, y: 0 },
     ],
     bumpers: [],
-    chests: [
-      { x: -1.5, y: 0, z: 3.4, r: 0.52, item: 'empty', rot: 0.45 },
-    ],
     movers: [
       {
         kind: 'pendulum',
@@ -666,7 +655,6 @@ export const COURSES = [
       { type: 'palm', x: 3.9, y: -0.1, z: -4.6, scale: 1.1, variant: 2 },
       { type: 'anchor', x: -3.4, y: -0.1, z: 3.8, scale: 1.15, rot: 0.5 },
       { type: 'barrel', x: 3.4, y: -0.1, z: 4.2, scale: 1.05 },
-      { type: 'chest', x: 3.7, y: -0.1, z: -5.7, scale: 1.0, rot: -0.8 },
       { type: 'torch', x: -3.2, y: -0.05, z: -5.9, scale: 0.95 },
     ],
   },
@@ -747,7 +735,6 @@ export const COURSES = [
       { type: 'palm', x: -3.2, y: -0.1, z: 4.2, scale: 1.2, variant: 1 },
       { type: 'palm', x: 3.3, y: -0.1, z: -4.2, scale: 1.15, variant: 0 },
       { type: 'cannon', x: -1.6, y: -0.1, z: 3.8, scale: 1.05, rot: 0.4 },
-      { type: 'chest', x: 1.8, y: -0.1, z: -4.2, scale: 1.05, rot: -0.7 },
       { type: 'skullRock', x: 4.9, y: -0.15, z: -3.0, scale: 1.0, rot: -1.0 },
       { type: 'barrel', x: -4.9, y: -0.12, z: 3.1, scale: 1.0 },
       { type: 'torch', x: 0.3, y: -0.1, z: 4.6, scale: 0.9 },
@@ -802,6 +789,9 @@ export const COURSES = [
       { x1: 3.3, z1: -5.2, x2: 3.3, z2: -3.2, y: 0 },
     ],
     bumpers: [],
+    chests: [
+      { x: 2.1, y: 0, z: -4.4, r: 0.52, item: 'empty', rot: -0.55 },
+    ],
     movers: [
       {
         kind: 'gate',
@@ -822,7 +812,6 @@ export const COURSES = [
       { type: 'palm', x: 4.8, y: -0.1, z: 5.4, scale: 1.1, variant: 0 },
       { type: 'skullRock', x: -0.25, y: -0.45, z: 0.0, scale: 1.05, rot: 0.1 },
       { type: 'shipwreck', x: -4.7, y: -0.55, z: 0.4, scale: 1.0, rot: 0.7 },
-      { type: 'chest', x: 4.4, y: -0.1, z: -6.0, scale: 1.0, rot: -1.0 },
       { type: 'barrel', x: -4.4, y: -0.1, z: 5.5, scale: 1.0 },
     ],
   },
@@ -895,7 +884,6 @@ export const COURSES = [
     scenery: [
       { type: 'palm', x: -1.4, y: 0.0, z: 0.2, scale: 1.25, variant: 1 },
       { type: 'cannon', x: -3.4, y: 0.0, z: 0.3, scale: 1.1, rot: 1.6 },
-      { type: 'chest', x: -0.4, y: 0.0, z: 1.2, scale: 1.05, rot: 0.3 },
       { type: 'palm', x: 6.2, y: 0.25, z: -5.2, scale: 1.1, variant: 0 },
       { type: 'barrel', x: -4.8, y: 0.25, z: -4.8, scale: 1.05 },
       { type: 'torch', x: 6.0, y: 0.3, z: 0.2, scale: 0.95 },
@@ -976,7 +964,6 @@ export const COURSES = [
       { type: 'cannon', x: 4.1, y: 0.25, z: -1.2, scale: 1.1, rot: -1.5 },
       { type: 'palm', x: -3.9, y: -0.1, z: -7.8, scale: 1.15, variant: 0 },
       { type: 'palm', x: 3.9, y: -0.1, z: 6.4, scale: 1.1, variant: 2 },
-      { type: 'chest', x: 3.6, y: 0.0, z: -7.8, scale: 1.05, rot: -0.8 },
       { type: 'barrel', x: -3.7, y: -0.1, z: 6.4, scale: 1.05 },
     ],
   },
@@ -1088,7 +1075,6 @@ export const COURSES = [
       { type: 'anchor', x: 3.7, y: -0.1, z: 0.2, scale: 1.15, rot: -0.9 },
       { type: 'torch', x: -3.5, y: -0.05, z: 4.8, scale: 0.95 },
       { type: 'torch', x: 3.5, y: -0.05, z: 4.8, scale: 0.95 },
-      { type: 'chest', x: 3.9, y: -0.1, z: -8.2, scale: 1.0, rot: -0.7 },
       { type: 'skullRock', x: -4.1, y: -0.12, z: 6.2, scale: 1.0, rot: 0.7 },
     ],
   },
@@ -1166,7 +1152,6 @@ export const COURSES = [
       { type: 'palm', x: 5.9, y: -0.1, z: -5.6, scale: 1.1, variant: 2 },
       { type: 'palm', x: -5.8, y: -0.1, z: 5.6, scale: 1.05, variant: 1 },
       { type: 'shipwreck', x: -5.4, y: -0.5, z: -0.5, scale: 1.05, rot: 0.5 },
-      { type: 'chest', x: 5.8, y: -0.1, z: 4.8, scale: 1.0, rot: -0.9 },
       { type: 'torch', x: -4.4, y: -0.05, z: -2.9, scale: 0.95 },
     ],
   },
@@ -1257,7 +1242,6 @@ export const COURSES = [
       { type: 'cannon', x: 4.0, y: -0.05, z: 5.8, scale: 1.1, rot: -0.5 },
       { type: 'torch', x: -3.5, y: 0.55, z: -1.2, scale: 0.95 },
       { type: 'torch', x: 3.5, y: 0.55, z: -1.2, scale: 0.95 },
-      { type: 'chest', x: 4.0, y: 0.35, z: -4.0, scale: 1.0, rot: -1.1 },
       { type: 'barrel', x: -4.0, y: 0.35, z: -3.5, scale: 1.05 },
     ],
   },
@@ -1270,137 +1254,218 @@ export const COURSES = [
   {
     id: 18,
     name: 'The Ghost Galleon',
-    par: 6,
+    par: 8,
     hauntedShip: true,
     cupSealed: true,
-    hint: "Break all 3 emerald Cursed Seals across the haunted decks to unseal the Captain's Cup!",
-    tee: { x: 0, y: 0, z: 10.6 },
-    cup: { x: 0, y: 0.85, z: -10.8, radius: 0.36 },
-    camera: { yaw: 0.24, pitch: 0.72, distance: 21.5, target: [0.0, 0.45, 2.5] },
-    island: { cx: 0.0, cz: -0.2, rx: 6.2, rz: 14.5, baseY: -0.35 },
+    hint: "Break all 4 emerald Cursed Seals across the haunted decks to unseal the Captain's Cup!",
+    tee: { x: 0, y: 0, z: 16.4 },
+    cup: { x: 0, y: 1.5, z: -17.8, radius: 0.36 },
+    camera: { yaw: 0.24, pitch: 0.72, distance: 23.0, target: [0.0, 0.5, 9.5] },
+    island: { cx: 0.0, cz: -0.5, rx: 6.8, rz: 21.5, baseY: -0.35 },
     surfaces: [
       // Stage 1: Aft Cargo Hold (Tee)
-      { type: 'wood', x: 0, z: 8.75, w: 5.6, d: 6.5, y0: 0, y1: 0 },
-      // Stage 2: Mid-Ship Gun Deck + fast timber runner
-      { type: 'wood', x: 0, z: 2.0, w: 6.4, d: 7.0, y0: 0, y1: 0 },
-      { type: 'fast', x: 0, z: 2.0, w: 2.0, d: 5.4, y0: 0, y1: 0 },
-      // Stage 3: Quarterdeck Companionway Ramp
-      { type: 'wood', x: 0, z: -3.0, w: 4.4, d: 3.0, y0: 0.85, y1: 0, slopeAxis: 'z' },
-      // Stage 4: Captain's Quarterdeck (Tapered Ship Bow)
+      { type: 'wood', x: 0, z: 14.75, w: 6.4, d: 6.5, y0: 0, y1: 0 },
+      // Stage 2: Split Twin Gangways over the Flooded Bilge
+      { type: 'water', x: 0, z: 8.0, w: 2.2, d: 7.0, y0: -0.22, y1: -0.22 },
+      { type: 'wood', x: -2.15, z: 8.0, w: 2.1, d: 7.0, y0: 0, y1: 0 },
+      { type: 'boost', x: -2.15, z: 8.0, w: 1.2, d: 3.4, y0: 0, y1: 0, boostDir: [0, -1], boostForce: 11.0 },
+      { type: 'wood', x: 2.15, z: 8.0, w: 2.1, d: 7.0, y0: 0, y1: 0 },
+      { type: 'sand', x: 2.15, z: 6.6, w: 1.6, d: 2.2, y0: 0, y1: 0 },
+      // Stage 3: Main Gun Deck + fast timber center runner
+      { type: 'wood', x: 0, z: 0.5, w: 7.2, d: 8.0, y0: 0, y1: 0 },
+      { type: 'fast', x: 0, z: 0.5, w: 2.2, d: 6.2, y0: 0, y1: 0 },
+      // Stage 4: Mid-Ship Companionway Ramp (0 -> 0.9)
+      { type: 'wood', x: 0, z: -5.0, w: 4.6, d: 3.0, y0: 0.9, y1: 0, slopeAxis: 'z' },
+      // Stage 5: Upper Foredeck & Swinging Anchor Alley (y = 0.9)
+      { type: 'wood', x: 0, z: -9.5, w: 6.8, d: 6.0, y0: 0.9, y1: 0.9 },
+      { type: 'sand', x: -2.1, z: -8.2, w: 1.7, d: 2.2, y0: 0.9, y1: 0.9 },
+      // Stage 5b: Quarterdeck Stair Ramp (0.9 -> 1.5)
+      { type: 'wood', x: 0, z: -13.5, w: 3.8, d: 2.0, y0: 1.5, y1: 0.9, slopeAxis: 'z' },
+      // Stage 6: Captain's Bow Sanctuary (Tapered Ship Prow, y = 1.5)
       {
         type: 'green',
         x: 0,
-        z: -8.5,
-        w: 6.0,
-        d: 8.0,
-        y0: 0.85,
-        y1: 0.85,
+        z: -17.0,
+        w: 6.4,
+        d: 5.0,
+        y0: 1.5,
+        y1: 1.5,
         poly: [
-          [-3.0, -4.5],
-          [3.0, -4.5],
-          [3.0, -10.5],
-          [1.5, -12.5],
-          [-1.5, -12.5],
-          [-3.0, -10.5],
+          [-3.2, -14.5],
+          [3.2, -14.5],
+          [3.2, -17.5],
+          [1.5, -19.5],
+          [-1.5, -19.5],
+          [-3.2, -17.5],
         ],
       },
     ],
     walls: [
-      // Aft Cargo Hold gunwales
-      { x1: -2.8, z1: 12.0, x2: 2.8, z2: 12.0, y: 0 },
-      { x1: -2.8, z1: 12.0, x2: -2.8, z2: 5.5, y: 0 },
-      { x1: 2.8, z1: 12.0, x2: 2.8, z2: 5.5, y: 0 },
-      // Step-out shoulders to Gun Deck
-      { x1: -2.8, z1: 5.5, x2: -3.2, z2: 5.5, y: 0 },
-      { x1: 2.8, z1: 5.5, x2: 3.2, z2: 5.5, y: 0 },
-      // Mid Gun Deck gunwales
-      { x1: -3.2, z1: 5.5, x2: -3.2, z2: -1.5, y: 0 },
-      { x1: 3.2, z1: 5.5, x2: 3.2, z2: -1.5, y: 0 },
-      // Step-in bulkheads to Companionway Ramp
-      { x1: -3.2, z1: -1.5, x2: -2.2, z2: -1.5, y: 0 },
-      { x1: 3.2, z1: -1.5, x2: 2.2, z2: -1.5, y: 0 },
-      // Companionway Ramp tall timber walls
-      { x1: -2.2, z1: -1.5, x2: -2.2, z2: -4.5, y: 0, h: 1.35 },
-      { x1: 2.2, z1: -1.5, x2: 2.2, z2: -4.5, y: 0, h: 1.35 },
-      // Quarterdeck entry shoulders
-      { x1: -3.0, z1: -4.5, x2: -2.2, z2: -4.5, y: 0.85 },
-      { x1: 2.2, z1: -4.5, x2: 3.0, z2: -4.5, y: 0.85 },
-      // Captain's Quarterdeck gunwales + bouncy tapered bow timbers
-      { x1: -3.0, z1: -4.5, x2: -3.0, z2: -10.5, y: 0.85 },
-      { x1: 3.0, z1: -4.5, x2: 3.0, z2: -10.5, y: 0.85 },
-      { x1: -3.0, z1: -10.5, x2: -1.5, z2: -12.5, y: 0.85, bouncy: true },
-      { x1: 3.0, z1: -10.5, x2: 1.5, z2: -12.5, y: 0.85, bouncy: true },
-      { x1: -1.5, z1: -12.5, x2: 1.5, z2: -12.5, y: 0.85 },
+      // Aft Cargo Hold & Twin Gangways outer gunwales
+      { x1: -3.2, z1: 18.0, x2: 3.2, z2: 18.0, y: 0 },
+      { x1: -3.2, z1: 18.0, x2: -3.2, z2: 4.5, y: 0 },
+      { x1: 3.2, z1: 18.0, x2: 3.2, z2: 4.5, y: 0 },
+      // Step-out shoulders to Main Gun Deck
+      { x1: -3.2, z1: 4.5, x2: -3.6, z2: 4.5, y: 0 },
+      { x1: 3.2, z1: 4.5, x2: 3.6, z2: 4.5, y: 0 },
+      // Main Gun Deck gunwales
+      { x1: -3.6, z1: 4.5, x2: -3.6, z2: -3.5, y: 0 },
+      { x1: 3.6, z1: 4.5, x2: 3.6, z2: -3.5, y: 0 },
+      // Step-in bulkheads to Mid-Ship Companionway Ramp
+      { x1: -3.6, z1: -3.5, x2: -2.3, z2: -3.5, y: 0 },
+      { x1: 3.6, z1: -3.5, x2: 2.3, z2: -3.5, y: 0 },
+      // Mid-Ship Companionway Ramp tall timber walls
+      { x1: -2.3, z1: -3.5, x2: -2.3, z2: -6.5, y: 0, h: 1.4 },
+      { x1: 2.3, z1: -3.5, x2: 2.3, z2: -6.5, y: 0, h: 1.4 },
+      // Upper Foredeck entry shoulders
+      { x1: -3.4, z1: -6.5, x2: -2.3, z2: -6.5, y: 0.9 },
+      { x1: 2.3, z1: -6.5, x2: 3.4, z2: -6.5, y: 0.9 },
+      // Upper Foredeck gunwales
+      { x1: -3.4, z1: -6.5, x2: -3.4, z2: -12.5, y: 0.9 },
+      { x1: 3.4, z1: -6.5, x2: 3.4, z2: -12.5, y: 0.9 },
+      // Step-in bulkheads to Quarterdeck Stair Ramp
+      { x1: -3.4, z1: -12.5, x2: -1.9, z2: -12.5, y: 0.9 },
+      { x1: 3.4, z1: -12.5, x2: 1.9, z2: -12.5, y: 0.9 },
+      // Quarterdeck Stair Ramp walls
+      { x1: -1.9, z1: -12.5, x2: -1.9, z2: -14.5, y: 0.9, h: 1.1 },
+      { x1: 1.9, z1: -12.5, x2: 1.9, z2: -14.5, y: 0.9, h: 1.1 },
+      // Captain's Bow Sanctuary entry shoulders
+      { x1: -3.2, z1: -14.5, x2: -1.9, z2: -14.5, y: 1.5 },
+      { x1: 1.9, z1: -14.5, x2: 3.2, z2: -14.5, y: 1.5 },
+      // Captain's Bow Sanctuary gunwales + bouncy tapered bow timbers
+      { x1: -3.2, z1: -14.5, x2: -3.2, z2: -17.5, y: 1.5 },
+      { x1: 3.2, z1: -14.5, x2: 3.2, z2: -17.5, y: 1.5 },
+      { x1: -3.2, z1: -17.5, x2: -1.5, z2: -19.5, y: 1.5, bouncy: true },
+      { x1: 3.2, z1: -17.5, x2: 1.5, z2: -19.5, y: 1.5, bouncy: true },
+      { x1: -1.5, z1: -19.5, x2: 1.5, z2: -19.5, y: 1.5 },
     ],
-    bumpers: [],
+    bumpers: [
+      { x: -1.35, y: 0, z: 13.8, r: 0.42, bounce: 1.4 },
+      { x: 1.35, y: 0, z: 13.8, r: 0.42, bounce: 1.4 },
+      { x: 2.0, y: 0.9, z: -11.0, r: 0.44, bounce: 1.4 },
+      { x: -1.45, y: 1.5, z: -16.0, r: 0.42, bounce: 1.4 },
+      { x: 1.45, y: 1.5, z: -16.0, r: 0.42, bounce: 1.4 },
+    ],
     puzzleNodes: [
       {
         kind: 'cursedSeal',
-        x: -1.75,
+        x: -2.2,
         y: 0,
-        z: 7.6,
+        z: 14.4,
         r: 0.5,
         group: 'h18_seals',
-        action: { unsealCup: true, message: "👻 All 3 Cursed Seals Broken! Captain's Cup Unsealed!" },
+        action: { unsealCup: true, message: "👻 All 4 Cursed Seals Broken! Captain's Cup Unsealed!" },
       },
       {
         kind: 'cursedSeal',
-        x: 2.05,
+        x: 2.15,
         y: 0,
-        z: 0.2,
+        z: 9.6,
         r: 0.5,
         group: 'h18_seals',
-        action: { unsealCup: true, message: "👻 All 3 Cursed Seals Broken! Captain's Cup Unsealed!" },
+        action: { unsealCup: true, message: "👻 All 4 Cursed Seals Broken! Captain's Cup Unsealed!" },
       },
       {
         kind: 'cursedSeal',
-        x: -1.75,
-        y: 0.85,
-        z: -6.5,
+        x: -2.6,
+        y: 0,
+        z: 0.4,
         r: 0.5,
         group: 'h18_seals',
-        action: { unsealCup: true, message: "👻 All 3 Cursed Seals Broken! Captain's Cup Unsealed!" },
+        action: { unsealCup: true, message: "👻 All 4 Cursed Seals Broken! Captain's Cup Unsealed!" },
+      },
+      {
+        kind: 'cursedSeal',
+        x: 2.4,
+        y: 0.9,
+        z: -8.2,
+        r: 0.5,
+        group: 'h18_seals',
+        action: { unsealCup: true, message: "👻 All 4 Cursed Seals Broken! Captain's Cup Unsealed!" },
       },
     ],
     runeLines: [
-      { color: '#2dd4bf', points: [[-1.75, 0, 7.6], [0, 0, 5.5], [2.05, 0, 0.2], [0, 0, -1.5], [0, 0.85, -4.5], [-1.75, 0.85, -6.5], [0, 0.85, -10.8]] },
+      {
+        color: '#2dd4bf',
+        points: [
+          [-2.2, 0, 14.4],
+          [0, 0, 12.0],
+          [2.15, 0, 9.6],
+          [2.15, 0, 4.5],
+          [-2.6, 0, 0.4],
+          [0, 0, -3.5],
+          [0, 0.9, -6.5],
+          [2.4, 0.9, -8.2],
+          [0, 0.9, -12.5],
+          [0, 1.5, -14.5],
+          [0, 1.5, -17.8],
+        ],
+      },
     ],
     movers: [
       {
         kind: 'gate',
-        x1: -1.65,
-        z1: 1.2,
-        x2: 1.65,
-        z2: 1.2,
+        x1: -2.0,
+        z1: 2.2,
+        x2: 2.0,
+        z2: 2.2,
         y: 0,
-        w: 1.35,
+        w: 1.45,
         d: 0.36,
         h: 0.56,
         freq: 1.15,
         phase: 0,
       },
+      {
+        kind: 'turnstile',
+        x: 0,
+        y: 0,
+        z: -1.2,
+        len: 1.75,
+        thick: 0.26,
+        h: 0.55,
+        omega: 1.15,
+      },
+      {
+        kind: 'pendulum',
+        x: 0,
+        y: 0.9,
+        z: -9.5,
+        axis: 'x',
+        pivotHeight: 2.65,
+        armLen: 2.38,
+        bobRadius: 0.44,
+        maxAngle: 0.88,
+        freq: 1.5,
+        phase: 0.5,
+        frameSpan: 3.2,
+      },
     ],
-    // Staggered haunted ship wreckage that crashes onto the deck after each stroke!
-    // Guaranteed >= 1.4u clear path through every section even when all 8 have fallen.
+    // Staggered haunted ship wreckage that crashes onto the decks after each stroke!
+    // Guaranteed >= 1.5u clear path through every section even when all 12 have fallen.
     fallingObstacles: [
-      { kind: 'barrel', label: 'Rum Barrels', x: -1.1, y: 0, z: 6.2, r: 0.52 },
-      { kind: 'beam', label: 'Mast Beam', x1: 0.45, z1: 3.6, x2: 2.55, z2: 2.2, y: 0, thick: 0.34, h: 0.52 },
-      { kind: 'crate', label: 'Cursed Crate', x: -1.35, y: 0, z: -0.2, w: 1.3, d: 1.1, h: 0.72 },
-      { kind: 'keg', label: 'Powder Keg', x: 1.0, y: 0.85, z: -6.0, r: 0.48, bounce: 1.35 },
-      { kind: 'beam', label: 'Broken Spar', x1: -2.6, z1: -7.7, x2: -0.55, z2: -6.9, y: 0.85, thick: 0.34, h: 0.52 },
-      { kind: 'crate', label: 'Cargo Crate', x: 1.4, y: 0, z: 7.4, w: 1.2, d: 1.05, h: 0.72 },
-      { kind: 'barrel', label: 'Grog Barrels', x: 0.0, y: 0.85, z: -8.6, r: 0.5 },
-      { kind: 'keg', label: 'Powder Keg', x: -1.45, y: 0, z: 3.4, r: 0.46, bounce: 1.35 },
+      { kind: 'barrel', label: 'Rum Barrels', x: -1.1, y: 0, z: 12.2, r: 0.48 },
+      { kind: 'beam', label: 'Mast Beam', x1: 0.85, z1: 3.8, x2: 2.85, z2: 2.8, y: 0, thick: 0.34, h: 0.52 },
+      { kind: 'crate', label: 'Cursed Crate', x: -1.8, y: 0, z: -2.4, w: 1.2, d: 1.0, h: 0.72 },
+      { kind: 'keg', label: 'Powder Keg', x: 1.2, y: 0.9, z: -7.2, r: 0.46, bounce: 1.35 },
+      { kind: 'beam', label: 'Broken Spar', x1: -2.8, z1: -11.4, x2: -0.9, z2: -10.5, y: 0.9, thick: 0.34, h: 0.52 },
+      { kind: 'barrel', label: 'Grog Barrels', x: 0.0, y: 1.5, z: -15.4, r: 0.46 },
+      { kind: 'crate', label: 'Cargo Crate', x: 1.85, y: 0, z: 15.2, w: 1.15, d: 1.0, h: 0.72 },
+      { kind: 'keg', label: 'Powder Keg', x: -1.9, y: 0, z: 3.4, r: 0.46, bounce: 1.35 },
+      { kind: 'barrel', label: 'Salt Barrels', x: 2.2, y: 0, z: -0.4, r: 0.48 },
+      { kind: 'crate', label: 'Gunner Crate', x: -0.95, y: 0.9, z: -7.1, w: 1.1, d: 0.95, h: 0.72 },
+      { kind: 'keg', label: 'Powder Keg', x: 1.7, y: 0, z: 12.4, r: 0.46, bounce: 1.35 },
+      { kind: 'beam', label: 'Yardarm Timber', x1: 0.9, z1: -16.8, x2: 2.55, z2: -17.4, y: 1.5, thick: 0.32, h: 0.5 },
     ],
     scenery: [
-      { type: 'cannon', x: -3.9, y: 0.05, z: 3.2, scale: 1.05, rot: 1.55 },
-      { type: 'cannon', x: 3.9, y: 0.05, z: 0.4, scale: 1.05, rot: -1.55 },
-      { type: 'barrel', x: -3.7, y: 0.0, z: 9.2, scale: 1.05 },
-      { type: 'chest', x: 3.8, y: 0.85, z: -9.8, scale: 1.05, rot: -1.1 },
-      { type: 'chest', x: -3.8, y: 0.85, z: -9.8, scale: 1.05, rot: 1.1 },
-      { type: 'skullRock', x: 0, y: 0.85, z: -13.6, scale: 0.95, rot: 0 },
-      { type: 'shipwreck', x: -4.6, y: -0.35, z: -2.6, scale: 1.1, rot: 0.3 },
-      { type: 'shipwreck', x: 4.6, y: -0.35, z: 6.4, scale: 1.0, rot: -0.4 },
+      { type: 'cannon', x: -4.2, y: 0.05, z: 3.0, scale: 1.05, rot: 1.55 },
+      { type: 'cannon', x: 4.2, y: 0.05, z: -0.6, scale: 1.05, rot: -1.55 },
+      { type: 'cannon', x: -4.0, y: 0.95, z: -8.6, scale: 1.0, rot: 1.55 },
+      { type: 'cannon', x: 4.0, y: 0.95, z: -10.6, scale: 1.0, rot: -1.55 },
+      { type: 'barrel', x: -4.1, y: 0.0, z: 14.8, scale: 1.05 },
+      { type: 'skullRock', x: 0, y: 1.5, z: -20.6, scale: 0.95, rot: 0 },
+      { type: 'shipwreck', x: -5.0, y: -0.35, z: 8.2, scale: 1.1, rot: 0.3 },
+      { type: 'shipwreck', x: 5.0, y: -0.35, z: -4.8, scale: 1.05, rot: -0.4 },
     ],
   },
 ];
@@ -1422,8 +1487,8 @@ const VOYAGE_WEATHER = {
   6:  { timeOfDay: 'morning',  condition: 'clear',  icon: '☀️', label: 'Sunlit Morning',   rain: 0.0,  lightning: false, wind: { x: 0,    z: 0,     mph: 0 } },
   7:  { timeOfDay: 'sunset',   condition: 'breezy', icon: '🌅', label: 'Golden Sunset',    rain: 0.0,  lightning: false, wind: { x: 0.9,  z: 0.35,  mph: 9 } },
   8:  { timeOfDay: 'sunset',   condition: 'windy',  icon: '🌅', label: 'Sunset Gale',      rain: 0.0,  lightning: false, wind: { x: -1,   z: -0.2,  mph: 13 } },
-  9:  { timeOfDay: 'sunset',   condition: 'rain',   icon: '🌦️', label: 'Dusk Sunshower',   rain: 0.55, lightning: false, wind: { x: 0.75, z: -0.65, mph: 10 } },
-  10: { timeOfDay: 'overcast', condition: 'rain',   icon: '🌧️', label: 'Harbor Downpour',  rain: 0.78, lightning: false, wind: { x: -0.9, z: 0.3,   mph: 10 } },
+  9:  { timeOfDay: 'sunset',   condition: 'breezy', icon: '🌅', label: 'Amber Dusk',       rain: 0.0,  lightning: false, wind: { x: 0.75, z: -0.65, mph: 10 } },
+  10: { timeOfDay: 'morning',  condition: 'breezy', icon: '⛅', label: 'Harbor Breeze',    rain: 0.0,  lightning: false, wind: { x: -0.9, z: 0.3,   mph: 10 } },
   11: { timeOfDay: 'overcast', condition: 'storm',  icon: '⛈️', label: 'Thunder Squall',   rain: 0.85, lightning: true,  wind: { x: 0.85, z: -0.5,  mph: 9 } },
   12: { timeOfDay: 'overcast', condition: 'storm',  icon: '⛈️', label: 'Stormy Reef',      rain: 0.9,  lightning: true,  wind: { x: -0.95, z: -0.25, mph: 12 } },
   13: { timeOfDay: 'moonlit',  condition: 'windy',  icon: '🌙', label: 'Moonlit Gale',     rain: 0.0,  lightning: false, wind: { x: -0.6, z: -0.8,  mph: 14 } },
@@ -1452,17 +1517,44 @@ const VOYAGE_WEATHER = {
   },
 };
 
+// Cute circular mini-pirate guards protecting the holes starting at Hole 10!
+const HOLE_PIRATES = {
+  10: [{ x: 1.3, y: 0, z: -3.5, aggroRadius: 7.0, speed: 0.82 }],
+  11: [{ x: -1.6, y: 0, z: -3.6, aggroRadius: 7.0, speed: 0.85 }],
+  12: [{ x: 0.4, y: 0, z: -4.4, aggroRadius: 7.2, speed: 0.85 }],
+  13: [{ x: -0.8, y: 0.75, z: -3.4, aggroRadius: 7.2, speed: 0.85 }],
+  14: [{ x: 1.2, y: 0.15, z: -6.2, aggroRadius: 7.5, speed: 0.88 }],
+  15: [
+    { x: -1.4, y: 0, z: -5.2, aggroRadius: 7.5, speed: 0.88 },
+    { x: 1.4, y: 0, z: -5.2, aggroRadius: 7.5, speed: 0.84 },
+  ],
+  16: [
+    { x: -0.9, y: 0, z: -4.2, aggroRadius: 7.5, speed: 0.9 },
+    { x: 1.6, y: 0, z: -5.2, aggroRadius: 7.5, speed: 0.85 },
+  ],
+  17: [{ x: 1.4, y: 0.8, z: -5.2, aggroRadius: 7.5, speed: 0.9 }],
+  18: [
+    { x: -1.3, y: 0.9, z: -10.4, aggroRadius: 7.2, speed: 0.88 },
+    { x: 1.1, y: 1.5, z: -16.8, aggroRadius: 7.5, speed: 0.92 },
+  ],
+};
+
 COURSES.forEach((c) => {
   const w = VOYAGE_WEATHER[c.id] || VOYAGE_WEATHER[1];
+  const isFireLitCourse = Boolean(
+    c.puzzleNodes?.some((n) => n.kind === 'brazier' || n.kind === 'firePit')
+  );
   const wLen = Math.hypot(w.wind.x, w.wind.z);
   c.weather = {
     ...w,
+    rain: isFireLitCourse ? 0 : w.rain,
     wind: {
       x: wLen > 0.001 ? w.wind.x / wLen : 0,
       z: wLen > 0.001 ? w.wind.z / wLen : 0,
       mph: w.wind.mph,
     },
   };
+  c.pirates = HOLE_PIRATES[c.id] || [];
 });
 
 export const TOTAL_PAR = COURSES.reduce((acc, c) => acc + c.par, 0);

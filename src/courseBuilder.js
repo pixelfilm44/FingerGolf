@@ -4,7 +4,6 @@ import {
   createPalmTree,
   createStylizedBush,
   createStylizedRock,
-  createTreasureChest,
   createLootChest,
   createPirateCannon,
   createBarrelCluster,
@@ -14,6 +13,7 @@ import {
   createShipAnchor,
   createHoleFlag,
   createCourseGem,
+  createMiniPirate,
 } from './proceduralArt.js';
 import { evalMoverState } from './physics.js';
 import { buildPuzzleVisuals } from './puzzleVisuals.js';
@@ -536,17 +536,17 @@ function buildHauntedShipHull(mats) {
     roughness: 0.2,
   });
 
-  // Tapered ship hull deck apron & lower hull
+  // Tapered ship hull deck apron & lower hull (sized for the extended 6-stage Ghost Galleon)
   const hullShape = new THREE.Shape();
-  hullShape.moveTo(-3.9, -13.0);
-  hullShape.lineTo(3.9, -13.0);
-  hullShape.lineTo(4.35, -3.5);
-  hullShape.lineTo(4.35, 6.2);
-  hullShape.lineTo(3.75, 11.4);
-  hullShape.lineTo(0, 14.8); // Sharp ship prow at z = -14.8 (shape +Y maps to -Z after rotateX)
-  hullShape.lineTo(-3.75, 11.4);
-  hullShape.lineTo(-4.35, 6.2);
-  hullShape.lineTo(-4.35, -3.5);
+  hullShape.moveTo(-4.35, -19.0);
+  hullShape.lineTo(4.35, -19.0);
+  hullShape.lineTo(4.75, -5.0);
+  hullShape.lineTo(4.75, 12.8);
+  hullShape.lineTo(4.1, 18.2);
+  hullShape.lineTo(0, 22.0); // Sharp ship prow at z = -22.0 (shape +Y maps to -Z after rotateX)
+  hullShape.lineTo(-4.1, 18.2);
+  hullShape.lineTo(-4.75, 12.8);
+  hullShape.lineTo(-4.75, -5.0);
   hullShape.closePath();
 
   const hullGeo = new THREE.ExtrudeGeometry(hullShape, {
@@ -564,39 +564,39 @@ function buildHauntedShipHull(mats) {
   group.add(hullMesh);
 
   // Tapered underside keel spine
-  const keel = new THREE.Mesh(new THREE.BoxGeometry(1.1, 1.35, 25.5), hullDark);
-  keel.position.set(0, -2.35, -0.5);
+  const keel = new THREE.Mesh(new THREE.BoxGeometry(1.15, 1.4, 38.5), hullDark);
+  keel.position.set(0, -2.35, -0.8);
   keel.castShadow = true;
   group.add(keel);
 
   // Ornate bowsprit spar jutting out the front prow
-  const bowsprit = new THREE.Mesh(new THREE.CylinderGeometry(0.1, 0.22, 5.2, 8), hullMid);
-  bowsprit.rotation.x = Math.PI / 2 - 0.28;
-  bowsprit.position.set(0, 1.55, -15.6);
+  const bowsprit = new THREE.Mesh(new THREE.CylinderGeometry(0.11, 0.24, 5.8, 8), hullMid);
+  bowsprit.rotation.x = Math.PI / 2 - 0.26;
+  bowsprit.position.set(0, 2.25, -22.8);
   bowsprit.castShadow = true;
   group.add(bowsprit);
 
   // Raised stern castle frame & glowing ghostly stern windows behind the tee
-  const sternWall = new THREE.Mesh(new THREE.BoxGeometry(7.2, 1.65, 0.45), hullMid);
-  sternWall.position.set(0, 0.65, 12.6);
+  const sternWall = new THREE.Mesh(new THREE.BoxGeometry(8.0, 1.75, 0.45), hullMid);
+  sternWall.position.set(0, 0.7, 18.6);
   sternWall.castShadow = true;
   group.add(sternWall);
-  for (const wx of [-2.1, -0.7, 0.7, 2.1]) {
-    const win = new THREE.Mesh(new THREE.BoxGeometry(0.72, 0.62, 0.52), ghostGlow);
-    win.position.set(wx, 0.75, 12.6);
+  for (const wx of [-2.4, -0.8, 0.8, 2.4]) {
+    const win = new THREE.Mesh(new THREE.BoxGeometry(0.76, 0.64, 0.52), ghostGlow);
+    win.position.set(wx, 0.8, 18.6);
     group.add(win);
   }
 
-  // 6 pairs of open-cutaway curved ship ribs framing port & starboard gunwales
+  // 9 pairs of open-cutaway curved ship ribs framing port & starboard gunwales
   // (open overhead so the camera has a crystal-clear unobstructed view of the deck!)
-  const ribZPositions = [10.0, 5.8, 1.6, -2.6, -6.6, -10.2];
+  const ribZPositions = [16.2, 12.2, 8.0, 3.8, -0.4, -4.8, -8.8, -12.6, -16.6];
   const lanterns = [];
   let ghostLights = 0;
 
   for (let i = 0; i < ribZPositions.length; i++) {
     const rz = ribZPositions[i];
-    const baseY = rz < -3.8 ? 0.85 : 0;
-    const xOut = rz < -9.5 ? 3.35 : 3.72;
+    const baseY = rz < -14.0 ? 1.5 : rz < -5.8 ? 0.9 : 0;
+    const xOut = rz < -16.0 ? 3.55 : Math.abs(rz - 0.5) < 4.5 ? 4.12 : 3.92;
 
     for (const side of [-1, 1]) {
       const rib = new THREE.Group();
@@ -763,6 +763,7 @@ export function buildCourseDiorama(course, mats, openedChestIndices = new Set())
   const moverRefs = [];
   const chestRefs = [];
   const gemRefs = [];
+  const pirateRefs = [];
   const fallingRefs = [];
   const torchProps = [];
   let ghostLanterns = [];
@@ -933,6 +934,16 @@ export function buildCourseDiorama(course, mats, openedChestIndices = new Set())
     });
   }
 
+  // 5b3. Cute Mini-Pirate Hole Guards (Hole 10+)
+  if (course.pirates && course.pirates.length > 0) {
+    course.pirates.forEach((p, idx) => {
+      const pirateMesh = createMiniPirate(idx);
+      pirateMesh.position.set(p.x, p.y ?? 0, p.z);
+      root.add(pirateMesh);
+      pirateRefs.push(pirateMesh);
+    });
+  }
+
   // 5c. Pre-built Haunted Ship Falling Wreckage Obstacles (hidden until dropped!)
   if (course.fallingObstacles && course.fallingObstacles.length > 0) {
     course.fallingObstacles.forEach((obs) => {
@@ -1066,8 +1077,6 @@ export function buildCourseDiorama(course, mats, openedChestIndices = new Set())
       prop = createPalmTree(s.scale ?? 1, s.variant ?? propSeed);
     } else if (s.type === 'bush') {
       prop = createStylizedBush(s.scale ?? 1, propSeed);
-    } else if (s.type === 'chest') {
-      prop = createTreasureChest(s.scale ?? 1, s.rot ?? 0);
     } else if (s.type === 'cannon') {
       prop = createPirateCannon(s.scale ?? 1, s.rot ?? 0);
     } else if (s.type === 'barrel') {
@@ -1311,6 +1320,17 @@ export function buildCourseDiorama(course, mats, openedChestIndices = new Set())
     puzzleVis.setCrystalState(state);
   };
 
+  const syncPirates = (pirateStates, realTime, dt = 0.016) => {
+    if (!pirateStates) return;
+    for (let i = 0; i < pirateRefs.length; i++) {
+      const mesh = pirateRefs[i];
+      const st = pirateStates[i];
+      if (mesh && st) {
+        mesh.userData.sync(st, realTime, dt);
+      }
+    }
+  };
+
   return {
     root,
     update,
@@ -1324,6 +1344,7 @@ export function buildCourseDiorama(course, mats, openedChestIndices = new Set())
     smashFallingObstacle,
     freezeMover,
     setCrystalState,
+    syncPirates,
     puzzleVis,
   };
 }

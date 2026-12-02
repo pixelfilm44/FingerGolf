@@ -1985,3 +1985,176 @@ export function createCourseGem(color = '#4cc9f0', phase = 0) {
 
   return group;
 }
+
+/**
+ * Cute circular chibi pirate deckhand who guards the cup starting at Hole 10.
+ * Waddles toward the ball, flings it away if it catches it, and tips over & disappears if hit!
+ */
+export function createMiniPirate(variant = 0) {
+  const group = new THREE.Group();
+  const bodyPivot = new THREE.Group();
+  group.add(bodyPivot);
+
+  const coatColor = variant % 2 === 0 ? '#c92a2a' : '#1d4ed8';
+  const bandanaColor = variant % 2 === 0 ? '#e03131' : '#7c3aed';
+
+  const skinMat = new THREE.MeshStandardMaterial({ color: '#ffddb8', roughness: 0.65 });
+  const coatMat = new THREE.MeshStandardMaterial({ color: coatColor, roughness: 0.72 });
+  const darkMat = new THREE.MeshStandardMaterial({ color: '#1e293b', roughness: 0.78 });
+  const goldMat = new THREE.MeshStandardMaterial({
+    color: '#ffd43b',
+    metalness: 0.65,
+    roughness: 0.28,
+  });
+  const bandanaMat = new THREE.MeshStandardMaterial({ color: bandanaColor, roughness: 0.7 });
+  const whiteMat = new THREE.MeshStandardMaterial({ color: '#f8fafc', roughness: 0.6 });
+
+  // Soft ground shadow disc so the pirate's exact footprint is easy to read
+  const shadow = new THREE.Mesh(
+    new THREE.CircleGeometry(0.32, 18),
+    new THREE.MeshBasicMaterial({ color: '#000000', transparent: true, opacity: 0.28, depthWrite: false })
+  );
+  shadow.rotation.x = -Math.PI / 2;
+  shadow.position.y = 0.014;
+  group.add(shadow);
+
+  // Stubby waddling boots
+  const footGeo = new THREE.SphereGeometry(0.1, 10, 8);
+  footGeo.scale(1.0, 0.65, 1.35);
+  const leftFoot = new THREE.Mesh(footGeo, darkMat);
+  leftFoot.position.set(-0.12, 0.07, 0.04);
+  leftFoot.castShadow = true;
+  bodyPivot.add(leftFoot);
+
+  const rightFoot = new THREE.Mesh(footGeo, darkMat);
+  rightFoot.position.set(0.12, 0.07, 0.04);
+  rightFoot.castShadow = true;
+  bodyPivot.add(rightFoot);
+
+  // Cute round circular pirate body
+  const torso = new THREE.Mesh(new THREE.SphereGeometry(0.28, 16, 14), coatMat);
+  torso.position.y = 0.34;
+  torso.scale.set(1.04, 0.96, 1.0);
+  torso.castShadow = true;
+  bodyPivot.add(torso);
+
+  // Pirate belt & gleaming gold buckle around the round belly
+  const belt = new THREE.Mesh(new THREE.TorusGeometry(0.275, 0.036, 8, 20), darkMat);
+  belt.rotation.x = Math.PI / 2;
+  belt.position.y = 0.28;
+  bodyPivot.add(belt);
+
+  const buckle = new THREE.Mesh(new THREE.BoxGeometry(0.1, 0.09, 0.05), goldMat);
+  buckle.position.set(0, 0.28, 0.28);
+  bodyPivot.add(buckle);
+
+  // Chubby round head tucked right onto the body for an adorable circular silhouette
+  const head = new THREE.Mesh(new THREE.SphereGeometry(0.21, 14, 12), skinMat);
+  head.position.set(0, 0.61, 0.02);
+  head.castShadow = true;
+  bodyPivot.add(head);
+
+  // Cute right eye + left pirate eyepatch
+  const eye = new THREE.Mesh(new THREE.SphereGeometry(0.032, 8, 8), darkMat);
+  eye.position.set(0.075, 0.63, 0.195);
+  bodyPivot.add(eye);
+
+  const patch = new THREE.Mesh(new THREE.CircleGeometry(0.052, 10), darkMat);
+  patch.position.set(-0.075, 0.63, 0.222);
+  bodyPivot.add(patch);
+
+  // Little curved beard/mustache smile
+  const beard = new THREE.Mesh(new THREE.SphereGeometry(0.11, 10, 8), darkMat);
+  beard.scale.set(1.15, 0.55, 0.65);
+  beard.position.set(0, 0.52, 0.17);
+  bodyPivot.add(beard);
+
+  // Bandana wrap + mini tricorn pirate hat with gold trim & tiny skull dot
+  const bandana = new THREE.Mesh(
+    new THREE.SphereGeometry(0.222, 14, 10, 0, Math.PI * 2, 0, Math.PI * 0.48),
+    bandanaMat
+  );
+  bandana.position.set(0, 0.63, 0.02);
+  bodyPivot.add(bandana);
+
+  const hatBrim = new THREE.Mesh(new THREE.CylinderGeometry(0.29, 0.31, 0.055, 3), darkMat);
+  hatBrim.position.set(0, 0.78, 0.01);
+  hatBrim.rotation.y = Math.PI;
+  hatBrim.castShadow = true;
+  bodyPivot.add(hatBrim);
+
+  const hatCrown = new THREE.Mesh(new THREE.CylinderGeometry(0.14, 0.18, 0.14, 10), darkMat);
+  hatCrown.position.set(0, 0.85, 0.01);
+  hatCrown.castShadow = true;
+  bodyPivot.add(hatCrown);
+
+  const skullDot = new THREE.Mesh(new THREE.SphereGeometry(0.036, 8, 8), whiteMat);
+  skullDot.position.set(0, 0.85, 0.16);
+  bodyPivot.add(skullDot);
+
+  // Stubby little waving arms
+  const armGeo = new THREE.SphereGeometry(0.085, 10, 8);
+  armGeo.scale(0.85, 1.25, 0.85);
+  const leftArm = new THREE.Mesh(armGeo, coatMat);
+  leftArm.position.set(-0.3, 0.38, 0.04);
+  leftArm.castShadow = true;
+  bodyPivot.add(leftArm);
+
+  const rightArm = new THREE.Mesh(armGeo, coatMat);
+  rightArm.position.set(0.3, 0.38, 0.04);
+  rightArm.castShadow = true;
+  bodyPivot.add(rightArm);
+
+  let knockedElapsed = 0;
+  let removed = false;
+
+  group.userData.sync = (state, realTime, dt = 0.016) => {
+    if (removed) return;
+
+    if (state.state === 'knocked') {
+      knockedElapsed += dt;
+      // Comedic tip-over backwards + brief pause, then shrink out and remove from scene
+      const fallU = Math.min(1, knockedElapsed / 0.24);
+      bodyPivot.rotation.x = -fallU * (Math.PI * 0.52);
+      bodyPivot.rotation.z = fallU * 0.35;
+      bodyPivot.position.y = Math.sin(fallU * Math.PI) * 0.28;
+      if (knockedElapsed > 0.34) {
+        const vanishU = Math.min(1, (knockedElapsed - 0.34) / 0.26);
+        const s = Math.max(0.001, 1 - vanishU * vanishU);
+        group.scale.setScalar(s);
+        if (vanishU >= 1) {
+          removed = true;
+          group.visible = false;
+          if (group.parent) group.parent.remove(group);
+        }
+      }
+      return;
+    }
+
+    group.position.set(state.x, state.y, state.z);
+    group.rotation.y = state.yaw;
+
+    const moving = (state.curSpeed ?? state.speed ?? 0) > 0.06;
+    const waddleFreq = state.chasing ? 11.5 : 6.5;
+    const waddle = moving ? Math.sin(realTime * waddleFreq + variant * 1.7) : 0;
+
+    if (state.throwAnim > 0) {
+      const fling = Math.sin((state.throwAnim / 0.55) * Math.PI);
+      bodyPivot.position.y = fling * 0.22;
+      bodyPivot.rotation.z = 0;
+      bodyPivot.rotation.x = -fling * 0.28;
+      leftArm.position.y = 0.38 + fling * 0.22;
+      rightArm.position.y = 0.38 + fling * 0.22;
+    } else {
+      bodyPivot.position.y = Math.abs(waddle) * 0.065;
+      bodyPivot.rotation.z = waddle * 0.14;
+      bodyPivot.rotation.x = state.chasing ? 0.12 : 0;
+      leftFoot.position.z = 0.04 + waddle * 0.08;
+      rightFoot.position.z = 0.04 - waddle * 0.08;
+      leftArm.position.y = 0.38 + (state.chasing ? 0.08 + waddle * 0.06 : waddle * 0.04);
+      rightArm.position.y = 0.38 + (state.chasing ? 0.08 - waddle * 0.06 : -waddle * 0.04);
+    }
+  };
+
+  return group;
+}
