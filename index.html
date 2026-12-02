@@ -1,0 +1,188 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <meta name="theme-color" content="#165a96" />
+  <title>Pirate Finger Golf — 18-Hole 3D Diorama Mini-Golf</title>
+  <link rel="stylesheet" href="/src/style.css" />
+</head>
+<body>
+  <div id="app">
+    <canvas id="game-canvas"></canvas>
+
+    <!-- Slow-mo golden vignette -->
+    <div id="slowmo-vignette" class="hidden"></div>
+
+    <!-- Top Gameplay HUD -->
+    <header id="hud" class="hud hidden">
+      <div class="hud-left">
+        <button id="btn-holes" class="pill-btn hole-badge" aria-label="Hole select">
+          <span class="badge-kicker">HOLE</span>
+          <span id="hud-hole-num" class="badge-value">1/18</span>
+        </button>
+        <div class="hud-hole-meta">
+          <div id="hud-hole-name" class="hole-name">Smuggler's Cove</div>
+          <div class="hole-sub">
+            <span>PAR <strong id="hud-par">2</strong></span>
+            <span class="dot">•</span>
+            <span>TOTAL <strong id="hud-total">E</strong></span>
+          </div>
+        </div>
+      </div>
+
+      <div class="hud-right">
+        <div class="stroke-pill">
+          <span class="badge-kicker">STROKES</span>
+          <span id="hud-strokes" class="badge-value">0</span>
+        </div>
+        <button id="btn-camera" class="icon-btn" title="Toggle Look / Swing Mode" aria-label="Toggle Camera Mode">
+          <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M1 12s4-7 11-7 11 7 11 7-4 7-11 7-11-7-11-7z"/>
+            <circle cx="12" cy="12" r="3"/>
+          </svg>
+        </button>
+        <button id="btn-recenter" class="icon-btn" title="Recenter Camera" aria-label="Recenter Camera">
+          <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+            <circle cx="12" cy="12" r="3"/>
+            <path d="M12 2v4M12 18v4M2 12h4M18 12h4"/>
+          </svg>
+        </button>
+        <button id="btn-restart" class="icon-btn" title="Restart Hole" aria-label="Restart Hole">
+          <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M3 12a9 9 0 1 0 3-6.7L3 8"/>
+            <path d="M3 3v5h5"/>
+          </svg>
+        </button>
+        <button id="btn-sound" class="icon-btn" title="Toggle Sound" aria-label="Toggle Sound">
+          <svg id="icon-sound-on" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+            <polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/>
+            <path d="M15.54 8.46a5 5 0 0 1 0 7.07"/>
+            <path d="M19.07 4.93a10 10 0 0 1 0 14.14"/>
+          </svg>
+          <svg id="icon-sound-off" class="hidden" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+            <polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/>
+            <line x1="23" y1="9" x2="17" y2="15"/>
+            <line x1="17" y1="9" x2="23" y2="15"/>
+          </svg>
+        </button>
+      </div>
+    </header>
+
+    <!-- Live Strike Callout & Toast -->
+    <div id="strike-callout" class="strike-callout hidden">
+      <div id="strike-label" class="strike-label">CRISP DRIVE</div>
+      <div id="strike-sub" class="strike-sub">18 MPH · ↻ SLICE SPIN</div>
+    </div>
+
+    <div id="toast" class="toast hidden">Water Hazard! +1</div>
+
+    <!-- Live Aim Power Meter (visible while pulling back) -->
+    <div id="power-meter" class="power-meter hidden">
+      <div class="power-header">
+        <span id="power-tier" class="power-tier">PULL BACK TO AIM</span>
+        <span id="power-pct" class="power-pct">0%</span>
+      </div>
+      <div class="power-track">
+        <div id="power-fill" class="power-fill"></div>
+      </div>
+    </div>
+
+    <!-- Bottom Mode Hint -->
+    <div id="bottom-hint" class="bottom-hint hidden">
+      <div id="hint-text">Pull back for power • Slide left/right to aim • Release to shoot</div>
+    </div>
+
+    <!-- Title Screen Overlay (over live 3D rotating pirate diorama) -->
+    <section id="title-screen" class="overlay-screen">
+      <div class="title-card">
+        <div class="title-eyebrow">PIRATE COVE · 18-HOLE 3D MINI-GOLF</div>
+        <h1 class="game-title">PIRATE<br/><span>GOLF</span></h1>
+        <p class="title-desc">
+          Pull back anywhere to dial in shot power, slide left or right to line up your aim, and chart all 18 tropical pirate cove holes!
+        </p>
+        <div class="title-actions">
+          <button id="btn-play" class="primary-btn">PLAY 18 HOLES</button>
+          <button id="btn-title-holes" class="secondary-btn">SELECT HOLE</button>
+        </div>
+        <div id="best-score-banner" class="best-banner hidden"></div>
+      </div>
+    </section>
+
+    <!-- Hole Complete Modal -->
+    <section id="hole-complete" class="overlay-screen hidden">
+      <div class="modal-card">
+        <div id="complete-kicker" class="modal-kicker">HOLE 1 COMPLETE</div>
+        <h2 id="complete-verdict" class="verdict-title">BIRDIE!</h2>
+        <div class="stat-row">
+          <div class="stat-box">
+            <span class="stat-label">STROKES</span>
+            <span id="complete-strokes" class="stat-num">2</span>
+          </div>
+          <div class="stat-box">
+            <span class="stat-label">PAR</span>
+            <span id="complete-par" class="stat-num">3</span>
+          </div>
+          <div class="stat-box">
+            <span class="stat-label">TOTAL</span>
+            <span id="complete-total" class="stat-num">-1</span>
+          </div>
+        </div>
+        <div class="modal-actions">
+          <button id="btn-next-hole" class="primary-btn">NEXT HOLE →</button>
+          <button id="btn-replay-hole" class="secondary-btn">REPLAY</button>
+        </div>
+      </div>
+    </section>
+
+    <!-- Hole Selector / Scorecard Drawer -->
+    <section id="holes-modal" class="overlay-screen hidden">
+      <div class="modal-card modal-wide">
+        <div class="modal-header">
+          <div>
+            <div class="modal-kicker">18-HOLE PIRATE VOYAGE</div>
+            <h2 class="modal-title">Captain's Scorecard</h2>
+          </div>
+          <button id="btn-close-holes" class="icon-btn" aria-label="Close">✕</button>
+        </div>
+        <div id="hole-grid" class="hole-grid"></div>
+        <div class="scorecard-footer">
+          <div>Course Par: <strong id="sc-par">62</strong></div>
+          <div>Your Score: <strong id="sc-total">E</strong></div>
+          <button id="btn-reset-round" class="secondary-btn small-btn">NEW VOYAGE</button>
+        </div>
+      </div>
+    </section>
+
+    <!-- Final 18-Hole Round Summary -->
+    <section id="round-complete" class="overlay-screen hidden">
+      <div class="modal-card modal-wide">
+        <div class="modal-kicker">18-HOLE VOYAGE COMPLETE</div>
+        <h2 id="round-title" class="verdict-title">PIRATE KING!</h2>
+        <div class="stat-row">
+          <div class="stat-box">
+            <span class="stat-label">STROKES</span>
+            <span id="round-strokes" class="stat-num">24</span>
+          </div>
+          <div class="stat-box">
+            <span class="stat-label">VS PAR</span>
+            <span id="round-vspar" class="stat-num">-3</span>
+          </div>
+          <div class="stat-box">
+            <span class="stat-label">BEST</span>
+            <span id="round-best" class="stat-num">24</span>
+          </div>
+        </div>
+        <div id="round-breakdown" class="round-breakdown"></div>
+        <div class="modal-actions">
+          <button id="btn-play-again" class="primary-btn">PLAY AGAIN</button>
+        </div>
+      </div>
+    </section>
+  </div>
+
+  <script type="module" src="/src/main.js"></script>
+</body>
+</html>

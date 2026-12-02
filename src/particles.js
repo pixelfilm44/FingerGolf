@@ -1,0 +1,181 @@
+import * as THREE from 'three';
+
+/**
+ * Lightweight 3D Shaded Particle System
+ * Grass sparks on strike, sand puffs, water splashes, bumper glow bursts,
+ * curved-shot spin sparkles, and celebratory hole-in-one confetti!
+ */
+
+export class ParticleSystem {
+  constructor(scene) {
+    this.group = new THREE.Group();
+    scene.add(this.group);
+    this.particles = [];
+
+    this.geos = {
+      box: new THREE.BoxGeometry(0.11, 0.11, 0.11),
+      confetti: new THREE.BoxGeometry(0.15, 0.025, 0.09),
+      sphere: new THREE.IcosahedronGeometry(0.08, 0),
+    };
+  }
+
+  spawnBurst(pos, { count = 12, colors = ['#ffffff'], speed = 4, up = 3, life = 0.65, shape = 'sphere', gravity = 12, scale = 1 }) {
+    for (let i = 0; i < count; i++) {
+      const col = colors[i % colors.length];
+      const mat = new THREE.MeshStandardMaterial({
+        color: col,
+        roughness: 0.45,
+        emissive: col,
+        emissiveIntensity: 0.25,
+        flatShading: true,
+      });
+      const mesh = new THREE.Mesh(this.geos[shape] || this.geos.sphere, mat);
+      mesh.position.copy(pos);
+      const a = Math.random() * Math.PI * 2;
+      const spd = (0.35 + Math.random() * 0.85) * speed;
+      const vel = new THREE.Vector3(
+        Math.cos(a) * spd,
+        (0.45 + Math.random() * 0.75) * up,
+        Math.sin(a) * spd
+      );
+      const s = scale * (0.65 + Math.random() * 0.75);
+      mesh.scale.setScalar(s);
+      this.group.add(mesh);
+
+      this.particles.push({
+        mesh,
+        vel,
+        rotVel: new THREE.Vector3((Math.random() - 0.5) * 12, (Math.random() - 0.5) * 12, (Math.random() - 0.5) * 12),
+        life,
+        maxLife: life,
+        gravity,
+        baseScale: s,
+      });
+    }
+  }
+
+  emitStrike(pos, power01, hasSpin) {
+    const colors = hasSpin
+      ? ['#c77dff', '#ffd166', '#ffffff']
+      : power01 > 0.65
+      ? ['#ff7b54', '#ffd166', '#ffffff']
+      : ['#8ce99a', '#d8f5a2', '#ffffff'];
+    this.spawnBurst(pos, {
+      count: Math.round(7 + power01 * 12),
+      colors,
+      speed: 2.2 + power01 * 4.5,
+      up: 2.0 + power01 * 3.0,
+      life: 0.48,
+      shape: 'sphere',
+      gravity: 11,
+      scale: 0.75 + power01 * 0.5,
+    });
+  }
+
+  emitSpinSparkle(pos, spinSign) {
+    this.spawnBurst(pos, {
+      count: 1,
+      colors: [spinSign > 0 ? '#c77dff' : '#4cc9f0', '#ffe066'],
+      speed: 0.8,
+      up: 1.0,
+      life: 0.38,
+      shape: 'sphere',
+      gravity: 1.5,
+      scale: 0.65,
+    });
+  }
+
+  emitBumper(pos) {
+    this.spawnBurst(pos, {
+      count: 14,
+      colors: ['#ffd166', '#ff6f52', '#fff3bf'],
+      speed: 4.8,
+      up: 3.4,
+      life: 0.55,
+      shape: 'box',
+      gravity: 12,
+      scale: 0.9,
+    });
+  }
+
+  emitSand(pos) {
+    this.spawnBurst(pos, {
+      count: 7,
+      colors: ['#f0d399', '#e2bc78', '#fff0c8'],
+      speed: 2.0,
+      up: 2.4,
+      life: 0.45,
+      shape: 'sphere',
+      gravity: 10,
+      scale: 0.7,
+    });
+  }
+
+  emitSplash(pos) {
+    this.spawnBurst(pos, {
+      count: 22,
+      colors: ['#ffffff', '#90f1ef', '#48cae4'],
+      speed: 3.8,
+      up: 5.5,
+      life: 0.78,
+      shape: 'sphere',
+      gravity: 14,
+      scale: 1.1,
+    });
+  }
+
+  emitReset(pos) {
+    this.spawnBurst(pos, {
+      count: 16,
+      colors: ['#ffd166', '#4de0c8', '#ffffff'],
+      speed: 3.4,
+      up: 3.8,
+      life: 0.6,
+      shape: 'sphere',
+      gravity: 9,
+      scale: 0.9,
+    });
+  }
+
+  emitConfetti(pos, isHoleInOne = false) {
+    this.spawnBurst(pos, {
+      count: isHoleInOne ? 65 : 36,
+      colors: ['#ff595e', '#ffca3a', '#8ac926', '#1982c4', '#c77dff', '#ffffff'],
+      speed: isHoleInOne ? 6.2 : 4.5,
+      up: isHoleInOne ? 8.8 : 6.8,
+      life: 1.85,
+      shape: 'confetti',
+      gravity: 6.5,
+      scale: isHoleInOne ? 1.35 : 1.05,
+    });
+  }
+
+  update(dt) {
+    for (let i = this.particles.length - 1; i >= 0; i--) {
+      const p = this.particles[i];
+      p.life -= dt;
+      if (p.life <= 0) {
+        this.group.remove(p.mesh);
+        p.mesh.material.dispose();
+        this.particles.splice(i, 1);
+        continue;
+      }
+      p.vel.y -= p.gravity * dt;
+      p.mesh.position.addScaledVector(p.vel, dt);
+      p.mesh.rotation.x += p.rotVel.x * dt;
+      p.mesh.rotation.y += p.rotVel.y * dt;
+      p.mesh.rotation.z += p.rotVel.z * dt;
+
+      const t = p.life / p.maxLife;
+      p.mesh.scale.setScalar(p.baseScale * Math.min(1, t * 1.4));
+    }
+  }
+
+  clear() {
+    for (const p of this.particles) {
+      this.group.remove(p.mesh);
+      p.mesh.material.dispose();
+    }
+    this.particles.length = 0;
+  }
+}

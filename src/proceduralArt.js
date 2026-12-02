@@ -1,0 +1,1318 @@
+import * as THREE from 'three';
+
+/**
+ * Procedural 3D Shaded Pirate Cove Art Factory
+ * Generates all textures, normal maps, shaders, lighting rigs, and stylized 3D pirate diorama props
+ * using pure math & offscreen canvases — zero external art files.
+ */
+
+// Deterministic seeded pseudo-random helper for repeatable procedural scenery
+export function createRng(seed = 1337) {
+  let s = seed >>> 0;
+  return () => {
+    s = (s * 1664525 + 1013904223) >>> 0;
+    return s / 4294967296;
+  };
+}
+
+// ============================================================
+// 1. PROCEDURAL TEXTURES & NORMAL MAPS
+// ============================================================
+
+/** Lush tropical island mowed striped golf turf */
+export function createTurfTexture(primary = '#49b563', secondary = '#3ca055') {
+  const size = 512;
+  const canvas = document.createElement('canvas');
+  canvas.width = size;
+  canvas.height = size;
+  const ctx = canvas.getContext('2d');
+
+  const stripes = 8;
+  const stripeW = size / stripes;
+  for (let i = 0; i < stripes; i++) {
+    ctx.fillStyle = i % 2 === 0 ? primary : secondary;
+    ctx.fillRect(i * stripeW, 0, stripeW, size);
+
+    const grad = ctx.createLinearGradient(i * stripeW, 0, (i + 1) * stripeW, 0);
+    grad.addColorStop(0, 'rgba(255,250,220,0.06)');
+    grad.addColorStop(0.5, 'rgba(255,255,255,0)');
+    grad.addColorStop(1, 'rgba(0,0,0,0.05)');
+    ctx.fillStyle = grad;
+    ctx.fillRect(i * stripeW, 0, stripeW, size);
+  }
+
+  const rng = createRng(42);
+  for (let i = 0; i < 6500; i++) {
+    const x = rng() * size;
+    const y = rng() * size;
+    const light = rng() > 0.5;
+    ctx.fillStyle = light ? 'rgba(225,255,205,0.08)' : 'rgba(15,60,28,0.08)';
+    ctx.fillRect(x, y, 2, 2);
+  }
+
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.wrapS = THREE.RepeatWrapping;
+  tex.wrapT = THREE.RepeatWrapping;
+  tex.anisotropy = 8;
+  return tex;
+}
+
+/** Rippled Caribbean cove sand diffuse & bump maps */
+export function createSandTextures() {
+  const size = 256;
+  const diffCanvas = document.createElement('canvas');
+  diffCanvas.width = size;
+  diffCanvas.height = size;
+  const dCtx = diffCanvas.getContext('2d');
+
+  const bumpCanvas = document.createElement('canvas');
+  bumpCanvas.width = size;
+  bumpCanvas.height = size;
+  const bCtx = bumpCanvas.getContext('2d');
+
+  const dImg = dCtx.createImageData(size, size);
+  const bImg = bCtx.createImageData(size, size);
+  const rng = createRng(99);
+
+  for (let y = 0; y < size; y++) {
+    for (let x = 0; x < size; x++) {
+      const idx = (y * size + x) * 4;
+      const u = (x / size) * Math.PI * 2;
+      const v = (y / size) * Math.PI * 2;
+      const wave = Math.sin(u * 5 + Math.sin(v * 2) * 0.9) * 0.5 + 0.5;
+      const grain = (rng() - 0.5) * 16;
+
+      dImg.data[idx] = Math.min(255, Math.max(0, 236 + wave * 17 + grain));
+      dImg.data[idx + 1] = Math.min(255, Math.max(0, 206 + wave * 16 + grain * 0.8));
+      dImg.data[idx + 2] = Math.min(255, Math.max(0, 142 + wave * 15 + grain * 0.6));
+      dImg.data[idx + 3] = 255;
+
+      const h = Math.min(255, Math.max(0, 95 + wave * 130 + grain * 1.4));
+      bImg.data[idx] = h;
+      bImg.data[idx + 1] = h;
+      bImg.data[idx + 2] = h;
+      bImg.data[idx + 3] = 255;
+    }
+  }
+  dCtx.putImageData(dImg, 0, 0);
+  bCtx.putImageData(bImg, 0, 0);
+
+  const map = new THREE.CanvasTexture(diffCanvas);
+  map.colorSpace = THREE.SRGBColorSpace;
+  map.wrapS = map.wrapT = THREE.RepeatWrapping;
+
+  const bumpMap = new THREE.CanvasTexture(bumpCanvas);
+  bumpMap.wrapS = bumpMap.wrapT = THREE.RepeatWrapping;
+
+  return { map, bumpMap };
+}
+
+/** Weathered pirate fort timber & stone wall texture */
+export function createWallTexture() {
+  const size = 256;
+  const canvas = document.createElement('canvas');
+  canvas.width = size;
+  canvas.height = size;
+  const ctx = canvas.getContext('2d');
+
+  // Warm sun-bleached ship timber / fort beam base
+  ctx.fillStyle = '#9c6b43';
+  ctx.fillRect(0, 0, size, size);
+
+  const rng = createRng(777);
+  // Horizontal wood grain planks
+  for (let y = 0; y < size; y += 2) {
+    const shade = (rng() - 0.5) * 18;
+    ctx.fillStyle = shade > 0 ? `rgba(255,225,180,${shade / 110})` : `rgba(55,28,12,${-shade / 100})`;
+    ctx.fillRect(0, y, size, 2);
+  }
+
+  // Horizontal plank seams
+  ctx.strokeStyle = 'rgba(48, 26, 12, 0.45)';
+  ctx.lineWidth = 3;
+  for (let i = 1; i < 4; i++) {
+    const y = (i * size) / 4;
+    ctx.beginPath();
+    ctx.moveTo(0, y);
+    ctx.lineTo(size, y);
+    ctx.stroke();
+  }
+
+  // Iron nail studs & vertical joints
+  for (let i = 0; i < 4; i++) {
+    const x = (i * size) / 4;
+    ctx.strokeStyle = 'rgba(42, 24, 12, 0.32)';
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.moveTo(x, 0);
+    ctx.lineTo(x, size);
+    ctx.stroke();
+
+    ctx.fillStyle = '#3b3733';
+    for (let r = 0; r < 4; r++) {
+      const ny = (r + 0.5) * (size / 4);
+      ctx.beginPath();
+      ctx.arc(x + 10, ny, 3.2, 0, Math.PI * 2);
+      ctx.fill();
+    }
+  }
+
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
+  return tex;
+}
+
+/** Weathered teak ship deck plank texture */
+export function createDeckTexture() {
+  const size = 256;
+  const canvas = document.createElement('canvas');
+  canvas.width = size;
+  canvas.height = size;
+  const ctx = canvas.getContext('2d');
+
+  ctx.fillStyle = '#bd814c';
+  ctx.fillRect(0, 0, size, size);
+
+  const rng = createRng(314);
+  const planks = 6;
+  const pw = size / planks;
+  for (let i = 0; i < planks; i++) {
+    const tone = (rng() - 0.5) * 20;
+    ctx.fillStyle = tone > 0 ? `rgba(255,230,190,${tone / 140})` : `rgba(60,30,10,${-tone / 140})`;
+    ctx.fillRect(i * pw, 0, pw, size);
+
+    ctx.strokeStyle = 'rgba(65, 36, 16, 0.42)';
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.moveTo(i * pw, 0);
+    ctx.lineTo(i * pw, size);
+    ctx.stroke();
+  }
+
+  for (let y = 0; y < size; y += 3) {
+    ctx.fillStyle = rng() > 0.5 ? 'rgba(255,230,195,0.05)' : 'rgba(55,28,10,0.06)';
+    ctx.fillRect(0, y, size, 2);
+  }
+
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
+  return tex;
+}
+
+/** Cursed Gold / Trade Wind boost pad animated chevron texture */
+export function createBoostTexture() {
+  const size = 256;
+  const canvas = document.createElement('canvas');
+  canvas.width = size;
+  canvas.height = size;
+  const ctx = canvas.getContext('2d');
+
+  ctx.fillStyle = '#0f8c82';
+  ctx.fillRect(0, 0, size, size);
+
+  // Subtle gold side trim rails
+  ctx.fillStyle = 'rgba(255, 212, 82, 0.35)';
+  ctx.fillRect(0, 0, 14, size);
+  ctx.fillRect(size - 14, 0, 14, size);
+
+  // Glowing golden trade-wind chevrons pointing along +Y (UV)
+  ctx.lineWidth = 24;
+  ctx.lineCap = 'round';
+  ctx.lineJoin = 'round';
+  for (let i = -1; i < 3; i++) {
+    const y = i * 96 + 48;
+    ctx.strokeStyle = 'rgba(255, 224, 102, 0.96)';
+    ctx.beginPath();
+    ctx.moveTo(36, y + 42);
+    ctx.lineTo(128, y - 22);
+    ctx.lineTo(220, y + 42);
+    ctx.stroke();
+  }
+
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
+  return tex;
+}
+
+/** Jolly Roger pirate pennant canvas texture */
+export function createJollyRogerTexture() {
+  const w = 256;
+  const h = 144;
+  const canvas = document.createElement('canvas');
+  canvas.width = w;
+  canvas.height = h;
+  const ctx = canvas.getContext('2d');
+
+  // Deep pirate black-charcoal banner with crimson border stripe
+  ctx.fillStyle = '#1b1d22';
+  ctx.fillRect(0, 0, w, h);
+
+  ctx.fillStyle = '#c92a2a';
+  ctx.fillRect(0, 0, w, 14);
+  ctx.fillRect(0, h - 14, w, 14);
+  ctx.fillStyle = '#ffd166';
+  ctx.fillRect(0, 14, w, 4);
+  ctx.fillRect(0, h - 18, w, 4);
+
+  // Crossed bones behind skull (centered slightly left of pennant taper)
+  const cx = w * 0.36;
+  const cy = h * 0.5;
+  ctx.save();
+  ctx.translate(cx, cy);
+  ctx.strokeStyle = '#f8f5ec';
+  ctx.lineWidth = 9;
+  ctx.lineCap = 'round';
+  for (const ang of [-0.48, 0.48]) {
+    ctx.save();
+    ctx.rotate(ang);
+    ctx.beginPath();
+    ctx.moveTo(-38, 0);
+    ctx.lineTo(38, 0);
+    ctx.stroke();
+    ctx.fillStyle = '#f8f5ec';
+    for (const sx of [-38, 38]) {
+      ctx.beginPath();
+      ctx.arc(sx, -5, 5, 0, Math.PI * 2);
+      ctx.arc(sx, 5, 5, 0, Math.PI * 2);
+      ctx.fill();
+    }
+    ctx.restore();
+  }
+
+  // Stylized skull cranium
+  ctx.fillStyle = '#fcfaf2';
+  ctx.beginPath();
+  ctx.arc(0, -6, 22, 0, Math.PI * 2);
+  ctx.fill();
+  // Jaw
+  ctx.fillRect(-12, 8, 24, 14);
+
+  // Eye sockets & nose
+  ctx.fillStyle = '#1b1d22';
+  ctx.beginPath();
+  ctx.arc(-8, -6, 5.5, 0, Math.PI * 2);
+  ctx.arc(8, -6, 5.5, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.beginPath();
+  ctx.moveTo(0, 1);
+  ctx.lineTo(-3.5, 8);
+  ctx.lineTo(3.5, 8);
+  ctx.closePath();
+  ctx.fill();
+
+  // Teeth slits
+  ctx.strokeStyle = '#1b1d22';
+  ctx.lineWidth = 2;
+  for (const tx of [-6, 0, 6]) {
+    ctx.beginPath();
+    ctx.moveTo(tx, 13);
+    ctx.lineTo(tx, 22);
+    ctx.stroke();
+  }
+  ctx.restore();
+
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  return tex;
+}
+
+/** Golf ball procedural dimple normal map + pearl ivory albedo with pirate gold & crimson band */
+export function createGolfBallTextures() {
+  const w = 512;
+  const h = 256;
+
+  const nCanvas = document.createElement('canvas');
+  nCanvas.width = w;
+  nCanvas.height = h;
+  const nCtx = nCanvas.getContext('2d');
+  const nImg = nCtx.createImageData(w, h);
+
+  const aCanvas = document.createElement('canvas');
+  aCanvas.width = w;
+  aCanvas.height = h;
+  const aCtx = aCanvas.getContext('2d');
+  aCtx.fillStyle = '#fdfaf2';
+  aCtx.fillRect(0, 0, w, h);
+
+  // Pirate crimson & doubloon-gold equator band so ball spin is crystal clear!
+  aCtx.fillStyle = '#c92a2a';
+  aCtx.fillRect(0, h * 0.465, w, h * 0.07);
+  aCtx.fillStyle = '#ffd166';
+  aCtx.fillRect(0, h * 0.488, w, h * 0.024);
+
+  const rows = 14;
+  const cols = 28;
+  const dimples = [];
+  for (let r = 1; r < rows; r++) {
+    const v = r / rows;
+    const lat = (v - 0.5) * Math.PI;
+    const rowCols = Math.max(6, Math.round(cols * Math.cos(lat)));
+    for (let c = 0; c < rowCols; c++) {
+      const u = (c + (r % 2) * 0.5) / rowCols;
+      dimples.push({ u, v, cosLat: Math.max(0.25, Math.cos(lat)) });
+    }
+  }
+
+  const dimpleRadius = 0.027;
+  for (let y = 0; y < h; y++) {
+    const v = y / h;
+    for (let x = 0; x < w; x++) {
+      const u = x / w;
+      let nx = 0;
+      let ny = 0;
+      let nz = 1;
+
+      for (let i = 0; i < dimples.length; i++) {
+        const d = dimples[i];
+        let du = u - d.u;
+        if (du > 0.5) du -= 1;
+        if (du < -0.5) du += 1;
+        const dx = du * d.cosLat * 2.0;
+        const dy = v - d.v;
+        const distSq = dx * dx + dy * dy;
+        const radSq = dimpleRadius * dimpleRadius;
+        if (distSq < radSq) {
+          const dist = Math.sqrt(distSq) / dimpleRadius;
+          const slope = dist * 0.72;
+          const angle = Math.atan2(dy, dx);
+          nx = Math.cos(angle) * slope;
+          ny = Math.sin(angle) * slope;
+          nz = Math.sqrt(Math.max(0.05, 1 - nx * nx - ny * ny));
+          break;
+        }
+      }
+
+      const idx = (y * w + x) * 4;
+      nImg.data[idx] = Math.round((nx * 0.5 + 0.5) * 255);
+      nImg.data[idx + 1] = Math.round((ny * 0.5 + 0.5) * 255);
+      nImg.data[idx + 2] = Math.round((nz * 0.5 + 0.5) * 255);
+      nImg.data[idx + 3] = 255;
+    }
+  }
+  nCtx.putImageData(nImg, 0, 0);
+
+  const normalMap = new THREE.CanvasTexture(nCanvas);
+  normalMap.wrapS = THREE.RepeatWrapping;
+  normalMap.wrapT = THREE.ClampToEdgeWrapping;
+
+  const map = new THREE.CanvasTexture(aCanvas);
+  map.colorSpace = THREE.SRGBColorSpace;
+  map.wrapS = THREE.RepeatWrapping;
+
+  return { map, normalMap };
+}
+
+/** Soft circular radial shadow texture for grounded contact shadows */
+export function createSoftShadowTexture() {
+  const size = 128;
+  const canvas = document.createElement('canvas');
+  canvas.width = size;
+  canvas.height = size;
+  const ctx = canvas.getContext('2d');
+  const grad = ctx.createRadialGradient(size / 2, size / 2, 4, size / 2, size / 2, size / 2);
+  grad.addColorStop(0, 'rgba(18, 22, 16, 0.58)');
+  grad.addColorStop(0.55, 'rgba(18, 22, 16, 0.24)');
+  grad.addColorStop(1, 'rgba(18, 22, 16, 0)');
+  ctx.fillStyle = grad;
+  ctx.fillRect(0, 0, size, size);
+  return new THREE.CanvasTexture(canvas);
+}
+
+// ============================================================
+// 2. PROCEDURAL SHADERS (TROPICAL PIRATE SKY DOME & CARIBBEAN WATER)
+// ============================================================
+
+/** Sunlit Caribbean golden-afternoon sky dome with warm sun halo */
+export function createSkyDome() {
+  const geo = new THREE.SphereGeometry(195, 32, 24);
+  const mat = new THREE.ShaderMaterial({
+    side: THREE.BackSide,
+    depthWrite: false,
+    uniforms: {
+      uTopColor: { value: new THREE.Color('#165a96') },
+      uMidColor: { value: new THREE.Color('#4eb7dc') },
+      uHorizonColor: { value: new THREE.Color('#ffe0a8') },
+      uBottomColor: { value: new THREE.Color('#8cd3dc') },
+      uSunDir: { value: new THREE.Vector3(0.58, 0.52, -0.62).normalize() },
+    },
+    vertexShader: /* glsl */ `
+      varying vec3 vWorldPos;
+      void main() {
+        vec4 wp = modelMatrix * vec4(position, 1.0);
+        vWorldPos = wp.xyz;
+        gl_Position = projectionMatrix * viewMatrix * wp;
+      }
+    `,
+    fragmentShader: /* glsl */ `
+      uniform vec3 uTopColor;
+      uniform vec3 uMidColor;
+      uniform vec3 uHorizonColor;
+      uniform vec3 uBottomColor;
+      uniform vec3 uSunDir;
+      varying vec3 vWorldPos;
+
+      void main() {
+        vec3 dir = normalize(vWorldPos);
+        float h = dir.y;
+        vec3 col;
+        if (h >= 0.0) {
+          float t1 = smoothstep(0.0, 0.26, h);
+          float t2 = smoothstep(0.20, 0.85, h);
+          col = mix(uHorizonColor, uMidColor, t1);
+          col = mix(col, uTopColor, t2);
+        } else {
+          float tb = smoothstep(0.0, -0.45, h);
+          col = mix(uHorizonColor, uBottomColor, tb);
+        }
+
+        float sunAmt = max(dot(dir, uSunDir), 0.0);
+        col += vec3(1.0, 0.86, 0.56) * pow(sunAmt, 12.0) * 0.48;
+        col += vec3(1.0, 0.96, 0.84) * pow(sunAmt, 140.0) * 0.9;
+
+        gl_FragColor = vec4(col, 1.0);
+      }
+    `,
+  });
+  return new THREE.Mesh(geo, mat);
+}
+
+/** Animated tropical Caribbean lagoon water with sparkling caustics & surf foam */
+export function createWaterMaterial() {
+  return new THREE.ShaderMaterial({
+    transparent: true,
+    uniforms: {
+      uTime: { value: 0 },
+      uDeepColor: { value: new THREE.Color('#0c6e8c') },
+      uShallowColor: { value: new THREE.Color('#2ad8c6') },
+      uFoamColor: { value: new THREE.Color('#eafffc') },
+    },
+    vertexShader: /* glsl */ `
+      uniform float uTime;
+      varying vec2 vUv;
+      varying vec3 vWorldPos;
+      varying float vWave;
+      void main() {
+        vUv = uv;
+        vec3 pos = position;
+        float w = sin(pos.x * 2.0 + uTime * 2.3) * 0.038 + cos(pos.y * 2.4 - uTime * 1.9) * 0.032;
+        pos.z += w;
+        vWave = w;
+        vec4 wp = modelMatrix * vec4(pos, 1.0);
+        vWorldPos = wp.xyz;
+        gl_Position = projectionMatrix * viewMatrix * wp;
+      }
+    `,
+    fragmentShader: /* glsl */ `
+      uniform float uTime;
+      uniform vec3 uDeepColor;
+      uniform vec3 uShallowColor;
+      uniform vec3 uFoamColor;
+      varying vec2 vUv;
+      varying vec3 vWorldPos;
+      varying float vWave;
+
+      void main() {
+        float edgeX = min(vUv.x, 1.0 - vUv.x);
+        float edgeY = min(vUv.y, 1.0 - vUv.y);
+        float edge = min(edgeX, edgeY);
+
+        float ripple = sin(vWorldPos.x * 2.6 + uTime * 2.4) * cos(vWorldPos.z * 2.4 - uTime * 1.9);
+        float caustic = smoothstep(0.55, 0.95, sin(vWorldPos.x * 3.8 + vWorldPos.z * 3.1 + uTime * 2.0) * 0.5 + 0.5);
+
+        vec3 col = mix(uDeepColor, uShallowColor, clamp(0.46 + ripple * 0.26 + vWave * 4.2, 0.0, 1.0));
+        col += vec3(0.16, 0.26, 0.25) * caustic;
+
+        float foamBand = smoothstep(0.11 + sin(uTime * 2.5 + vWorldPos.x * 3.0) * 0.02, 0.02, edge);
+        col = mix(col, uFoamColor, foamBand * 0.8);
+
+        gl_FragColor = vec4(col, 0.9);
+      }
+    `,
+  });
+}
+
+// ============================================================
+// 3. SHARED PIRATE MATERIAL PALETTE & LIGHTING RIG
+// ============================================================
+
+export function createMaterialLibrary() {
+  const turfTex = createTurfTexture('#4eb865', '#3ea356');
+  const fastTurfTex = createTurfTexture('#78de87', '#63cb74');
+  const sand = createSandTextures();
+  const wallTex = createWallTexture();
+  const deckTex = createDeckTexture();
+  const boostTex = createBoostTexture();
+  const ballTex = createGolfBallTextures();
+  const shadowTex = createSoftShadowTexture();
+  const jollyRogerTex = createJollyRogerTexture();
+
+  return {
+    turfTex,
+    fastTurfTex,
+    boostTex,
+    shadowTex,
+    jollyRogerTex,
+    green: new THREE.MeshStandardMaterial({
+      map: turfTex,
+      roughness: 0.78,
+      metalness: 0.02,
+    }),
+    fastGreen: new THREE.MeshStandardMaterial({
+      map: fastTurfTex,
+      roughness: 0.34,
+      metalness: 0.06,
+    }),
+    roughBorder: new THREE.MeshStandardMaterial({
+      color: '#2e884b',
+      roughness: 0.86,
+      metalness: 0.0,
+    }),
+    sand: new THREE.MeshStandardMaterial({
+      map: sand.map,
+      bumpMap: sand.bumpMap,
+      bumpScale: 0.06,
+      roughness: 0.94,
+      metalness: 0.0,
+    }),
+    wall: new THREE.MeshStandardMaterial({
+      map: wallTex,
+      roughness: 0.62,
+      metalness: 0.05,
+    }),
+    wallCap: new THREE.MeshStandardMaterial({
+      color: '#d9b97e',
+      roughness: 0.44,
+      metalness: 0.14,
+    }),
+    wood: new THREE.MeshStandardMaterial({
+      map: deckTex,
+      roughness: 0.7,
+      metalness: 0.04,
+    }),
+    darkWood: new THREE.MeshStandardMaterial({
+      color: '#5c361d',
+      roughness: 0.78,
+      metalness: 0.06,
+    }),
+    iron: new THREE.MeshStandardMaterial({
+      color: '#2f343a',
+      roughness: 0.46,
+      metalness: 0.68,
+    }),
+    gold: new THREE.MeshStandardMaterial({
+      color: '#ffd147',
+      emissive: '#d48906',
+      emissiveIntensity: 0.18,
+      roughness: 0.26,
+      metalness: 0.72,
+    }),
+    islandSoil: new THREE.MeshStandardMaterial({
+      color: '#d2a871',
+      roughness: 0.88,
+      flatShading: true,
+    }),
+    islandRock: new THREE.MeshStandardMaterial({
+      color: '#6e635d',
+      roughness: 0.92,
+      flatShading: true,
+    }),
+    boost: new THREE.MeshStandardMaterial({
+      map: boostTex,
+      emissive: new THREE.Color('#0f8074'),
+      emissiveIntensity: 0.4,
+      roughness: 0.28,
+    }),
+    bumperBase: new THREE.MeshStandardMaterial({
+      color: '#b83227',
+      emissive: new THREE.Color('#801810'),
+      emissiveIntensity: 0.18,
+      roughness: 0.44,
+      metalness: 0.14,
+    }),
+    bumperRing: new THREE.MeshStandardMaterial({
+      color: '#ffd55a',
+      emissive: new THREE.Color('#e09112'),
+      emissiveIntensity: 0.26,
+      roughness: 0.28,
+      metalness: 0.58,
+    }),
+    movingGate: new THREE.MeshStandardMaterial({
+      color: '#703d22',
+      roughness: 0.58,
+      metalness: 0.12,
+    }),
+    cupInner: new THREE.MeshStandardMaterial({
+      color: '#14191d',
+      roughness: 0.92,
+      side: THREE.DoubleSide,
+    }),
+    cupRim: new THREE.MeshStandardMaterial({
+      color: '#f2c96b',
+      roughness: 0.26,
+      metalness: 0.68,
+    }),
+    ball: new THREE.MeshStandardMaterial({
+      map: ballTex.map,
+      normalMap: ballTex.normalMap,
+      normalScale: new THREE.Vector2(0.85, 0.85),
+      roughness: 0.22,
+      metalness: 0.06,
+      clearcoat: 0.4,
+    }),
+    water: createWaterMaterial(),
+  };
+}
+
+/** Golden tropical Caribbean diorama 3-point + hemisphere lighting rig */
+export function setupLighting(scene) {
+  const hemi = new THREE.HemisphereLight('#d6f3ff', '#5c7c48', 0.98);
+  hemi.position.set(0, 30, 0);
+  scene.add(hemi);
+
+  const sun = new THREE.DirectionalLight('#fff0cf', 1.82);
+  sun.position.set(17, 26, 15);
+  sun.castShadow = true;
+  sun.shadow.mapSize.set(2048, 2048);
+  sun.shadow.camera.near = 2;
+  sun.shadow.camera.far = 85;
+  const d = 26;
+  sun.shadow.camera.left = -d;
+  sun.shadow.camera.right = d;
+  sun.shadow.camera.top = d;
+  sun.shadow.camera.bottom = -d;
+  sun.shadow.bias = -0.0005;
+  sun.shadow.normalBias = 0.03;
+  scene.add(sun);
+
+  const rim = new THREE.DirectionalLight('#7fd8ff', 0.58);
+  rim.position.set(-18, 13, -16);
+  scene.add(rim);
+
+  return { hemi, sun, rim };
+}
+
+// ============================================================
+// 4. PROCEDURAL STYLIZED 3D PIRATE SCENERY PROPS
+// ============================================================
+
+/** Tropical swaying curved coconut palm tree */
+export function createPalmTree(scale = 1, variant = 0) {
+  const group = new THREE.Group();
+  const rng = createRng(variant * 73 + 19);
+
+  const trunkMat = new THREE.MeshStandardMaterial({ color: '#9c6e44', roughness: 0.86, flatShading: true });
+  const trunkDarkMat = new THREE.MeshStandardMaterial({ color: '#7f5532', roughness: 0.88, flatShading: true });
+  const frondPalettes = ['#3da854', '#2e9552', '#52b85b'];
+  const frondMat = new THREE.MeshStandardMaterial({
+    color: frondPalettes[variant % frondPalettes.length],
+    roughness: 0.68,
+    flatShading: true,
+    side: THREE.DoubleSide,
+  });
+
+  // Curved segmented trunk
+  const segments = 6;
+  const leanAngle = rng() * Math.PI * 2;
+  const leanAmt = 0.09 + rng() * 0.09;
+  let curX = 0;
+  let curY = 0;
+  let curZ = 0;
+
+  for (let i = 0; i < segments; i++) {
+    const rBot = 0.16 - i * 0.015;
+    const rTop = 0.145 - i * 0.015;
+    const segH = 0.42;
+    const seg = new THREE.Mesh(
+      new THREE.CylinderGeometry(rTop, rBot, segH + 0.04, 7),
+      i % 2 === 0 ? trunkMat : trunkDarkMat
+    );
+    const curve = Math.pow((i + 0.5) / segments, 1.35) * leanAmt * 5.2;
+    const nx = Math.cos(leanAngle) * curve;
+    const nz = Math.sin(leanAngle) * curve;
+    seg.position.set(nx, curY + segH * 0.5, nz);
+    seg.rotation.z = -Math.cos(leanAngle) * (i * 0.065);
+    seg.rotation.x = Math.sin(leanAngle) * (i * 0.065);
+    seg.castShadow = true;
+    seg.receiveShadow = true;
+    group.add(seg);
+    curX = nx;
+    curY += segH * 0.94;
+    curZ = nz;
+  }
+
+  // Crown group at top of trunk
+  const crown = new THREE.Group();
+  crown.position.set(curX, curY + 0.06, curZ);
+
+  // Cluster of coconuts
+  const cocoMat = new THREE.MeshStandardMaterial({ color: '#5c3820', roughness: 0.82, flatShading: true });
+  for (let c = 0; c < 3; c++) {
+    const a = (c / 3) * Math.PI * 2 + variant;
+    const coco = new THREE.Mesh(new THREE.DodecahedronGeometry(0.11, 0), cocoMat);
+    coco.position.set(Math.cos(a) * 0.13, -0.06, Math.sin(a) * 0.13);
+    coco.castShadow = true;
+    crown.add(coco);
+  }
+
+  // Radiating drooping palm fronds
+  const frondCount = 6 + (variant % 2);
+  for (let f = 0; f < frondCount; f++) {
+    const frondGroup = new THREE.Group();
+    frondGroup.rotation.y = (f / frondCount) * Math.PI * 2 + rng() * 0.25;
+
+    // Two-piece bent leaf frond
+    const innerLeaf = new THREE.Mesh(new THREE.ConeGeometry(0.24, 0.88, 4), frondMat);
+    innerLeaf.rotation.z = -Math.PI * 0.42;
+    innerLeaf.scale.set(0.32, 1, 1.0);
+    innerLeaf.position.set(0.42, 0.12, 0);
+    innerLeaf.castShadow = true;
+    frondGroup.add(innerLeaf);
+
+    const tipLeaf = new THREE.Mesh(new THREE.ConeGeometry(0.18, 0.72, 4), frondMat);
+    tipLeaf.rotation.z = -Math.PI * 0.72;
+    tipLeaf.scale.set(0.28, 1, 0.95);
+    tipLeaf.position.set(0.98, -0.08, 0);
+    tipLeaf.castShadow = true;
+    frondGroup.add(tipLeaf);
+
+    crown.add(frondGroup);
+  }
+
+  group.add(crown);
+  group.scale.setScalar(scale);
+  return group;
+}
+
+/** Backwards-compatible alias that now spawns lush pirate palm trees */
+export function createStylizedTree(scale = 1, variant = 0) {
+  return createPalmTree(scale, variant);
+}
+
+/** Tropical island fern bush with vibrant hibiscus blossoms */
+export function createStylizedBush(scale = 1, seed = 1) {
+  const rng = createRng(seed);
+  const group = new THREE.Group();
+  const greens = ['#339b4e', '#4ab85d', '#247f45'];
+  for (let i = 0; i < 3; i++) {
+    const mat = new THREE.MeshStandardMaterial({
+      color: greens[i % greens.length],
+      roughness: 0.78,
+      flatShading: true,
+    });
+    const r = 0.28 + rng() * 0.14;
+    const mesh = new THREE.Mesh(new THREE.IcosahedronGeometry(r, 1), mat);
+    mesh.position.set((rng() - 0.5) * 0.36, r * 0.75, (rng() - 0.5) * 0.36);
+    mesh.castShadow = true;
+    mesh.receiveShadow = true;
+    group.add(mesh);
+  }
+
+  // Tropical hibiscus flowers (coral red, mango gold, orchid pink)
+  const flowerColors = ['#ff595e', '#ffd166', '#ff85a1'];
+  for (let i = 0; i < 3; i++) {
+    const fMat = new THREE.MeshStandardMaterial({
+      color: flowerColors[Math.floor(rng() * flowerColors.length)],
+      roughness: 0.48,
+      emissive: '#ffffff',
+      emissiveIntensity: 0.1,
+    });
+    const dot = new THREE.Mesh(new THREE.SphereGeometry(0.06, 6, 6), fMat);
+    dot.position.set((rng() - 0.5) * 0.42, 0.3 + rng() * 0.16, (rng() - 0.5) * 0.42);
+    group.add(dot);
+  }
+
+  group.scale.setScalar(scale);
+  return group;
+}
+
+/** Faceted coastal limestone/volcanic rock */
+export function createStylizedRock(scale = 1, seed = 1) {
+  const rng = createRng(seed);
+  const geo = new THREE.DodecahedronGeometry(0.42, 0);
+  const pos = geo.attributes.position;
+  for (let i = 0; i < pos.count; i++) {
+    const sx = 0.85 + rng() * 0.35;
+    const sy = 0.6 + rng() * 0.32;
+    const sz = 0.85 + rng() * 0.35;
+    pos.setXYZ(i, pos.getX(i) * sx, pos.getY(i) * sy, pos.getZ(i) * sz);
+  }
+  geo.computeVertexNormals();
+  const mat = new THREE.MeshStandardMaterial({
+    color: rng() > 0.5 ? '#8f8780' : '#7a726c',
+    roughness: 0.88,
+    flatShading: true,
+  });
+  const mesh = new THREE.Mesh(geo, mat);
+  mesh.scale.setScalar(scale);
+  mesh.castShadow = true;
+  mesh.receiveShadow = true;
+  return mesh;
+}
+
+/** Overflowing Pirate Treasure Chest brimming with gleaming gold doubloons */
+export function createTreasureChest(scale = 1, rotY = 0) {
+  const group = new THREE.Group();
+  const woodMat = new THREE.MeshStandardMaterial({ color: '#6b3a1c', roughness: 0.72 });
+  const goldMat = new THREE.MeshStandardMaterial({
+    color: '#ffd447',
+    emissive: '#c97e00',
+    emissiveIntensity: 0.24,
+    roughness: 0.25,
+    metalness: 0.78,
+  });
+  const rubyMat = new THREE.MeshStandardMaterial({
+    color: '#e63946',
+    emissive: '#a01120',
+    emissiveIntensity: 0.25,
+    roughness: 0.2,
+    metalness: 0.3,
+  });
+
+  // Chest base box
+  const base = new THREE.Mesh(new THREE.BoxGeometry(0.92, 0.5, 0.58), woodMat);
+  base.position.y = 0.25;
+  base.castShadow = true;
+  base.receiveShadow = true;
+  group.add(base);
+
+  // Brass corner bands & lockplate
+  for (const sx of [-0.38, 0.38]) {
+    const band = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.52, 0.62), goldMat);
+    band.position.set(sx, 0.26, 0);
+    group.add(band);
+  }
+  const lock = new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.18, 0.08), goldMat);
+  lock.position.set(0, 0.34, 0.3);
+  group.add(lock);
+
+  // Mound of gleaming gold coins inside
+  const coinMound = new THREE.Mesh(new THREE.SphereGeometry(0.36, 10, 8), goldMat);
+  coinMound.scale.set(1.15, 0.52, 0.72);
+  coinMound.position.set(0, 0.48, 0);
+  group.add(coinMound);
+
+  // A couple sparkling gems on the hoard
+  const gem = new THREE.Mesh(new THREE.OctahedronGeometry(0.09, 0), rubyMat);
+  gem.position.set(0.14, 0.64, 0.04);
+  group.add(gem);
+
+  // Cracked-open domed lid tilted backward
+  const lidGroup = new THREE.Group();
+  lidGroup.position.set(0, 0.5, -0.28);
+  lidGroup.rotation.x = -0.62;
+  const lid = new THREE.Mesh(
+    new THREE.CylinderGeometry(0.29, 0.29, 0.92, 10, 1, false, 0, Math.PI),
+    woodMat
+  );
+  lid.rotation.z = Math.PI / 2;
+  lid.rotation.y = Math.PI;
+  lid.position.set(0, 0, 0.28);
+  lid.castShadow = true;
+  lidGroup.add(lid);
+
+  const lidBottom = new THREE.Mesh(new THREE.BoxGeometry(0.92, 0.05, 0.58), woodMat);
+  lidBottom.position.set(0, 0, 0.28);
+  lidGroup.add(lidBottom);
+
+  for (const sx of [-0.38, 0.38]) {
+    const lBand = new THREE.Mesh(new THREE.TorusGeometry(0.295, 0.035, 6, 12, Math.PI), goldMat);
+    lBand.rotation.y = Math.PI / 2;
+    lBand.position.set(sx, 0, 0.28);
+    lidGroup.add(lBand);
+  }
+  group.add(lidGroup);
+
+  group.rotation.y = rotY;
+  group.scale.setScalar(scale);
+  return group;
+}
+
+/** Pirate Deck Cannon on wooden carriage with stacked iron cannonballs */
+export function createPirateCannon(scale = 1, rotY = 0) {
+  const group = new THREE.Group();
+  const ironMat = new THREE.MeshStandardMaterial({ color: '#2b3036', roughness: 0.42, metalness: 0.72 });
+  const brassMat = new THREE.MeshStandardMaterial({ color: '#e6b84c', roughness: 0.3, metalness: 0.7 });
+  const woodMat = new THREE.MeshStandardMaterial({ color: '#784421', roughness: 0.76 });
+
+  // Wooden wheeled carriage
+  const carriage = new THREE.Mesh(new THREE.BoxGeometry(0.54, 0.28, 0.84), woodMat);
+  carriage.position.set(0, 0.24, 0);
+  carriage.castShadow = true;
+  carriage.receiveShadow = true;
+  group.add(carriage);
+
+  const wheelGeo = new THREE.CylinderGeometry(0.16, 0.16, 0.08, 12);
+  wheelGeo.rotateZ(Math.PI / 2);
+  for (const [wx, wz] of [[-0.3, -0.26], [0.3, -0.26], [-0.3, 0.26], [0.3, 0.26]]) {
+    const wheel = new THREE.Mesh(wheelGeo, woodMat);
+    wheel.position.set(wx, 0.16, wz);
+    wheel.castShadow = true;
+    group.add(wheel);
+  }
+
+  // Tapered iron cannon barrel tilted slightly upward
+  const barrel = new THREE.Mesh(new THREE.CylinderGeometry(0.15, 0.22, 1.32, 14), ironMat);
+  barrel.rotation.x = Math.PI / 2 - 0.18;
+  barrel.position.set(0, 0.54, 0.08);
+  barrel.castShadow = true;
+  group.add(barrel);
+
+  // Brass muzzle ring & rear knob
+  const muzzle = new THREE.Mesh(new THREE.TorusGeometry(0.155, 0.035, 8, 16), brassMat);
+  muzzle.position.set(0, 0.65, 0.72);
+  group.add(muzzle);
+
+  const knob = new THREE.Mesh(new THREE.SphereGeometry(0.11, 10, 10), ironMat);
+  knob.position.set(0, 0.42, -0.62);
+  group.add(knob);
+
+  // Pyramid of 4 iron cannonballs next to carriage
+  const cbGeo = new THREE.SphereGeometry(0.11, 10, 10);
+  for (const [bx, by, bz] of [[0.56, 0.11, 0.12], [0.78, 0.11, 0.12], [0.67, 0.11, -0.07], [0.67, 0.28, 0.05]]) {
+    const cb = new THREE.Mesh(cbGeo, ironMat);
+    cb.position.set(bx, by, bz);
+    cb.castShadow = true;
+    group.add(cb);
+  }
+
+  group.rotation.y = rotY;
+  group.scale.setScalar(scale);
+  return group;
+}
+
+/** Cluster of iron-banded Rum Barrels */
+export function createBarrelCluster(scale = 1, seed = 1) {
+  const rng = createRng(seed * 41);
+  const group = new THREE.Group();
+  const staveMat = new THREE.MeshStandardMaterial({ color: '#875029', roughness: 0.76 });
+  const hoopMat = new THREE.MeshStandardMaterial({ color: '#33373d', roughness: 0.48, metalness: 0.65 });
+
+  const makeBarrel = () => {
+    const b = new THREE.Group();
+    const body = new THREE.Mesh(new THREE.CylinderGeometry(0.24, 0.24, 0.68, 12), staveMat);
+    body.scale.set(1.08, 1, 1.08);
+    body.position.y = 0.34;
+    body.castShadow = true;
+    body.receiveShadow = true;
+    b.add(body);
+    for (const hy of [0.16, 0.52]) {
+      const hoop = new THREE.Mesh(new THREE.TorusGeometry(0.26, 0.024, 6, 14), hoopMat);
+      hoop.rotation.x = Math.PI / 2;
+      hoop.position.y = hy;
+      b.add(hoop);
+    }
+    return b;
+  };
+
+  const b1 = makeBarrel();
+  b1.position.set(-0.2, 0, 0.12);
+  group.add(b1);
+
+  const b2 = makeBarrel();
+  b2.position.set(0.28, 0, -0.08);
+  b2.rotation.z = 0.06;
+  group.add(b2);
+
+  if (rng() > 0.35) {
+    const b3 = makeBarrel();
+    b3.rotation.z = Math.PI / 2;
+    b3.rotation.y = rng() * Math.PI;
+    b3.position.set(0.05, 0.26, 0.44);
+    group.add(b3);
+  }
+
+  group.scale.setScalar(scale);
+  return group;
+}
+
+/** Iconic Pirate Skull Rock formation */
+export function createSkullRock(scale = 1, rotY = 0) {
+  const group = new THREE.Group();
+  const stoneMat = new THREE.MeshStandardMaterial({ color: '#9c958c', roughness: 0.9, flatShading: true });
+  const darkMat = new THREE.MeshStandardMaterial({ color: '#1b1d20', roughness: 0.95 });
+
+  const cranium = new THREE.Mesh(new THREE.DodecahedronGeometry(0.68, 1), stoneMat);
+  cranium.position.y = 0.66;
+  cranium.scale.set(1.0, 1.08, 0.94);
+  cranium.castShadow = true;
+  cranium.receiveShadow = true;
+  group.add(cranium);
+
+  const jaw = new THREE.Mesh(new THREE.BoxGeometry(0.62, 0.36, 0.52), stoneMat);
+  jaw.position.set(0, 0.22, 0.18);
+  jaw.castShadow = true;
+  group.add(jaw);
+
+  // Dark recessed eye sockets & nasal cavity
+  for (const ex of [-0.22, 0.22]) {
+    const eye = new THREE.Mesh(new THREE.SphereGeometry(0.16, 8, 8), darkMat);
+    eye.position.set(ex, 0.64, 0.54);
+    eye.scale.set(1, 0.85, 0.55);
+    group.add(eye);
+  }
+  const nose = new THREE.Mesh(new THREE.ConeGeometry(0.1, 0.18, 4), darkMat);
+  nose.position.set(0, 0.44, 0.6);
+  group.add(nose);
+
+  group.rotation.y = rotY;
+  group.scale.setScalar(scale);
+  return group;
+}
+
+/** Tilted Shipwreck Mast with crow's nest and billowing tattered sail */
+export function createShipwreckMast(scale = 1, rotY = 0) {
+  const group = new THREE.Group();
+  const woodMat = new THREE.MeshStandardMaterial({ color: '#6b4022', roughness: 0.82 });
+  const sailMat = new THREE.MeshStandardMaterial({
+    color: '#f5ead6',
+    roughness: 0.72,
+    side: THREE.DoubleSide,
+  });
+  const stripeMat = new THREE.MeshStandardMaterial({
+    color: '#c92a2a',
+    roughness: 0.68,
+    side: THREE.DoubleSide,
+  });
+
+  const mast = new THREE.Group();
+  mast.rotation.z = 0.16;
+  mast.rotation.x = -0.08;
+
+  const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.09, 0.15, 3.3, 8), woodMat);
+  pole.position.y = 1.65;
+  pole.castShadow = true;
+  mast.add(pole);
+
+  // Horizontal yardarm
+  const yard = new THREE.Mesh(new THREE.CylinderGeometry(0.055, 0.055, 1.9, 8), woodMat);
+  yard.rotation.z = Math.PI / 2;
+  yard.position.y = 2.1;
+  yard.castShadow = true;
+  mast.add(yard);
+
+  // Billowing curved sail
+  const sailGeo = new THREE.PlaneGeometry(1.65, 1.15, 8, 4);
+  const pos = sailGeo.attributes.position;
+  for (let i = 0; i < pos.count; i++) {
+    const x = pos.getX(i);
+    const y = pos.getY(i);
+    const bulge = Math.cos((x / 0.85) * 1.1) * Math.cos((y / 0.6) * 1.1) * 0.28;
+    pos.setZ(i, bulge);
+  }
+  sailGeo.computeVertexNormals();
+  const sail = new THREE.Mesh(sailGeo, sailMat);
+  sail.position.set(0, 1.54, 0.08);
+  sail.castShadow = true;
+  mast.add(sail);
+
+  // Red horizontal pirate stripe following the curved billowing sail
+  const stripeGeo = new THREE.PlaneGeometry(1.66, 0.2, 8, 1);
+  const sPos = stripeGeo.attributes.position;
+  for (let i = 0; i < sPos.count; i++) {
+    const x = sPos.getX(i);
+    const bulge = Math.cos((x / 0.85) * 1.1) * 0.28 + 0.015;
+    sPos.setZ(i, bulge);
+  }
+  stripeGeo.computeVertexNormals();
+  const stripe = new THREE.Mesh(stripeGeo, stripeMat);
+  stripe.position.set(0, 1.54, 0.08);
+  mast.add(stripe);
+
+  // Crow's nest bucket
+  const nest = new THREE.Mesh(new THREE.CylinderGeometry(0.28, 0.2, 0.34, 8), woodMat);
+  nest.position.y = 2.85;
+  nest.castShadow = true;
+  mast.add(nest);
+
+  group.add(mast);
+  group.rotation.y = rotY;
+  group.scale.setScalar(scale);
+  return group;
+}
+
+/** Flaming Pirate Brazier / Tiki Torch */
+export function createPirateTorch(scale = 1) {
+  const group = new THREE.Group();
+  const woodMat = new THREE.MeshStandardMaterial({ color: '#61381c', roughness: 0.82 });
+  const ironMat = new THREE.MeshStandardMaterial({ color: '#2b3036', roughness: 0.45, metalness: 0.65 });
+  const flameOuterMat = new THREE.MeshStandardMaterial({
+    color: '#ff7b29',
+    emissive: '#ff5500',
+    emissiveIntensity: 0.9,
+    roughness: 0.3,
+  });
+  const flameCoreMat = new THREE.MeshStandardMaterial({
+    color: '#fff08a',
+    emissive: '#ffd000',
+    emissiveIntensity: 1.0,
+    roughness: 0.2,
+  });
+
+  const post = new THREE.Mesh(new THREE.CylinderGeometry(0.07, 0.1, 1.25, 7), woodMat);
+  post.position.y = 0.62;
+  post.castShadow = true;
+  group.add(post);
+
+  const basket = new THREE.Mesh(new THREE.CylinderGeometry(0.18, 0.11, 0.24, 8), ironMat);
+  basket.position.y = 1.28;
+  group.add(basket);
+
+  const flame = new THREE.Mesh(new THREE.ConeGeometry(0.16, 0.42, 7), flameOuterMat);
+  flame.position.y = 1.56;
+  group.add(flame);
+
+  const core = new THREE.Mesh(new THREE.ConeGeometry(0.09, 0.25, 6), flameCoreMat);
+  core.position.y = 1.52;
+  group.add(core);
+
+  group.userData.flame = flame;
+  group.userData.core = core;
+  group.scale.setScalar(scale);
+  return group;
+}
+
+/** Weathered Iron Ship Anchor */
+export function createShipAnchor(scale = 1, rotY = 0) {
+  const group = new THREE.Group();
+  const ironMat = new THREE.MeshStandardMaterial({ color: '#3b4249', roughness: 0.52, metalness: 0.68 });
+  const ropeMat = new THREE.MeshStandardMaterial({ color: '#c49d68', roughness: 0.9 });
+
+  const anchor = new THREE.Group();
+  anchor.rotation.x = 0.35;
+
+  const shank = new THREE.Mesh(new THREE.CylinderGeometry(0.055, 0.065, 1.15, 8), ironMat);
+  shank.position.y = 0.62;
+  shank.castShadow = true;
+  anchor.add(shank);
+
+  const stock = new THREE.Mesh(new THREE.BoxGeometry(0.68, 0.1, 0.1), ropeMat);
+  stock.position.y = 1.02;
+  anchor.add(stock);
+
+  const ring = new THREE.Mesh(new THREE.TorusGeometry(0.12, 0.032, 6, 14), ironMat);
+  ring.position.y = 1.26;
+  anchor.add(ring);
+
+  const flukeArc = new THREE.Mesh(new THREE.TorusGeometry(0.36, 0.055, 7, 14, Math.PI), ironMat);
+  flukeArc.rotation.z = Math.PI;
+  flukeArc.position.y = 0.42;
+  flukeArc.castShadow = true;
+  anchor.add(flukeArc);
+
+  group.add(anchor);
+  group.rotation.y = rotY;
+  group.scale.setScalar(scale);
+  return group;
+}
+
+/** Puffy tropical clouds orbiting gently around the floating pirate island diorama */
+export function createFloatingClouds() {
+  const group = new THREE.Group();
+  const mat = new THREE.MeshStandardMaterial({
+    color: '#fffaf0',
+    roughness: 0.9,
+    emissive: '#ffe9c8',
+    emissiveIntensity: 0.24,
+    flatShading: true,
+  });
+  const rng = createRng(2026);
+  const clouds = [];
+
+  for (let i = 0; i < 10; i++) {
+    const cloud = new THREE.Group();
+    const puffs = 3 + Math.floor(rng() * 3);
+    for (let p = 0; p < puffs; p++) {
+      const r = 1.15 + rng() * 1.15;
+      const m = new THREE.Mesh(new THREE.IcosahedronGeometry(r, 1), mat);
+      m.position.set((p - puffs / 2) * 1.25, (rng() - 0.5) * 0.4, (rng() - 0.5) * 0.7);
+      m.scale.set(1.2, 0.65, 0.9);
+      cloud.add(m);
+    }
+    const angle = (i / 10) * Math.PI * 2 + rng() * 0.4;
+    const dist = 26 + rng() * 18;
+    const y = -5 + rng() * 14;
+    cloud.position.set(Math.cos(angle) * dist, y, Math.sin(angle) * dist);
+    cloud.userData = { angle, dist, speed: 0.015 + rng() * 0.02, baseY: y, phase: rng() * Math.PI * 2 };
+    group.add(cloud);
+    clouds.push(cloud);
+  }
+
+  group.userData.update = (t) => {
+    for (const c of clouds) {
+      const u = c.userData;
+      const a = u.angle + t * u.speed;
+      c.position.x = Math.cos(a) * u.dist;
+      c.position.z = Math.sin(a) * u.dist;
+      c.position.y = u.baseY + Math.sin(t * 0.6 + u.phase) * 0.45;
+      c.rotation.y = -a;
+    }
+  };
+  return group;
+}
+
+/** Animated waving Jolly Roger pirate pin flag that rises cleanly when ball approaches cup */
+export function createHoleFlag(jollyRogerTex = null) {
+  const group = new THREE.Group();
+
+  // Weathered timber/brass mast pole
+  const poleMat = new THREE.MeshStandardMaterial({ color: '#d8be8a', roughness: 0.36, metalness: 0.35 });
+  const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.032, 0.038, 2.4, 10), poleMat);
+  pole.position.y = 1.2;
+  pole.castShadow = true;
+  group.add(pole);
+
+  // Gleaming gold doubloon finial ball
+  const finial = new THREE.Mesh(
+    new THREE.SphereGeometry(0.078, 12, 12),
+    new THREE.MeshStandardMaterial({ color: '#ffd147', roughness: 0.24, metalness: 0.72 })
+  );
+  finial.position.y = 2.44;
+  group.add(finial);
+
+  // Subdivided pennant geometry waving in the sea breeze
+  const flagGeo = new THREE.PlaneGeometry(1.08, 0.6, 9, 2);
+  flagGeo.translate(0.54, 0, 0);
+  const pos = flagGeo.attributes.position;
+  for (let i = 0; i < pos.count; i++) {
+    const x = pos.getX(i);
+    const y = pos.getY(i);
+    const taper = 1 - (x / 1.08) * 0.42;
+    pos.setY(i, y * taper);
+  }
+  flagGeo.computeVertexNormals();
+  const baseZ = new Float32Array(pos.count);
+
+  const tex = jollyRogerTex || createJollyRogerTexture();
+  const flagMat = new THREE.MeshStandardMaterial({
+    map: tex,
+    roughness: 0.58,
+    side: THREE.DoubleSide,
+  });
+  const flagMesh = new THREE.Mesh(flagGeo, flagMat);
+  flagMesh.position.set(0.02, 2.08, 0);
+  flagMesh.castShadow = true;
+  group.add(flagMesh);
+
+  let lift = 0;
+  group.userData.update = (t, ballDistToCup) => {
+    const p = flagGeo.attributes.position;
+    for (let i = 0; i < p.count; i++) {
+      const x = p.getX(i);
+      const wave = Math.sin(t * 5.2 - x * 4.5) * 0.085 * (x / 1.08);
+      p.setZ(i, baseZ[i] + wave);
+    }
+    p.needsUpdate = true;
+    flagGeo.computeVertexNormals();
+
+    const targetLift = ballDistToCup < 1.85 ? 1.55 : 0;
+    lift += (targetLift - lift) * 0.12;
+    group.position.y = lift;
+    pole.scale.y = ballDistToCup < 1.3 ? 0.65 : 1.0;
+  };
+
+  return group;
+}
