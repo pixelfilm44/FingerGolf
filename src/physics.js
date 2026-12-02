@@ -164,6 +164,8 @@ export class GolfPhysics {
     this.surfaceType = 'green';
     this.state = 'ready'; // 'ready' | 'moving' | 'sunk' | 'hazard'
     this.restTimer = 0;
+    this.restAnchor = new THREE.Vector3();
+    this.lastBarrierHitTime = -999;
     this.cupRattleCooldown = 0;
     this.accumulator = 0;
     this.courseTime = 0;
@@ -228,6 +230,8 @@ export class GolfPhysics {
     this.surfaceType = 'green';
     this.state = 'ready';
     this.restTimer = 0;
+    this.restAnchor.copy(this.pos);
+    this.lastBarrierHitTime = -999;
     this.accumulator = 0;
     this.hazardTimer = 0;
     this.sunkTimer = 0;
@@ -285,6 +289,8 @@ export class GolfPhysics {
     this.spinY = spinY;
     this.state = 'moving';
     this.restTimer = 0;
+    this.restAnchor.copy(this.pos);
+    this.lastBarrierHitTime = -999;
     this.moverHitsThisShot = 0;
     this.unpromptedMoverBumps = 0;
     this.mechStallTimer = 0;
@@ -302,6 +308,8 @@ export class GolfPhysics {
     this.grounded = true;
     this.state = 'ready';
     this.restTimer = 0;
+    this.restAnchor.copy(this.pos);
+    this.lastBarrierHitTime = -999;
     this.clearMechanismTracking();
     this.cb.onRecovered?.();
   }
@@ -320,6 +328,8 @@ export class GolfPhysics {
     this.surfaceType = 'green';
     this.state = 'ready';
     this.restTimer = 0;
+    this.restAnchor.copy(this.pos);
+    this.lastBarrierHitTime = -999;
     this.clearMechanismTracking();
     this.cb.onMechanismStuck?.(stuckPos, this.pos.clone());
   }
@@ -448,6 +458,8 @@ export class GolfPhysics {
     }
 
     // 3. Integrate position
+    const prevX = this.pos.x;
+    const prevZ = this.pos.z;
     this.pos.x += this.vel.x * dt;
     this.pos.y += this.vel.y * dt;
     this.pos.z += this.vel.z * dt;
@@ -621,13 +633,17 @@ export class GolfPhysics {
     this.resolveGems();
 
     // 7d. Zelda-Style Interactive Puzzle Nodes (switches, braziers, bells, seals, etc.)
-    this.resolvePuzzleNodes();
+    const hitPuzzleNode = this.resolvePuzzleNodes();
 
     // 8. Circular spring bumpers
     const hitBumper = this.resolveBumpers();
 
     // 8b. Fallen haunted ship wreckage obstacles (Hole 18)
-    this.resolveFallingObstacles();
+    const hitFalling = this.resolveFallingObstacles();
+
+    if (hitWall || hitPuzzleNode || hitFalling) {
+      this.lastBarrierHitTime = this.courseTime;
+    }
 
     // 9. Animated mechanisms (gates, windmills, turnstiles, pendulums)
     const moverInfo = this.resolveMovers(dt);
@@ -637,11 +653,13 @@ export class GolfPhysics {
       return;
     }
 
-    // 10. Visual rolling quaternion update
-    const hSpeed = Math.hypot(this.vel.x, this.vel.z);
-    if (hSpeed > 0.01) {
-      const axis = new THREE.Vector3(this.vel.z / hSpeed, 0, -this.vel.x / hSpeed);
-      const rollAngle = (hSpeed * dt) / BALL_RADIUS;
+    // 10. Visual rolling quaternion update (driven by actual horizontal travel so a blocked ball never spins in place)
+    const moveX = this.pos.x - prevX;
+    const moveZ = this.pos.z - prevZ;
+    const moveDist = Math.hypot(moveX, moveZ);
+    if (moveDist > 0.015 * dt) {
+      const axis = new THREE.Vector3(moveZ / moveDist, 0, -moveX / moveDist);
+      const rollAngle = moveDist / BALL_RADIUS;
       const dq = new THREE.Quaternion().setFromAxisAngle(axis, rollAngle);
       this.quat.premultiply(dq);
     }
@@ -650,12 +668,24 @@ export class GolfPhysics {
       this.quat.premultiply(dqY);
     }
 
-    // 11. Settle to rest when nearly stopped on flat/gentle ground
+    // 11. Settle to rest when nearly stopped on flat/gentle ground,
+    // or pinned at rest against a barrier/wall at the bottom of a slope
     const totalSpeed = this.vel.length();
     const isFlatEnough = !ground || ground.ny > 0.985;
-    if (this.grounded && isFlatEnough && totalSpeed < 0.14 && !overCup) {
-      this.restTimer += dt;
-      if (this.restTimer > 0.22) {
+    const isBlockedOnSlope = !isFlatEnough && this.courseTime - this.lastBarrierHitTime < 0.15;
+    if (this.grounded && (isFlatEnough || isBlockedOnSlope) && totalSpeed < 0.14 && !overCup) {
+      if (this.restTimer === 0) {
+        this.restAnchor.copy(this.pos);
+      }
+      const drift = Math.hypot(this.pos.x - this.restAnchor.x, this.pos.z - this.restAnchor.z);
+      if (isFlatEnough || drift < 0.05) {
+        this.restTimer += dt;
+      } else {
+        this.restAnchor.copy(this.pos);
+        this.restTimer = 0;
+      }
+      const requiredRestTime = isFlatEnough ? 0.22 : 0.28;
+      if (this.restTimer > requiredRestTime) {
         const finishedBallType = this.activeBallType;
         this.vel.set(0, 0, 0);
         this.spinY = 0;
@@ -851,7 +881,8 @@ export class GolfPhysics {
 
   resolvePuzzleNodes() {
     const nodes = this.course.puzzleNodes;
-    if (!nodes || nodes.length === 0) return;
+    if (!nodes || nodes.length === 0) return false;
+    let anyHit = false;
 
     const isMagic = this.activeBallType === 'magic';
     const isCannon = this.activeBallType === 'cannon';
@@ -913,7 +944,7 @@ export class GolfPhysics {
             this.cb.onCrystalToggle?.(this.crystalState, i, nodePos);
           }
           if (dist < physDist && !isCannon && dist > 1e-4) {
-            this.bounceOffCircle(n.x, n.z, physDist, 0.92);
+            if (this.bounceOffCircle(n.x, n.z, physDist, 0.92)) anyHit = true;
           }
         }
       } else if (n.kind === 'brazier') {
@@ -931,7 +962,7 @@ export class GolfPhysics {
           }
         }
         if (dist < physDist && !isCannon && dist > 1e-4) {
-          this.bounceOffCircle(n.x, n.z, physDist, 0.72);
+          if (this.bounceOffCircle(n.x, n.z, physDist, 0.72)) anyHit = true;
         }
       } else if (n.kind === 'eyeSwitch') {
         if (dist < triggerDist) {
@@ -943,7 +974,7 @@ export class GolfPhysics {
             }
           }
           if (dist < physDist && !isCannon && dist > 1e-4) {
-            this.bounceOffCircle(n.x, n.z, physDist, 0.85);
+            if (this.bounceOffCircle(n.x, n.z, physDist, 0.85)) anyHit = true;
           }
         }
       } else if (n.kind === 'windVane') {
@@ -967,7 +998,7 @@ export class GolfPhysics {
             }
           }
           if (dist < physDist && !isCannon && dist > 1e-4) {
-            this.bounceOffCircle(n.x, n.z, physDist, 0.85);
+            if (this.bounceOffCircle(n.x, n.z, physDist, 0.85)) anyHit = true;
           }
         }
       } else if (n.kind === 'bell') {
@@ -992,7 +1023,7 @@ export class GolfPhysics {
             }
           }
           if (dist < physDist && !isCannon && dist > 1e-4) {
-            this.bounceOffCircle(n.x, n.z, physDist, 0.88);
+            if (this.bounceOffCircle(n.x, n.z, physDist, 0.88)) anyHit = true;
           }
         }
       } else if (n.kind === 'stormConduit') {
@@ -1010,7 +1041,7 @@ export class GolfPhysics {
             }
           }
           if (dist < physDist && !isCannon && dist > 1e-4) {
-            this.bounceOffCircle(n.x, n.z, physDist, 0.85);
+            if (this.bounceOffCircle(n.x, n.z, physDist, 0.85)) anyHit = true;
           }
         }
       } else if (n.kind === 'cursedSeal') {
@@ -1033,6 +1064,7 @@ export class GolfPhysics {
         }
       }
     }
+    return anyHit;
   }
 
   bounceOffCircle(cx, cz, minDist, restitution = 0.82) {
@@ -1046,10 +1078,13 @@ export class GolfPhysics {
       this.pos.z = cz + nz * minDist;
       const vn = this.vel.x * nx + this.vel.z * nz;
       if (vn < 0) {
-        this.vel.x -= (1 + restitution) * vn * nx;
-        this.vel.z -= (1 + restitution) * vn * nz;
+        const effRestitution = restitution <= 1.0 && -vn < 0.35 ? 0 : restitution;
+        this.vel.x -= (1 + effRestitution) * vn * nx;
+        this.vel.z -= (1 + effRestitution) * vn * nz;
       }
+      return true;
     }
+    return false;
   }
 
   checkGroupComplete(group, kind, action, pos) {
@@ -1190,7 +1225,8 @@ export class GolfPhysics {
 
   resolveFallingObstacles() {
     const list = this.course.fallingObstacles;
-    if (!list || this.activeFallingObstacles.size === 0) return;
+    if (!list || this.activeFallingObstacles.size === 0) return false;
+    let anyHit = false;
     const isCannon = this.activeBallType === 'cannon';
 
     for (const idx of this.activeFallingObstacles) {
@@ -1219,6 +1255,7 @@ export class GolfPhysics {
           const nz = dz / dist;
           this.pos.x = obs.x + nx * minDist;
           this.pos.z = obs.z + nz * minDist;
+          if (obs.kind !== 'keg') anyHit = true;
           const vn = this.vel.x * nx + this.vel.z * nz;
           if (vn < 0) {
             if (obs.kind === 'keg') {
@@ -1227,8 +1264,9 @@ export class GolfPhysics {
               this.vel.z += (kick - vn) * nz;
               this.cb.onWallHit?.(kick, true, new THREE.Vector3(obs.x, baseY + 0.3, obs.z));
             } else {
-              this.vel.x -= 1.72 * vn * nx;
-              this.vel.z -= 1.72 * vn * nz;
+              const effRestitution = -vn < 0.35 ? 0 : 0.72;
+              this.vel.x -= (1 + effRestitution) * vn * nx;
+              this.vel.z -= (1 + effRestitution) * vn * nz;
               this.cb.onWallHit?.(Math.abs(vn), false, this.pos.clone());
             }
           }
@@ -1260,10 +1298,12 @@ export class GolfPhysics {
             nx = 1;
             this.pos.x += BALL_RADIUS;
           }
+          anyHit = true;
           const vn = this.vel.x * nx + this.vel.z * nz;
           if (vn < 0) {
-            this.vel.x -= 1.74 * vn * nx;
-            this.vel.z -= 1.74 * vn * nz;
+            const effRestitution = -vn < 0.35 ? 0 : 0.74;
+            this.vel.x -= (1 + effRestitution) * vn * nx;
+            this.vel.z -= (1 + effRestitution) * vn * nz;
             this.cb.onWallHit?.(Math.abs(vn), false, this.pos.clone());
           }
         }
@@ -1288,11 +1328,15 @@ export class GolfPhysics {
           continue;
         }
         const hit = this.collideSegment2D(obs.x1, obs.z1, obs.x2, obs.z2, minDist, 0.78, 0, 0);
-        if (hit && hit.impactSpeed > 0.05) {
-          this.cb.onWallHit?.(hit.impactSpeed, false, this.pos.clone());
+        if (hit) {
+          anyHit = true;
+          if (hit.impactSpeed > 0.05) {
+            this.cb.onWallHit?.(hit.impactSpeed, false, this.pos.clone());
+          }
         }
       }
     }
+    return anyHit;
   }
 
   resolveMovers(dt) {
@@ -1540,8 +1584,10 @@ export class GolfPhysics {
       const relVz = this.vel.z - obsVz;
       const relVn = relVx * nx + relVz * nz;
       if (relVn < 0) {
-        this.vel.x -= (1 + restitution) * relVn * nx;
-        this.vel.z -= (1 + restitution) * relVn * nz;
+        const isStatic = obsVx === 0 && obsVz === 0;
+        const effRestitution = isStatic && restitution <= 1.0 && -relVn < 0.35 ? 0 : restitution;
+        this.vel.x -= (1 + effRestitution) * relVn * nx;
+        this.vel.z -= (1 + effRestitution) * relVn * nz;
         this.spinY *= 0.72;
         return { impactSpeed: Math.abs(relVn), penetration };
       }
