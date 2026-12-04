@@ -13,7 +13,8 @@ import { queryGround } from './physics.js';
 
 const RAIN_COUNT = 320;
 const WIND_STREAK_COUNT = 28;
-const BOLT_DURATION = 0.62;
+const BOLT_DURATION = 0.85;
+const INTRO_STRIKE_DELAY = 1.85;
 
 export class WeatherSystem {
   constructor(scene, callbacks = {}) {
@@ -228,7 +229,7 @@ export class WeatherSystem {
     if (spot) {
       this.introStrikePending = true;
       this.introChargeActive = true;
-      this.introStrikeTimer = 1.05;
+      this.introStrikeTimer = INTRO_STRIKE_DELAY;
       this.craterActive = false;
       // Show subtle crackling buildup ring right as camera glides to the strike spot
       this.craterGroup.visible = true;
@@ -280,6 +281,17 @@ export class WeatherSystem {
     this.introStrikePending = false;
     this.introChargeActive = false;
     this.craterGroup.visible = false;
+  }
+
+  /** Immediately finalize the Hole 17 opening strike crater when the player taps to skip the intro */
+  completeIntroStrikeImmediately() {
+    if (!this.introStrikePending || !this.weather?.lightningSpot) return;
+    this.introStrikePending = false;
+    this.introChargeActive = false;
+    this.introStrikeTimer = 0;
+    this.craterActive = true;
+    this.scorchDisc.visible = true;
+    this.craterGroup.visible = true;
   }
 
   /** Position a cylinder segment cleanly between two 3D points */
@@ -464,11 +476,11 @@ export class WeatherSystem {
       }
     }
 
-    // 5. Opening Lightning Strike on Hole 17 (buildup while camera frames spot, then dramatic bolt!)
+    // 5. Opening Lightning Strike on Hole 17 (buildup while camera pans around course to frame spot, then dramatic bolt!)
     if (this.introStrikePending && isPlaying && this.weather.lightningSpot) {
       this.introStrikeTimer -= dt;
-      // Animate electric buildup ring during the ~1s camera pan
-      const buildup = 1 - Math.max(0, this.introStrikeTimer) / 1.05;
+      // Animate electric buildup ring during the camera pan-around
+      const buildup = 1 - Math.max(0, this.introStrikeTimer) / INTRO_STRIKE_DELAY;
       const flicker = 0.55 + 0.45 * Math.sin(realTime * (12 + buildup * 20));
       this.craterOuterMat.opacity = 0.35 + flicker * 0.55;
       this.craterOuterMat.color.set(buildup > 0.7 ? '#ffffff' : '#74c0fc');

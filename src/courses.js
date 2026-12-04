@@ -1489,7 +1489,7 @@ const VOYAGE_WEATHER = {
   6:  { timeOfDay: 'morning',  condition: 'clear',  icon: '☀️', label: 'Sunlit Morning',   rain: 0.0,  lightning: false, wind: { x: 0,    z: 0,     mph: 0 } },
   7:  { timeOfDay: 'sunset',   condition: 'breezy', icon: '🌅', label: 'Golden Sunset',    rain: 0.0,  lightning: false, wind: { x: 0.9,  z: 0.35,  mph: 9 } },
   8:  { timeOfDay: 'sunset',   condition: 'windy',  icon: '🌅', label: 'Sunset Gale',      rain: 0.0,  lightning: false, wind: { x: -1,   z: -0.2,  mph: 13 } },
-  9:  { timeOfDay: 'sunset',   condition: 'breezy', icon: '🌅', label: 'Amber Dusk',       rain: 0.0,  lightning: false, wind: { x: 0.75, z: -0.65, mph: 10 } },
+  9:  { timeOfDay: 'sunset',   condition: 'clear',  icon: '🌅', label: 'Amber Dusk',       rain: 0.0,  lightning: false, wind: { x: 0,    z: 0,     mph: 0 } },
   10: { timeOfDay: 'morning',  condition: 'breezy', icon: '⛅', label: 'Harbor Breeze',    rain: 0.0,  lightning: false, wind: { x: -0.9, z: 0.3,   mph: 10 } },
   11: { timeOfDay: 'overcast', condition: 'storm',  icon: '⛈️', label: 'Thunder Squall',   rain: 0.85, lightning: true,  wind: { x: 0.85, z: -0.5,  mph: 9 } },
   12: { timeOfDay: 'overcast', condition: 'storm',  icon: '⛈️', label: 'Stormy Reef',      rain: 0.9,  lightning: true,  wind: { x: -0.95, z: -0.25, mph: 12 } },
@@ -1504,7 +1504,7 @@ const VOYAGE_WEATHER = {
     label: 'Lightning Bastion',
     rain: 0.92,
     lightning: true,
-    wind: { x: -0.8, z: -0.6, mph: 12 },
+    wind: { x: 0, z: 0, mph: 0 },
     lightningSpot: { x: 0.0, y: 0.8, z: -3.2, r: 1.2 },
   },
   18: {

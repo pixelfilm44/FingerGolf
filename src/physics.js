@@ -183,6 +183,7 @@ export class GolfPhysics {
     this.cupRevealed = true;
     this.cupSealed = false;
     this.ballElement = null; // null | 'fire' | 'electric'
+    this.fireStrokesRemaining = 0;
     this.openGates = new Set();
     this.activatedNodes = new Set();
     this.frozenMovers = new Set();
@@ -199,7 +200,7 @@ export class GolfPhysics {
     this.pirates = [];
     this.throwState = null;
 
-    // Stuck-in-mechanism detection state
+    // Mover squish/knock-out tracking state
     this.mechPinchTimer = 0;
     this.mechOverlapTimer = 0;
     this.mechStallTimer = 0;
@@ -209,6 +210,7 @@ export class GolfPhysics {
     this.moverHitEvents = [];
     this.moverHitsThisShot = 0;
     this.unpromptedMoverBumps = 0;
+    this.squishKnockCooldown = 0;
   }
 
   clearMechanismTracking() {
@@ -221,6 +223,7 @@ export class GolfPhysics {
     this.moverHitEvents.length = 0;
     this.moverHitsThisShot = 0;
     this.unpromptedMoverBumps = 0;
+    this.squishKnockCooldown = 0;
   }
 
   loadCourse(course, openedChestIndices = new Set()) {
@@ -257,6 +260,7 @@ export class GolfPhysics {
     this.cupRevealed = !course.hiddenCup;
     this.cupSealed = Boolean(course.cupSealed);
     this.ballElement = null;
+    this.fireStrokesRemaining = 0;
     this.openGates.clear();
     if (course.puzzleGates) {
       for (const g of course.puzzleGates) {
@@ -316,6 +320,9 @@ export class GolfPhysics {
     if (this.state !== 'ready') return false;
     this.currentStroke = strokeNumber ?? this.currentStroke + 1;
     this.activeBallType = ballType;
+    if (this.ballElement === 'fire' && this.fireStrokesRemaining > 0) {
+      this.fireStrokesRemaining -= 1;
+    }
     this.lastSafePos.copy(this.pos);
     this.vel.set(vx, hopVy, vz);
     this.spinY = spinY;
@@ -337,6 +344,7 @@ export class GolfPhysics {
     this.spinY = 0;
     this.activeBallType = 'standard';
     this.ballElement = null;
+    this.fireStrokesRemaining = 0;
     this.grounded = true;
     this.state = 'ready';
     this.restTimer = 0;
@@ -344,6 +352,24 @@ export class GolfPhysics {
     this.lastBarrierHitTime = -999;
     this.clearMechanismTracking();
     this.cb.onRecovered?.();
+  }
+
+  /** Manually reset ball back to its last safe lie (pause menu escape hatch) */
+  resetBallManually() {
+    if (!this.course) return null;
+    const fromPos = this.pos.clone();
+    this.pos.copy(this.lastSafePos);
+    this.vel.set(0, 0, 0);
+    this.spinY = 0;
+    this.activeBallType = 'standard';
+    this.grounded = true;
+    this.state = 'ready';
+    this.restTimer = 0;
+    this.restAnchor.copy(this.pos);
+    this.lastBarrierHitTime = -999;
+    this.throwState = null;
+    this.clearMechanismTracking();
+    return { fromPos, toPos: this.pos.clone() };
   }
 
   /** Reset ball cleanly back to the hole's starting tee when trapped in a mechanism */
@@ -356,6 +382,7 @@ export class GolfPhysics {
     this.spinY = 0;
     this.activeBallType = 'standard';
     this.ballElement = null;
+    this.fireStrokesRemaining = 0;
     this.grounded = true;
     this.surfaceType = 'green';
     this.state = 'ready';
@@ -778,7 +805,13 @@ export class GolfPhysics {
         this.vel.set(0, 0, 0);
         this.spinY = 0;
         this.activeBallType = 'standard';
-        this.ballElement = null;
+        if (this.ballElement === 'fire') {
+          if (this.fireStrokesRemaining <= 0) {
+            this.ballElement = null;
+          }
+        } else {
+          this.ballElement = null;
+        }
         this.state = 'ready';
         this.restTimer = 0;
         this.mechStallTimer = 0;
@@ -790,36 +823,28 @@ export class GolfPhysics {
   }
 
   /**
-   * Detects when the ball is trapped, pinched, embedded inside, or repeatedly
-   * ping-ponged by any moving mechanism, and resets it cleanly to the tee.
+   * When a moving mechanism squishes/pinches the ball against a wall, bumper,
+   * or inside its sweep, knock the ball organically out of the spot onto open
+   * course ground instead of resetting it to the tee.
    */
   evaluateMechanismStuck(dt, moverInfo, hitWall, hitBumper) {
     if (this.activeBallType === 'cannon') return false;
     const hasMovers = this.course && this.course.movers && this.course.movers.length > 0;
     if (!hasMovers) return false;
 
-    const hitMover = moverInfo.hitCount > 0;
+    if (this.squishKnockCooldown > 0) {
+      this.squishKnockCooldown = Math.max(0, this.squishKnockCooldown - dt);
+    }
 
-    // A. Continuous overlap with a mechanism (carried/crushed/jammed inside)
+    const hitMover = moverInfo.hitCount > 0;
     if (hitMover) {
       this.mechOverlapTimer += dt;
       this.lastMoverHitTime = this.courseTime;
-
-      // Record distinct mover collision events (debounced by 0.065s)
-      if (this.courseTime - this.lastMoverEventRecordedTime > 0.065) {
-        this.lastMoverEventRecordedTime = this.courseTime;
-        this.moverHitsThisShot += 1;
-        this.moverHitEvents.push({
-          t: this.courseTime,
-          x: this.pos.x,
-          z: this.pos.z,
-        });
-      }
     } else {
-      this.mechOverlapTimer = Math.max(0, this.mechOverlapTimer - dt * 1.4);
+      this.mechOverlapTimer = Math.max(0, this.mechOverlapTimer - dt * 2.0);
     }
 
-    // B. Pinch / crush detection: mechanism + wall/bumper/2nd-mechanism or deep interior penetration
+    // Pinch / squish detection: mechanism + wall/bumper/2nd-mechanism or deep penetration
     const isPinched =
       moverInfo.deepPenetration ||
       moverInfo.hitCount >= 2 ||
@@ -827,57 +852,118 @@ export class GolfPhysics {
     if (isPinched) {
       this.mechPinchTimer += dt;
     } else {
-      this.mechPinchTimer = Math.max(0, this.mechPinchTimer - dt * 1.8);
+      this.mechPinchTimer = Math.max(0, this.mechPinchTimer - dt * 2.5);
     }
 
-    if (this.mechPinchTimer >= 0.15 || this.mechOverlapTimer >= 0.34) {
-      this.resetFromStuckMechanism();
-      return true;
-    }
-
-    // C. Prune mover hit history to last 4.0 seconds and detect ping-pong loop
-    while (this.moverHitEvents.length > 0 && this.courseTime - this.moverHitEvents[0].t > 4.0) {
-      this.moverHitEvents.shift();
-    }
-    if (this.moverHitEvents.length >= 5) {
-      const first = this.moverHitEvents[0];
-      let maxSpread = 0;
-      for (let i = 1; i < this.moverHitEvents.length; i++) {
-        const d = Math.hypot(this.moverHitEvents[i].x - first.x, this.moverHitEvents[i].z - first.z);
-        if (d > maxSpread) maxSpread = d;
-      }
-      if (maxSpread < 2.6) {
-        this.resetFromStuckMechanism();
-        return true;
-      }
-    }
-    if (this.moverHitsThisShot >= 8 || this.unpromptedMoverBumps >= 3) {
-      this.resetFromStuckMechanism();
-      return true;
-    }
-
-    // D. Stalled / jittering in place after interacting with a mechanism
-    if (this.state === 'moving' && this.courseTime - this.lastMoverHitTime < 3.5) {
-      const distFromAnchor = Math.hypot(
-        this.pos.x - this.mechStallAnchor.x,
-        this.pos.z - this.mechStallAnchor.z
-      );
-      if (distFromAnchor < 0.9) {
-        this.mechStallTimer += dt;
-        if (this.mechStallTimer >= 1.8) {
-          this.resetFromStuckMechanism();
-          return true;
-        }
-      } else {
-        this.mechStallAnchor.copy(this.pos);
-        this.mechStallTimer = 0;
-      }
-    } else {
-      this.mechStallAnchor.copy(this.pos);
-      this.mechStallTimer = 0;
+    if (
+      this.squishKnockCooldown <= 0 &&
+      (moverInfo.deepPenetration || this.mechPinchTimer >= 0.04 || this.mechOverlapTimer >= 0.14)
+    ) {
+      this.knockOutOfSquish(moverInfo);
+      this.mechPinchTimer = 0;
+      this.mechOverlapTimer = 0;
+      this.squishKnockCooldown = 0.25;
     }
 
     return false;
+  }
+
+  /**
+   * Naturally bat/pop a squished ball out of a tight mechanism spot onto open
+   * walkable course ground using real physics velocity (no teleporting/resets).
+   */
+  knockOutOfSquish(moverInfo) {
+    const pushLen = Math.hypot(moverInfo.pushX || 0, moverInfo.pushZ || 0);
+    const prefX = pushLen > 1e-4 ? moverInfo.pushX / pushLen : 0;
+    const prefZ = pushLen > 1e-4 ? moverInfo.pushZ / pushLen : 0;
+
+    let bestScore = -Infinity;
+    let bestEx = prefX || 1;
+    let bestEz = prefZ || 0;
+
+    const samples = 16;
+    for (let s = 0; s < samples; s++) {
+      const ang = (s / samples) * Math.PI * 2;
+      const dx = Math.cos(ang);
+      const dz = Math.sin(ang);
+
+      let score = 0;
+
+      // Prefer directions that lead onto walkable, non-water course surfaces
+      const g1 = queryGround(
+        this.course,
+        this.pos.x + dx * 0.9,
+        this.pos.y + 0.55,
+        this.pos.z + dz * 0.9,
+        this.openGates
+      );
+      const g2 = queryGround(
+        this.course,
+        this.pos.x + dx * 2.0,
+        this.pos.y + 0.55,
+        this.pos.z + dz * 2.0,
+        this.openGates
+      );
+      if (g1 && g1.surf.type !== 'water') {
+        score += 3.2;
+      } else {
+        score -= 6.0;
+      }
+      if (g2 && g2.surf.type !== 'water') {
+        score += 2.6;
+      } else {
+        score -= 2.2;
+      }
+
+      // Bias toward the natural motion/push direction of the moving object
+      if (pushLen > 1e-4) {
+        score += (dx * prefX + dz * prefZ) * 2.2;
+      }
+
+      // Penalize directions immediately blocked by a wall or bumper
+      const probeX = this.pos.x + dx * 0.65;
+      const probeZ = this.pos.z + dz * 0.65;
+      for (const b of this.course.bumpers || []) {
+        if (Math.hypot(probeX - b.x, probeZ - b.z) < b.r + BALL_RADIUS + 0.2) {
+          score -= 3.5;
+        }
+      }
+      for (const w of this.course.walls || []) {
+        if (this.pos.y < (w.y ?? 0) - 0.1 || this.pos.y > (w.y ?? 0) + (w.h ?? 0.55) + 0.25) continue;
+        const sx = w.x2 - w.x1;
+        const sz = w.z2 - w.z1;
+        const lenSq = sx * sx + sz * sz;
+        if (lenSq < 1e-6) continue;
+        const t = Math.max(0, Math.min(1, ((probeX - w.x1) * sx + (probeZ - w.z1) * sz) / lenSq));
+        const cx = w.x1 + sx * t;
+        const cz = w.z1 + sz * t;
+        if (Math.hypot(probeX - cx, probeZ - cz) < BALL_RADIUS + 0.24) {
+          score -= 4.0;
+        }
+      }
+
+      // Slight organic jitter so deflections feel lively
+      score += (Math.random() - 0.5) * 0.35;
+
+      if (score > bestScore) {
+        bestScore = score;
+        bestEx = dx;
+        bestEz = dz;
+      }
+    }
+
+    // Nudge clear of deep overlap and impart an energetic natural knock + small pop
+    this.pos.x += bestEx * 0.22;
+    this.pos.z += bestEz * 0.22;
+    const knockSpeed = 4.6 + Math.random() * 1.4;
+    this.vel.x = bestEx * knockSpeed;
+    this.vel.z = bestEz * knockSpeed;
+    this.vel.y = Math.max(this.vel.y, 1.85 + Math.random() * 0.55);
+    this.grounded = false;
+    this.spinY = (Math.random() - 0.5) * 3.5;
+    this.state = 'moving';
+    this.restTimer = 0;
+    this.cb.onWallHit?.(knockSpeed, false, this.pos.clone());
   }
 
   triggerHazard(kind) {
@@ -1038,8 +1124,10 @@ export class GolfPhysics {
       } else if (n.kind === 'firePit') {
         // Pass-through ground fire pit: rolling through it ignites the ball without bouncing!
         if (dist < triggerDist) {
-          if (this.ballElement !== 'fire') {
-            this.ballElement = 'fire';
+          const wasLit = this.ballElement === 'fire';
+          this.ballElement = 'fire';
+          this.fireStrokesRemaining = 2;
+          if (!wasLit) {
             this.cb.onBallElement?.('fire', nodePos);
           }
         }
@@ -1047,8 +1135,10 @@ export class GolfPhysics {
         const isLit = this.activatedNodes.has(i);
         if (dist < triggerDist) {
           if (isLit) {
-            if (this.ballElement !== 'fire') {
-              this.ballElement = 'fire';
+            const wasLit = this.ballElement === 'fire';
+            this.ballElement = 'fire';
+            this.fireStrokesRemaining = 2;
+            if (!wasLit) {
               this.cb.onBallElement?.('fire', nodePos);
             }
           } else if (this.ballElement === 'fire') {
@@ -1438,6 +1528,8 @@ export class GolfPhysics {
   resolveMovers(dt) {
     let hitCount = 0;
     let deepPenetration = false;
+    let pushX = 0;
+    let pushZ = 0;
     const movers = this.course.movers;
     const isCannon = this.activeBallType === 'cannon';
 
@@ -1480,6 +1572,8 @@ export class GolfPhysics {
             this.pos.x += nx * BALL_RADIUS;
           }
           const relVn = (this.vel.x - st.vx) * nx + (this.vel.z - st.vz) * nz;
+          pushX += st.vx + nx * 2.0;
+          pushZ += st.vz + nz * 2.0;
           if (relVn < 0) {
             this.vel.x -= 1.82 * relVn * nx;
             this.vel.z -= 1.82 * relVn * nz;
@@ -1512,6 +1606,8 @@ export class GolfPhysics {
           const hnz = hDist > 1e-4 ? hdz / hDist : 0;
           this.pos.x = m.x + hnx * hubMin;
           this.pos.z = m.z + hnz * hubMin;
+          pushX += hnx * 2.5;
+          pushZ += hnz * 2.5;
         }
 
         const armPasses = m.arms === 4 ? 2 : 1;
@@ -1556,6 +1652,8 @@ export class GolfPhysics {
           );
           if (hit) {
             hitCount++;
+            pushX += barVx;
+            pushZ += barVz;
             if (hit.penetration > BALL_RADIUS * 0.55) deepPenetration = true;
             if (hit.impactSpeed > 0.05) {
               if (this.state === 'ready') {
@@ -1599,6 +1697,8 @@ export class GolfPhysics {
             const impactSpeed = Math.max(3.2, Math.abs(this.vel.z) * 0.85 + 2.0);
             this.vel.z = signZ * impactSpeed;
             this.vel.x += -Math.sin(a) * st.omega * 1.4;
+            pushX += -Math.sin(a) * st.omega * 1.4;
+            pushZ += signZ * impactSpeed;
             if (this.state === 'ready') {
               this.state = 'moving';
               this.unpromptedMoverBumps += 1;
@@ -1640,6 +1740,8 @@ export class GolfPhysics {
           this.pos.z = st.bobZ + nz * hTarget;
 
           const relVn = (this.vel.x - st.bobVx) * nx + (this.vel.z - st.bobVz) * nz;
+          pushX += st.bobVx + nx * 2.0;
+          pushZ += st.bobVz + nz * 2.0;
           if (relVn < 0) {
             const kick = Math.max(-relVn * 1.85, 3.6);
             this.vel.x += kick * nx;
@@ -1654,7 +1756,7 @@ export class GolfPhysics {
       }
     }
 
-    return { hitCount, deepPenetration };
+    return { hitCount, deepPenetration, pushX, pushZ };
   }
 
   collideSegment2D(x1, z1, x2, z2, minDist, restitution, obsVx = 0, obsVz = 0) {

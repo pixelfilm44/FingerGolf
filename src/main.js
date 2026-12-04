@@ -342,6 +342,8 @@ let isUnlockModalOpen = false;
 let isPaused = false;
 let deferHoleCompleteForUnlock = false;
 let activeUnlockItem = null;
+const LIGHTNING_INTRO_DURATION = 4.6;
+const LIGHTNING_INTRO_RETURN_TIME = 1.15;
 let lightningRestartPending = false;
 let lightningRestartTimer = null;
 let lightningIntroTimer = 0;
@@ -398,6 +400,11 @@ function updateBottomHint() {
     bottomHint.classList.add('hidden');
     return;
   }
+  if (lightningIntroTimer > 0) {
+    hintText.textContent = 'Tap anywhere to skip';
+    bottomHint.classList.remove('hidden');
+    return;
+  }
   if (swipe.lookMode) {
     hintText.textContent = 'Drag to orbit';
     bottomHint.classList.remove('hidden');
@@ -409,6 +416,29 @@ function updateBottomHint() {
     return;
   }
   bottomHint.classList.add('hidden');
+}
+
+function skipLightningIntro() {
+  if (lightningIntroTimer <= 0) return;
+  weatherSys.completeIntroStrikeImmediately();
+  lightningIntroTimer = 0;
+  lightningIntroReturning = true;
+  resetCameraToHole(currentCourse, false);
+  updateBottomHint();
+  updateSpecialHud();
+  // Enable aiming on the next frame so the skip tap itself doesn't start a shot
+  requestAnimationFrame(() => {
+    if (
+      mode === 'playing' &&
+      !isPaused &&
+      !isUnlockModalOpen &&
+      !lightningRestartPending &&
+      lightningIntroTimer <= 0 &&
+      holesModal.classList.contains('hidden')
+    ) {
+      swipe.enabled = true;
+    }
+  });
 }
 
 function updateWeatherHud() {
@@ -1301,13 +1331,17 @@ function loadHole(index, instantCam = false) {
   ballTrailPts.length = 0;
   resetCameraToHole(currentCourse, instantCam);
 
-  // Hole 17 Cinematic Lightning Intro: start at tee, swoop camera to the back green for the strike, hold on crater, then glide back to tee!
+  // Hole 17 Cinematic Lightning Intro: pan around the course to clearly frame the lightning strike spot, hold on crater, then glide back to tee!
   if (mode === 'playing' && currentCourse.weather?.lightningSpot) {
     camState.currentLook.set(currentCourse.tee.x, currentCourse.tee.y + 0.2, currentCourse.tee.z);
     camState.targetLook.copy(camState.currentLook);
+    camState.yaw = currentCourse.camera.yaw;
+    camState.targetYaw = currentCourse.camera.yaw;
+    camState.pitch = 0.58;
+    camState.targetPitch = 0.58;
     camState.distance = 15.5 * portraitDistanceScale();
     camState.targetDistance = camState.distance;
-    lightningIntroTimer = 3.25;
+    lightningIntroTimer = LIGHTNING_INTRO_DURATION;
     lightningIntroReturning = false;
     swipe.enabled = false;
     audio.playLightningCharge();
@@ -1640,11 +1674,50 @@ document.getElementById('btn-resume').addEventListener('click', () => {
   closePauseModal();
 });
 
+document.getElementById('btn-reset-ball').addEventListener('click', () => {
+  if (mode !== 'playing') return;
+  const res = physics.resetBallManually();
+  if (res) {
+    audio.playMechanismReset();
+    particles.emitReset(res.fromPos);
+    particles.emitReset(res.toPos);
+    ballTrailPts.length = 0;
+    swipe.cancelAim();
+    showToast('Ball Reset');
+  }
+  closePauseModal();
+});
+
 document.getElementById('btn-main-menu').addEventListener('click', () => {
   returnToMainMenu();
 });
 
+// Tap anywhere on the canvas to skip the Hole 17 lightning intro pan
+canvas.addEventListener('pointerdown', () => {
+  if (
+    lightningIntroTimer > 0 &&
+    mode === 'playing' &&
+    !isPaused &&
+    !isUnlockModalOpen &&
+    holesModal.classList.contains('hidden')
+  ) {
+    skipLightningIntro();
+  }
+});
+
 window.addEventListener('keydown', (e) => {
+  if (
+    (e.key === ' ' || e.key === 'Enter') &&
+    lightningIntroTimer > 0 &&
+    mode === 'playing' &&
+    !isPaused &&
+    !isUnlockModalOpen &&
+    holesModal.classList.contains('hidden')
+  ) {
+    e.preventDefault();
+    skipLightningIntro();
+    return;
+  }
   if (e.key === 'Escape' && mode === 'playing') {
     if (isPaused) {
       closePauseModal();
@@ -1815,6 +1888,13 @@ function animate(now) {
         particles.emitSand(physics.pos);
       }
     }
+  } else if (physics.state === 'ready' && physics.ballElement === 'fire') {
+    // Keep gentle embers flickering while stationary between fire strokes
+    elementParticleAcc += realDt;
+    if (elementParticleAcc > 0.09) {
+      elementParticleAcc = 0;
+      particles.emitFireTrail(physics.pos);
+    }
   }
 
   // Update ball trail line geometry
@@ -1854,7 +1934,7 @@ function animate(now) {
   // Advance Hole 17 Cinematic Lightning Intro Cutscene
   if (lightningIntroTimer > 0 && mode === 'playing' && !isPaused && holesModal.classList.contains('hidden')) {
     lightningIntroTimer = Math.max(0, lightningIntroTimer - realDt);
-    if (lightningIntroTimer <= 0.95 && !lightningIntroReturning) {
+    if (lightningIntroTimer <= LIGHTNING_INTRO_RETURN_TIME && !lightningIntroReturning) {
       lightningIntroReturning = true;
       resetCameraToHole(currentCourse, false);
     }
@@ -1862,6 +1942,7 @@ function animate(now) {
       if (!isUnlockModalOpen && !lightningRestartPending) {
         swipe.enabled = true;
       }
+      updateBottomHint();
       updateSpecialHud();
     }
   }
@@ -1881,13 +1962,28 @@ function animate(now) {
     camState.targetPitch = 0.62;
     camState.targetDistance = 14.5 * portraitDistanceScale();
     camState.targetLook.set(0, 0.2, 0);
-  } else if (lightningIntroTimer > 0.95 && currentCourse.weather?.lightningSpot) {
-    // Swoop close to the back of the course so the lightning bolt & smoking crater fill the view!
+  } else if (lightningIntroTimer > LIGHTNING_INTRO_RETURN_TIME && currentCourse.weather?.lightningSpot) {
+    // Pan around the course flank to clearly frame the sky bolt & strike spot on the upper bastion!
     const spot = currentCourse.weather.lightningSpot;
-    camState.targetYaw = 0.42;
-    camState.targetPitch = 0.44;
-    camState.targetDistance = 8.6 * portraitDistanceScale();
-    camState.targetLook.set(spot.x, spot.y + 0.6, spot.z - 0.8);
+    const elapsed = LIGHTNING_INTRO_DURATION - lightningIntroTimer;
+    const panT = Math.min(1, elapsed / 1.7);
+    const smoothPan = panT * panT * (3 - 2 * panT);
+    const orbitT = Math.max(0, Math.min(1, (elapsed - 1.7) / (LIGHTNING_INTRO_DURATION - LIGHTNING_INTRO_RETURN_TIME - 1.7)));
+    const startYaw = currentCourse.camera.yaw;
+    const flankYaw = 1.18;
+    const settleYaw = 0.52;
+
+    camState.targetYaw =
+      elapsed <= 1.7
+        ? startYaw + (flankYaw - startYaw) * smoothPan
+        : flankYaw + (settleYaw - flankYaw) * orbitT;
+    camState.targetPitch = 0.58 + (0.40 - 0.58) * smoothPan;
+    camState.targetDistance = (15.5 + (11.6 - 15.5) * smoothPan) * portraitDistanceScale();
+    camState.targetLook.set(
+      currentCourse.tee.x + (spot.x - currentCourse.tee.x) * smoothPan,
+      currentCourse.tee.y + 0.2 + (spot.y + 0.85 - (currentCourse.tee.y + 0.2)) * smoothPan,
+      currentCourse.tee.z + (spot.z - currentCourse.tee.z) * smoothPan
+    );
   } else if (physics.isSlowMo) {
     // Dramatic low-angle zoom between ball and cup!
     camState.targetLook.set(
