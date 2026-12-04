@@ -196,13 +196,6 @@ export class ProceduralAudio {
   /** Set ambient rain & wind levels for the current hole */
   setWeatherAmbience(rain = 0, windMph = 0) {
     this.ambientWeather = { rain, windMph };
-    this.music = new AdventureScore(this.ctx, this.noiseBuffer);
-    this.music.setMuted(this.muted);
-    this.music.setDucked(this._musicDucked || this._slowMoActive);
-    if (this._musicWanted) {
-      this.music.start();
-    }
-
     this.applyAmbientWeather();
   }
 
