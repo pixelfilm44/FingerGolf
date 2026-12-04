@@ -101,7 +101,7 @@ export const COURSES = [
   },
 
   // =========================================================================
-  // HOLE 3: Twin Sandbars (Par 3) — Uphill dune ramp & Caribbean sand traps
+  // HOLE 3: Twin Sandbars (Par 4) — Uphill dune ramp & Caribbean sand traps
   // =========================================================================
   {
     id: 3,
@@ -173,13 +173,13 @@ export const COURSES = [
   },
 
   // =========================================================================
-  // HOLE 4: Walk the Plank (Par 3) — Ship gangplank + boost over shark lagoon
+  // HOLE 4: Walk the Plank (Par 5) — Ship gangplank + 6-gem hidden cup island
   // =========================================================================
   {
     id: 4,
     name: 'Walk the Plank',
-    par: 3,
-    hint: 'Shoot straight down the ship plank — stay out of the lagoon!',
+    par: 5,
+    hint: 'Cross the ship plank and collect all 6 gems to reveal the hidden cup!',
     hiddenCup: true,
     tee: { x: 0, y: 0, z: 5.1 },
     cup: { x: 0, y: 0, z: -5.2, radius: 0.36 },
@@ -368,12 +368,12 @@ export const COURSES = [
   },
 
   // =========================================================================
-  // HOLE 7: Portcullis Passage (Par 3) — S-curve canyon with twin iron gates
+  // HOLE 7: Portcullis Passage (Par 4) — S-curve canyon with twin iron gates
   // =========================================================================
   {
     id: 7,
     name: 'Portcullis Passage',
-    par: 3,
+    par: 4,
     hint: 'Strike the Crystal Switches to flip the Blue & Red Portcullis Gates!',
     tee: { x: -3.0, y: 0, z: 4.4 },
     cup: { x: 3.0, y: 0, z: -4.4, radius: 0.36 },
@@ -504,12 +504,12 @@ export const COURSES = [
   },
 
   // =========================================================================
-  // HOLE 9: Capstan Courtyard (Par 4) — Front-9 Finale with spinning capstan
+  // HOLE 9: Capstan Courtyard (Par 6) — Front-9 Finale with fire-pit torches
   // =========================================================================
   {
     id: 9,
     name: 'Capstan Courtyard',
-    par: 5,
+    par: 6,
     hint: 'Roll through the fire pit to ignite your ball, then light both unlit torches!',
     tee: { x: -3.2, y: 0, z: 5.4 },
     cup: { x: 2.3, y: 0.1, z: -7.6, radius: 0.36 },
@@ -660,7 +660,7 @@ export const COURSES = [
   },
 
   // =========================================================================
-  // HOLE 11: Ricochet Brig (Par 3) — Z-corridor with 45° bouncy powder banks
+  // HOLE 11: Ricochet Brig (Par 4) — Z-corridor with 45° bouncy powder banks
   // =========================================================================
   {
     id: 11,
@@ -743,12 +743,12 @@ export const COURSES = [
   },
 
   // =========================================================================
-  // HOLE 12: Dead Man's Split (Par 3) — Twin forked gangplanks over lagoon
+  // HOLE 12: Dead Man's Split (Par 4) — Twin forked gangplanks over lagoon
   // =========================================================================
   {
     id: 12,
     name: "Dead Man's Split",
-    par: 3,
+    par: 4,
     hint: 'Risk the narrow left boost plank at the flag, or time the right gate!',
     tee: { x: 0, y: 0, z: 5.2 },
     cup: { x: -1.6, y: 0, z: -5.4, radius: 0.36 },
@@ -817,12 +817,12 @@ export const COURSES = [
   },
 
   // =========================================================================
-  // HOLE 13: Crosswind Ramparts (Par 4) — Climb east + 4-arm spinning capstan
+  // HOLE 13: Crosswind Ramparts (Par 5) — Climb east + 4-arm spinning capstan
   // =========================================================================
   {
     id: 13,
     name: 'Crosswind Ramparts',
-    par: 4,
+    par: 5,
     hint: 'Strike the Wind Vane on the east bastion to shift the gale & halt the 4-arm capstan!',
     tee: { x: -3.6, y: 0, z: 4.5 },
     cup: { x: -2.4, y: 0.75, z: -4.1, radius: 0.36 },
@@ -969,12 +969,12 @@ export const COURSES = [
   },
 
   // =========================================================================
-  // HOLE 15: Twin Anchors (Par 4) — Counter-swinging anchor gauntlet
+  // HOLE 15: Twin Anchors (Par 5) — Counter-swinging anchor gauntlet
   // =========================================================================
   {
     id: 15,
     name: 'Twin Anchors',
-    par: 4,
+    par: 5,
     hint: 'Ring the Brass Bells in order (I → II → III) to lock the Twin Anchors high!',
     tee: { x: 0, y: 0, z: 6.0 },
     cup: { x: 0, y: 0, z: -6.8, radius: 0.36 },
@@ -1157,12 +1157,12 @@ export const COURSES = [
   },
 
   // =========================================================================
-  // HOLE 17: Bastion Windmill (Par 4) — Dual mechanism: Portcullis + Pirate Mill
+  // HOLE 17: Bastion Windmill (Par 5) — Dual mechanism: Portcullis + Pirate Mill
   // =========================================================================
   {
     id: 17,
     name: 'Bastion Windmill',
-    par: 4,
+    par: 5,
     hint: '',
     tee: { x: 0, y: 0, z: 6.6 },
     cup: { x: 0, y: 0.8, z: -6.2, radius: 0.36 },
@@ -1249,14 +1249,14 @@ export const COURSES = [
   },
 
   // =========================================================================
-  // HOLE 18: The Ghost Galleon (Long Par 5) — Inside a Haunted Ship!
+  // HOLE 18: The Ghost Galleon (Par 9) — Inside a Haunted Ship!
   // Wreckage crashes down from the rafters after every stroke, tightening
   // the deck while always preserving a navigable path to the captain's cup!
   // =========================================================================
   {
     id: 18,
     name: 'The Ghost Galleon',
-    par: 8,
+    par: 9,
     hauntedShip: true,
     cupSealed: true,
     hint: "Break all 4 emerald Cursed Seals across the haunted decks to unseal the Captain's Cup!",
