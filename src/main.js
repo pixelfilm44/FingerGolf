@@ -1647,14 +1647,17 @@ btnUnlockSave.addEventListener('click', () => {
 
 document.getElementById('btn-restart').addEventListener('click', () => {
   if (mode !== 'playing') return;
+  audio.vibrate(8);
   loadHole(currentHoleIdx, false);
 });
 
 document.getElementById('btn-recenter').addEventListener('click', () => {
+  audio.vibrate(6);
   resetCameraToHole(currentCourse, false);
 });
 
 btnCamera.addEventListener('click', () => {
+  audio.vibrate(6);
   swipe.lookMode = !swipe.lookMode;
   btnCamera.classList.toggle('active', swipe.lookMode);
   updateBottomHint();
@@ -1662,15 +1665,18 @@ btnCamera.addEventListener('click', () => {
 
 document.getElementById('btn-sound').addEventListener('click', () => {
   audio.setMuted(!audio.muted);
+  if (!audio.muted) audio.vibrate(6);
   iconSoundOn.classList.toggle('hidden', audio.muted);
   iconSoundOff.classList.toggle('hidden', !audio.muted);
 });
 
 document.getElementById('btn-pause').addEventListener('click', () => {
+  audio.vibrate(6);
   openPauseModal();
 });
 
 document.getElementById('btn-resume').addEventListener('click', () => {
+  audio.vibrate(6);
   closePauseModal();
 });
 
@@ -1991,7 +1997,7 @@ function animate(now) {
       currentCourse.cup.y + 0.15,
       (physics.pos.z + currentCourse.cup.z) * 0.5
     );
-  } else if (physics.state === 'moving') {
+  } else if (physics.state === 'moving' || physics.state === 'thrown') {
     camState.targetLook.lerp(
       new THREE.Vector3(physics.pos.x, Math.max(0, physics.pos.y), physics.pos.z),
       Math.min(1, realDt * 4.5)

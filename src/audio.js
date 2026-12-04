@@ -18,6 +18,8 @@ export class ProceduralAudio {
     this.windGain = null;
     this.windFilter = null;
     this.ambientWeather = { rain: 0, windMph: 0 };
+    this._iosHapticLabel = null;
+    this._lastIosHapticMs = 0;
   }
 
   unlock() {
@@ -99,11 +101,43 @@ export class ProceduralAudio {
     this.applyAmbientWeather();
   }
 
+  /** Lazily create hidden <input type="checkbox" switch> for iOS 17.4+ Safari Taptic taps */
+  _ensureIosHapticSwitch() {
+    if (this._iosHapticLabel || typeof document === 'undefined' || !document.body) {
+      return this._iosHapticLabel;
+    }
+    const label = document.createElement('label');
+    label.setAttribute('aria-hidden', 'true');
+    label.style.cssText =
+      'position:fixed;left:-9999px;top:-9999px;width:1px;height:1px;opacity:0.001;pointer-events:none;overflow:hidden;';
+    const input = document.createElement('input');
+    input.type = 'checkbox';
+    input.setAttribute('switch', '');
+    input.tabIndex = -1;
+    label.appendChild(input);
+    document.body.appendChild(label);
+    this._iosHapticLabel = label;
+    return label;
+  }
+
   vibrate(pattern) {
     if (this.muted) return;
-    if (typeof navigator !== 'undefined' && navigator.vibrate) {
+    if (typeof navigator !== 'undefined' && typeof navigator.vibrate === 'function') {
       try {
         navigator.vibrate(pattern);
+        return;
+      } catch {
+        // Fall through to iOS switch fallback
+      }
+    }
+    // iOS 17.4+ Safari fallback: toggling a native switch input during a user gesture triggers a subtle Taptic click
+    const now = performance.now();
+    if (now - this._lastIosHapticMs < 45) return;
+    const label = this._ensureIosHapticSwitch();
+    if (label) {
+      this._lastIosHapticMs = now;
+      try {
+        label.click();
       } catch {
         // Ignore unsupported browsers
       }

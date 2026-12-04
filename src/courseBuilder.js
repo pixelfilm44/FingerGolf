@@ -880,22 +880,80 @@ export function buildCourseDiorama(course, mats, openedChestIndices = new Set())
     root.add(cupCover);
   }
 
-  // Brass compass medallion tee pad
+  // Distinct rectangular mini-golf tee box (bright mat + twin side tee markers + start line)
   const teeGroup = new THREE.Group();
-  const teeMat = new THREE.Mesh(
-    new THREE.CylinderGeometry(0.42, 0.44, 0.025, 24),
-    mats.darkWood
+
+  // Warm wooden outer frame (rectangular — unmistakably different from the circular cup)
+  const teeFrame = new THREE.Mesh(
+    new THREE.BoxGeometry(1.18, 0.022, 0.62),
+    mats.wood
   );
-  teeMat.receiveShadow = true;
-  teeGroup.add(teeMat);
-  const teeRing = new THREE.Mesh(
-    new THREE.TorusGeometry(0.38, 0.025, 8, 24),
-    mats.gold
+  teeFrame.position.y = 0.011;
+  teeFrame.receiveShadow = true;
+  teeGroup.add(teeFrame);
+
+  // Crisp bright turf tee mat inset
+  const teeTurfMat = new THREE.MeshStandardMaterial({
+    color: '#2eb872',
+    roughness: 0.85,
+    metalness: 0.02,
+  });
+  const teePad = new THREE.Mesh(
+    new THREE.BoxGeometry(1.04, 0.026, 0.48),
+    teeTurfMat
   );
-  teeRing.rotation.x = Math.PI / 2;
-  teeRing.position.y = 0.015;
-  teeGroup.add(teeRing);
-  teeGroup.position.set(course.tee.x, course.tee.y + 0.005, course.tee.z);
+  teePad.position.y = 0.013;
+  teePad.receiveShadow = true;
+  teeGroup.add(teePad);
+
+  // Crisp white painted tee stripe & small tee peg spot
+  const teeLineMat = new THREE.MeshStandardMaterial({
+    color: '#f8fafc',
+    roughness: 0.5,
+    metalness: 0.05,
+  });
+  const teeStripe = new THREE.Mesh(
+    new THREE.BoxGeometry(0.76, 0.006, 0.045),
+    teeLineMat
+  );
+  teeStripe.position.y = 0.028;
+  teeGroup.add(teeStripe);
+
+  // Small forward-pointing start chevron on front of tee mat
+  const chevGeo = new THREE.BoxGeometry(0.16, 0.006, 0.036);
+  const chevL = new THREE.Mesh(chevGeo, teeLineMat);
+  chevL.position.set(-0.05, 0.028, -0.15);
+  chevL.rotation.y = Math.PI / 4;
+  teeGroup.add(chevL);
+  const chevR = new THREE.Mesh(chevGeo, teeLineMat);
+  chevR.position.set(0.05, 0.028, -0.15);
+  chevR.rotation.y = -Math.PI / 4;
+  teeGroup.add(chevR);
+
+  // Twin classic red golf tee-box markers on left & right sides
+  const teeMarkerMat = new THREE.MeshStandardMaterial({
+    color: '#ef4444',
+    roughness: 0.35,
+    metalness: 0.1,
+  });
+  for (const side of [-1, 1]) {
+    const markerBase = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.065, 0.08, 0.03, 12),
+      mats.gold
+    );
+    markerBase.position.set(side * 0.5, 0.035, 0);
+    teeGroup.add(markerBase);
+
+    const markerOrb = new THREE.Mesh(
+      new THREE.SphereGeometry(0.078, 14, 12),
+      teeMarkerMat
+    );
+    markerOrb.position.set(side * 0.5, 0.095, 0);
+    markerOrb.castShadow = true;
+    teeGroup.add(markerOrb);
+  }
+
+  teeGroup.position.set(course.tee.x, course.tee.y + 0.002, course.tee.z);
   root.add(teeGroup);
 
   // 4. Walls

@@ -1126,7 +1126,7 @@ export class GolfPhysics {
         if (dist < triggerDist) {
           const wasLit = this.ballElement === 'fire';
           this.ballElement = 'fire';
-          this.fireStrokesRemaining = 2;
+          this.fireStrokesRemaining = 1;
           if (!wasLit) {
             this.cb.onBallElement?.('fire', nodePos);
           }
@@ -1137,7 +1137,7 @@ export class GolfPhysics {
           if (isLit) {
             const wasLit = this.ballElement === 'fire';
             this.ballElement = 'fire';
-            this.fireStrokesRemaining = 2;
+            this.fireStrokesRemaining = 1;
             if (!wasLit) {
               this.cb.onBallElement?.('fire', nodePos);
             }
@@ -1900,7 +1900,7 @@ export class GolfPhysics {
         continue;
       }
 
-      // 2. Upright pirate reaches resting/slow ball -> grab & chuck it far from the cup!
+      // 2. Upright pirate reaches resting/slow ball -> kick it all the way back to the start of the hole!
       if (
         p.throwCooldown <= 0 &&
         !this.throwState &&
@@ -1908,7 +1908,8 @@ export class GolfPhysics {
         dist < hitDist + 0.1 &&
         dy < 0.68
       ) {
-        const target = this.findFarOnCoursePoint();
+        const tee = this.course.tee;
+        const target = new THREE.Vector3(tee.x, tee.y + BALL_RADIUS, tee.z);
         const throwDist = this.pos.distanceTo(target);
         this.state = 'thrown';
         this.vel.set(0, 0, 0);
@@ -1917,8 +1918,8 @@ export class GolfPhysics {
           start: this.pos.clone(),
           end: target.clone(),
           elapsed: 0,
-          duration: 0.92,
-          arcHeight: Math.min(4.2, 2.2 + throwDist * 0.15),
+          duration: Math.min(1.25, Math.max(0.75, 0.55 + throwDist * 0.032)),
+          arcHeight: Math.min(5.0, 2.2 + throwDist * 0.14),
         };
         p.throwCooldown = 2.8;
         p.throwAnim = 0.55;
