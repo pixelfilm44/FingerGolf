@@ -567,16 +567,20 @@ function resetVoyageLoot() {
 
 function updateCurveReadout() {
   const val = Number(curveSlider.value);
+  const absVal = Math.abs(val);
+  const isExtreme = absVal >= 80;
   swipe.curveSpinNormalized = val / 100;
+  curveControls.classList.toggle('extreme-hook', isExtreme && val < 0);
+  curveControls.classList.toggle('extreme-slice', isExtreme && val > 0);
   if (val === 0) {
     curveReadout.textContent = 'STRAIGHT · 0%';
     curveReadout.style.color = '#e2e8f0';
   } else if (val < 0) {
-    curveReadout.textContent = `↺ HOOK ${Math.abs(val)}%`;
-    curveReadout.style.color = '#4cc9f0';
+    curveReadout.textContent = isExtreme ? `⚡ MAX HOOK ${absVal}%` : `↺ HOOK ${absVal}%`;
+    curveReadout.style.color = isExtreme ? '#72efdd' : '#4cc9f0';
   } else {
-    curveReadout.textContent = `SLICE ↻ ${val}%`;
-    curveReadout.style.color = '#e0aaff';
+    curveReadout.textContent = isExtreme ? `MAX SLICE ${val}% ⚡` : `SLICE ↻ ${val}%`;
+    curveReadout.style.color = isExtreme ? '#f0abfc' : '#e0aaff';
   }
 }
 
@@ -1099,8 +1103,18 @@ const swipe = new SwipeController(canvas, camera, scene, {
       tier = '🪽 WING SHOT';
       color = '#7dd3fc';
     } else if (ballMode === 'curve') {
-      tier = spinY < -0.1 ? '↺ HOOK CURVE' : spinY > 0.1 ? '↻ SLICE CURVE' : 'CURVE BALL';
-      color = spinY < -0.1 ? '#4cc9f0' : '#c77dff';
+      const isExtreme = Math.abs(spinY) >= 5.5;
+      tier =
+        spinY < -0.1
+          ? isExtreme
+            ? '⚡ EXTREME HOOK'
+            : '↺ HOOK CURVE'
+          : spinY > 0.1
+            ? isExtreme
+              ? '⚡ EXTREME SLICE'
+              : '↻ SLICE CURVE'
+            : 'CURVE BALL';
+      color = spinY < -0.1 ? (isExtreme ? '#72efdd' : '#4cc9f0') : isExtreme ? '#f0abfc' : '#c77dff';
     } else if (power01 > 0.8) {
       tier = 'MAX POWER!';
       color = '#ff7b54';
@@ -1793,7 +1807,11 @@ function animate(now) {
   if (curveAuraMesh.visible) {
     curveAuraMesh.position.copy(physics.pos);
     curveAuraMesh.rotation.x = Math.PI * 0.36 + Math.sin(realTime * 2.4) * 0.18;
-    curveAuraMesh.rotation.y = realTime * 3.2;
+    const spinIntensity =
+      physics.state === 'moving'
+        ? Math.min(1, Math.abs(physics.spinY) / 8.5)
+        : Math.abs(swipe.curveSpinNormalized);
+    curveAuraMesh.rotation.y += realDt * (2.6 + spinIntensity * 9.5);
     const isHook =
       physics.state === 'moving' ? physics.spinY < -0.05 : swipe.curveSpinNormalized < -0.05;
     curveAuraMat.color.set(isHook ? '#4cc9f0' : '#c77dff');

@@ -1,4 +1,9 @@
 import * as THREE from 'three';
+import {
+  CURVE_SPIN_COEFF,
+  CURVE_SPIN_SPEED_CAP,
+  CURVE_GROUND_SPIN_DECAY,
+} from './physics.js';
 
 /**
  * Pull-Back & Aim Golf Controller (Mobile-First Slingshot Controls)
@@ -11,8 +16,8 @@ import * as THREE from 'three';
 
 const MIN_PULL_PX = 18;   // Pull less than this to cancel shot cleanly
 const MAX_PULL_PX = 195;  // Screen pixels for 100% max power (scaled for viewport)
-const NUM_AIM_DOTS = 14;
-const MAX_SPIN_Y = 2.85;  // Max Magnus spin (rad/s) for the Curve Ball
+const NUM_AIM_DOTS = 18;
+const MAX_SPIN_Y = 8.5;   // Max Magnus spin (rad/s) for extreme Curve Ball turns
 
 export class SwipeController {
   constructor(canvas, camera, scene, callbacks = {}) {
@@ -156,7 +161,10 @@ export class SwipeController {
   }
 
   getActiveSpinY() {
-    return this.ballMode === 'curve' ? this.curveSpinNormalized * MAX_SPIN_Y : 0;
+    if (this.ballMode !== 'curve') return 0;
+    const norm = this.curveSpinNormalized;
+    // Progressive curve: fine precision at low %, wild boomerang turns at high %
+    return Math.sign(norm) * Math.pow(Math.abs(norm), 1.35) * MAX_SPIN_Y;
   }
 
   /** Simulate a preview polyline matching GolfPhysics Magnus spin + green drag */
@@ -170,17 +178,20 @@ export class SwipeController {
     let dist = 0;
     const dt = 0.015;
 
-    for (let step = 0; step < 110 && dist < maxLen; step++) {
+    for (let step = 0; step < 180 && dist < maxLen; step++) {
       const hSpeed = Math.hypot(vx, vz);
       if (hSpeed < 0.35) break;
 
       if (Math.abs(sy) > 0.05) {
-        const perpX = -vz / hSpeed;
-        const perpZ = vx / hSpeed;
-        const curveAccel = sy * Math.min(hSpeed, 14) * 0.44;
-        vx += perpX * curveAccel * dt;
-        vz += perpZ * curveAccel * dt;
-        sy *= Math.exp(-1.55 * dt);
+        const effSpeed = Math.min(hSpeed, CURVE_SPIN_SPEED_CAP);
+        const dTheta = ((sy * effSpeed * CURVE_SPIN_COEFF) / hSpeed) * dt;
+        const cosA = Math.cos(dTheta);
+        const sinA = Math.sin(dTheta);
+        const nvx = vx * cosA - vz * sinA;
+        const nvz = vx * sinA + vz * cosA;
+        vx = nvx;
+        vz = nvz;
+        sy *= Math.exp(-CURVE_GROUND_SPIN_DECAY * dt);
       }
 
       // Match standard green rolling drag so curvature feels 1:1 with actual shot
@@ -483,8 +494,8 @@ export class SwipeController {
       this.tetherMat.color.copy(col);
       this.tetherMat.emissive.copy(col);
 
-      // Dotted line stretches from 1.1 units (soft putt) up to 7.2 units (max drive)
-      const totalLen = 1.0 + p * (useCurve ? 6.4 : 5.8);
+      // Dotted line stretches further for Curve Ball so extreme bends are clearly visible
+      const totalLen = 1.0 + p * (useCurve ? 8.8 : 5.8);
       const visibleCount = Math.max(3, Math.ceil(p * NUM_AIM_DOTS));
       const baseY = ballPos.y + 0.04;
       const boldFactor = this.ballMode === 'cannon' ? 1.18 : 1.0;

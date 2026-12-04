@@ -9,6 +9,10 @@ import * as THREE from 'three';
  */
 
 export const BALL_RADIUS = 0.19;
+export const CURVE_SPIN_COEFF = 0.48;
+export const CURVE_SPIN_SPEED_CAP = 19.0;
+export const CURVE_GROUND_SPIN_DECAY = 1.15;
+const CURVE_AIR_SPIN_DECAY = 0.35;
 const GRAVITY = 22.0;
 const SUBSTEP_DT = 1 / 240;
 
@@ -519,13 +523,16 @@ export class GolfPhysics {
     if (Math.abs(this.spinY) > 0.05) {
       const hSpeed = Math.hypot(this.vel.x, this.vel.z);
       if (hSpeed > 0.25) {
-        const perpX = -this.vel.z / hSpeed;
-        const perpZ = this.vel.x / hSpeed;
-        const curveAccel = this.spinY * Math.min(hSpeed, 14) * 0.44;
-        this.vel.x += perpX * curveAccel * dt;
-        this.vel.z += perpZ * curveAccel * dt;
+        const effSpeed = Math.min(hSpeed, CURVE_SPIN_SPEED_CAP);
+        const dTheta = ((this.spinY * effSpeed * CURVE_SPIN_COEFF) / hSpeed) * dt;
+        const cosA = Math.cos(dTheta);
+        const sinA = Math.sin(dTheta);
+        const nvx = this.vel.x * cosA - this.vel.z * sinA;
+        const nvz = this.vel.x * sinA + this.vel.z * cosA;
+        this.vel.x = nvx;
+        this.vel.z = nvz;
       }
-      const spinDecay = this.grounded ? 1.55 : 0.4;
+      const spinDecay = this.grounded ? CURVE_GROUND_SPIN_DECAY : CURVE_AIR_SPIN_DECAY;
       this.spinY *= Math.exp(-spinDecay * dt);
       if (Math.abs(this.spinY) < 0.04) this.spinY = 0;
     }
