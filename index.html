@@ -11,8 +11,8 @@
   <link rel="icon" type="image/png" sizes="64x64" href="./favicon.png" />
   <link rel="apple-touch-icon" sizes="180x180" href="./apple-touch-icon.png" />
   <link rel="manifest" href="./manifest.json" />
-  <script type="module" crossorigin src="./assets/index-Db2IBeyM.js"></script>
-  <link rel="stylesheet" crossorigin href="./assets/index-fkaRUpug.css">
+  <script type="module" crossorigin src="./assets/index-BIATqu2s.js"></script>
+  <link rel="stylesheet" crossorigin href="./assets/index-CgztS1sA.css">
 </head>
 <body>
   <div id="app">
@@ -44,18 +44,6 @@
           <span class="badge-kicker">STROKES</span>
           <span id="hud-strokes" class="badge-value">0</span>
         </div>
-        <button id="btn-camera" class="icon-btn" title="Toggle Look / Swing Mode" aria-label="Toggle Camera Mode">
-          <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
-            <path d="M1 12s4-7 11-7 11 7 11 7-4 7-11 7-11-7-11-7z"/>
-            <circle cx="12" cy="12" r="3"/>
-          </svg>
-        </button>
-        <button id="btn-recenter" class="icon-btn" title="Recenter Camera" aria-label="Recenter Camera">
-          <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
-            <circle cx="12" cy="12" r="3"/>
-            <path d="M12 2v4M12 18v4M2 12h4M18 12h4"/>
-          </svg>
-        </button>
         <button id="btn-restart" class="icon-btn" title="Restart Hole" aria-label="Restart Hole">
           <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
             <path d="M3 12a9 9 0 1 0 3-6.7L3 8"/>
@@ -189,7 +177,7 @@
 
     <!-- Bottom Mode Hint -->
     <div id="bottom-hint" class="bottom-hint hidden">
-      <div id="hint-text">Pull back to aim • Release to shoot</div>
+      <div id="hint-text">Pull back to shoot • 2 fingers to pan &amp; zoom</div>
     </div>
 
     <!-- Title Screen Overlay (over live 3D rotating pirate diorama) -->
@@ -205,6 +193,49 @@
           <button id="btn-title-holes" class="secondary-btn">SELECT HOLE</button>
         </div>
         <div id="best-score-banner" class="best-banner hidden"></div>
+      </div>
+    </section>
+
+    <!-- First-Time Play Instructions Modal -->
+    <section id="instructions-modal" class="overlay-screen hidden" role="dialog" aria-modal="true" aria-labelledby="instructions-title">
+      <div class="modal-card instructions-card">
+        <div class="modal-kicker">HOW TO PLAY</div>
+        <h2 id="instructions-title" class="verdict-title instructions-title">CONTROLS</h2>
+        <div class="instructions-list">
+          <div class="instruction-row">
+            <div class="instruction-icon" aria-hidden="true">
+              <svg viewBox="0 0 40 40" width="32" height="32" fill="none">
+                <circle cx="20" cy="12" r="4.5" fill="#ffffff" stroke="#63e6be" stroke-width="2"/>
+                <line x1="20" y1="18.5" x2="20" y2="31" stroke="#ffd166" stroke-width="2.6" stroke-linecap="round" stroke-dasharray="3.5 3.5"/>
+                <path d="M14.5 27.5L20 33L25.5 27.5" stroke="#ffd166" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/>
+                <path d="M15.5 7.5L20 3L24.5 7.5" stroke="#63e6be" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/>
+              </svg>
+            </div>
+            <div class="instruction-copy">
+              <div class="instruction-heading">Shoot the Ball</div>
+              <p class="instruction-desc">Touch anywhere and <strong>pull back</strong> to aim and set power, then <strong>release</strong> to shoot. Drag back to the start to cancel.</p>
+            </div>
+          </div>
+          <div class="instruction-row">
+            <div class="instruction-icon" aria-hidden="true">
+              <svg viewBox="0 0 40 40" width="32" height="32" fill="none">
+                <circle cx="15" cy="22" r="4.5" stroke="#4de0c8" stroke-width="2.2" fill="rgba(77,224,200,0.18)"/>
+                <circle cx="25" cy="19" r="4.5" stroke="#4de0c8" stroke-width="2.2" fill="rgba(77,224,200,0.18)"/>
+                <path d="M7 20L3.5 20M3.5 20L6.5 17M3.5 20L6.5 23" stroke="#ffd166" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/>
+                <path d="M33 20L36.5 20M36.5 20L33.5 17M36.5 20L33.5 23" stroke="#ffd166" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/>
+                <path d="M20 9.5V6M20 6L17.2 8.8M20 6L22.8 8.8" stroke="#ffd166" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/>
+                <path d="M20 30.5V34M20 34L17.2 31.2M20 34L22.8 31.2" stroke="#ffd166" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/>
+              </svg>
+            </div>
+            <div class="instruction-copy">
+              <div class="instruction-heading">2-Finger Pan &amp; Zoom</div>
+              <p class="instruction-desc">Place <strong>2 fingers</strong> on the screen and drag to pan around the course, or pinch to zoom in and out.</p>
+            </div>
+          </div>
+        </div>
+        <div class="modal-actions">
+          <button id="btn-instructions-ok" class="primary-btn">GOT IT, LET'S PLAY</button>
+        </div>
       </div>
     </section>
 
