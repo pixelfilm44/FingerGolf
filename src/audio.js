@@ -5,11 +5,17 @@
  * water splashes, metallic cup rim clinks, slow-mo tension, and victory fanfares!
  */
 
+import { AdventureScore } from './music.js';
+
 export class ProceduralAudio {
   constructor() {
     this.ctx = null;
     this.muted = false;
     this.noiseBuffer = null;
+    this.music = null;
+    this._musicWanted = false;
+    this._musicDucked = false;
+    this._slowMoActive = false;
     this.rollGain = null;
     this.rollFilter = null;
     this.slowMoGain = null;
@@ -98,6 +104,13 @@ export class ProceduralAudio {
     this.windGain.connect(this.ctx.destination);
     windSrc.start();
 
+    this.music = new AdventureScore(this.ctx, this.noiseBuffer);
+    this.music.setMuted(this.muted);
+    this.music.setDucked(this._musicDucked || this._slowMoActive);
+    if (this._musicWanted) {
+      this.music.start();
+    }
+
     this.applyAmbientWeather();
   }
 
@@ -146,6 +159,7 @@ export class ProceduralAudio {
 
   setMuted(muted) {
     this.muted = muted;
+    this.music?.setMuted(muted);
     if (muted && this.ctx) {
       this.rollGain?.gain.setTargetAtTime(0, this.ctx.currentTime, 0.04);
       this.slowMoGain?.gain.setTargetAtTime(0, this.ctx.currentTime, 0.04);
@@ -156,9 +170,39 @@ export class ProceduralAudio {
     }
   }
 
+  /** Start the background adventure instrumental score */
+  startMusic() {
+    this._musicWanted = true;
+    this.unlock();
+    if (this.music) {
+      this.music.setMuted(this.muted);
+      this.music.setDucked(this._musicDucked || this._slowMoActive);
+      this.music.start();
+    }
+  }
+
+  /** Smoothly stop the background adventure score */
+  stopMusic() {
+    this._musicWanted = false;
+    this.music?.stop();
+  }
+
+  /** Duck the score volume gently during modals, pause, or victory fanfares */
+  setMusicDucked(ducked) {
+    this._musicDucked = ducked;
+    this.music?.setDucked(this._musicDucked || this._slowMoActive);
+  }
+
   /** Set ambient rain & wind levels for the current hole */
   setWeatherAmbience(rain = 0, windMph = 0) {
     this.ambientWeather = { rain, windMph };
+    this.music = new AdventureScore(this.ctx, this.noiseBuffer);
+    this.music.setMuted(this.muted);
+    this.music.setDucked(this._musicDucked || this._slowMoActive);
+    if (this._musicWanted) {
+      this.music.start();
+    }
+
     this.applyAmbientWeather();
   }
 
@@ -243,6 +287,8 @@ export class ProceduralAudio {
 
   /** Toggle dramatic slow-mo shimmer hum */
   setSlowMo(active) {
+    this._slowMoActive = active;
+    this.music?.setDucked(this._musicDucked || this._slowMoActive);
     if (!this.ctx || !this.slowMoGain || this.muted) return;
     const t = this.ctx.currentTime;
     this.slowMoGain.gain.setTargetAtTime(active ? 0.055 : 0, t, 0.14);

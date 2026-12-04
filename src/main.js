@@ -107,7 +107,6 @@ const roundVsPar = document.getElementById('round-vspar');
 const roundBest = document.getElementById('round-best');
 const roundBreakdown = document.getElementById('round-breakdown');
 
-const btnCamera = document.getElementById('btn-camera');
 const iconSoundOn = document.getElementById('icon-sound-on');
 const iconSoundOff = document.getElementById('icon-sound-off');
 
@@ -137,6 +136,8 @@ const statusBallMagic = document.getElementById('status-ball-magic');
 const btnBallWing = document.getElementById('btn-ball-wing');
 const statusBallWing = document.getElementById('status-ball-wing');
 
+const instructionsModal = document.getElementById('instructions-modal');
+const btnInstructionsOk = document.getElementById('btn-instructions-ok');
 const unlockModal = document.getElementById('unlock-modal');
 const pauseModal = document.getElementById('pause-modal');
 const unlockOrb = document.getElementById('unlock-orb');
@@ -339,6 +340,7 @@ let armedBall = null;        // null | 'curve' | 'cannon' | 'magic'
 let isInventoryOpen = false;
 let pendingUnlockModal = null; // null | 'curve' | 'cannon' | 'magic'
 let isUnlockModalOpen = false;
+let isInstructionsOpen = false;
 let isPaused = false;
 let deferHoleCompleteForUnlock = false;
 let activeUnlockItem = null;
@@ -396,7 +398,7 @@ function showToast(text, duration = 1500, variant = 'danger') {
 }
 
 function updateBottomHint() {
-  if (mode !== 'playing' || isPaused || swipe.isAiming) {
+  if (mode !== 'playing' || isPaused || isInstructionsOpen || swipe.isAiming) {
     bottomHint.classList.add('hidden');
     return;
   }
@@ -405,13 +407,8 @@ function updateBottomHint() {
     bottomHint.classList.remove('hidden');
     return;
   }
-  if (swipe.lookMode) {
-    hintText.textContent = 'Drag to orbit';
-    bottomHint.classList.remove('hidden');
-    return;
-  }
   if (!hasStartedPlaying) {
-    hintText.textContent = 'Pull back to aim • Release to shoot';
+    hintText.textContent = 'Pull back to shoot • 2 fingers to pan & zoom';
     bottomHint.classList.remove('hidden');
     return;
   }
@@ -431,6 +428,7 @@ function skipLightningIntro() {
     if (
       mode === 'playing' &&
       !isPaused &&
+      !isInstructionsOpen &&
       !isUnlockModalOpen &&
       !lightningRestartPending &&
       lightningIntroTimer <= 0 &&
@@ -621,7 +619,8 @@ function armSpecialBall(type, { silent = false } = {}) {
 }
 
 function updateSpecialHud() {
-  const showInventory = mode === 'playing' && !isPaused && !isUnlockModalOpen && !swipe.isAiming;
+  const showInventory =
+    mode === 'playing' && !isPaused && !isInstructionsOpen && !isUnlockModalOpen && !swipe.isAiming;
   ballInventory.classList.toggle('hidden', !showInventory);
   if (!showInventory) {
     isInventoryOpen = false;
@@ -1368,15 +1367,48 @@ function loadHole(index, instantCam = false) {
   updateBottomHint();
 }
 
+function openInstructionsModal() {
+  isInstructionsOpen = true;
+  swipe.cancelAim();
+  swipe.enabled = false;
+  instructionsModal.classList.remove('hidden');
+  updateSpecialHud();
+  updateBottomHint();
+}
+
+function closeInstructionsModal() {
+  if (!isInstructionsOpen) return;
+  isInstructionsOpen = false;
+  saveData.hasSeenInstructions = true;
+  writeSave(saveData);
+  instructionsModal.classList.add('hidden');
+  if (
+    mode === 'playing' &&
+    !isPaused &&
+    !isUnlockModalOpen &&
+    !lightningRestartPending &&
+    lightningIntroTimer <= 0 &&
+    holesModal.classList.contains('hidden')
+  ) {
+    swipe.enabled = true;
+  }
+  updateSpecialHud();
+  updateBottomHint();
+}
+
 function startPlaying(holeIndex = 0) {
   audio.unlock();
+  audio.setMusicDucked(false);
+  audio.startMusic();
   titleScreen.classList.add('hidden');
   pauseModal.classList.add('hidden');
   holeCompleteScreen.classList.add('hidden');
   holesModal.classList.add('hidden');
   roundCompleteScreen.classList.add('hidden');
   unlockModal.classList.add('hidden');
+  instructionsModal.classList.add('hidden');
   isUnlockModalOpen = false;
+  isInstructionsOpen = false;
   isPaused = false;
   hud.classList.remove('hidden');
 
@@ -1384,14 +1416,19 @@ function startPlaying(holeIndex = 0) {
   swipe.enabled = true;
   loadHole(holeIndex, false);
   saveRoundProgress(holeIndex);
+
+  if (!saveData.hasSeenInstructions) {
+    openInstructionsModal();
+  }
 }
 
 function openPauseModal() {
-  if (mode !== 'playing' || isPaused) return;
+  if (mode !== 'playing' || isPaused || isInstructionsOpen) return;
   isPaused = true;
   swipe.cancelAim();
   swipe.enabled = false;
   audio.updateRolling(0, 'green');
+  audio.setMusicDucked(true);
   pauseModal.classList.remove('hidden');
   updateSpecialHud();
   updateBottomHint();
@@ -1400,9 +1437,11 @@ function openPauseModal() {
 function closePauseModal() {
   if (!isPaused) return;
   isPaused = false;
+  audio.setMusicDucked(false);
   pauseModal.classList.add('hidden');
   if (
     mode === 'playing' &&
+    !isInstructionsOpen &&
     !isUnlockModalOpen &&
     lightningIntroTimer <= 0 &&
     holesModal.classList.contains('hidden')
@@ -1416,6 +1455,7 @@ function closePauseModal() {
 function returnToMainMenu() {
   saveRoundProgress(currentHoleIdx);
   isPaused = false;
+  isInstructionsOpen = false;
   isUnlockModalOpen = false;
   pendingUnlockModal = null;
   deferHoleCompleteForUnlock = false;
@@ -1427,12 +1467,14 @@ function returnToMainMenu() {
   swipe.enabled = false;
   audio.updateRolling(0, 'green');
   audio.setWeatherAmbience(0, 0);
+  audio.stopMusic();
   pauseModal.classList.add('hidden');
   hud.classList.add('hidden');
   holeCompleteScreen.classList.add('hidden');
   holesModal.classList.add('hidden');
   roundCompleteScreen.classList.add('hidden');
   unlockModal.classList.add('hidden');
+  instructionsModal.classList.add('hidden');
   slowMoVignette.classList.add('hidden');
   titleScreen.classList.remove('hidden');
   updateSpecialHud();
@@ -1443,6 +1485,7 @@ function returnToMainMenu() {
 function showHoleComplete() {
   mode = 'holeComplete';
   swipe.enabled = false;
+  audio.setMusicDucked(true);
   updateSpecialHud();
   updateWeatherHud();
   updateBottomHint();
@@ -1567,7 +1610,9 @@ document.getElementById('btn-holes').addEventListener('click', () => {
 
 document.getElementById('btn-close-holes').addEventListener('click', () => {
   holesModal.classList.add('hidden');
-  if (mode === 'playing' && !isUnlockModalOpen && lightningIntroTimer <= 0) swipe.enabled = true;
+  if (mode === 'playing' && !isInstructionsOpen && !isUnlockModalOpen && lightningIntroTimer <= 0) {
+    swipe.enabled = true;
+  }
 });
 
 document.getElementById('btn-reset-round').addEventListener('click', () => {
@@ -1598,7 +1643,7 @@ document.getElementById('btn-play-again').addEventListener('click', () => {
 
 // Special Ball Inventory Drawer & Unlock Modal Listeners
 btnBallInventory.addEventListener('click', () => {
-  if (mode !== 'playing' || isUnlockModalOpen) return;
+  if (mode !== 'playing' || isInstructionsOpen || isUnlockModalOpen) return;
   audio.unlock();
   isInventoryOpen = !isInventoryOpen;
   updateSpecialHud();
@@ -1651,6 +1696,11 @@ btnSpinRight.addEventListener('click', () => {
 ballInventory.addEventListener('pointerdown', (e) => e.stopPropagation());
 curveDock.addEventListener('pointerdown', (e) => e.stopPropagation());
 
+btnInstructionsOk.addEventListener('click', () => {
+  audio.vibrate(6);
+  closeInstructionsModal();
+});
+
 btnUnlockEquip.addEventListener('click', () => {
   closeUnlockModal(true);
 });
@@ -1663,18 +1713,6 @@ document.getElementById('btn-restart').addEventListener('click', () => {
   if (mode !== 'playing') return;
   audio.vibrate(8);
   loadHole(currentHoleIdx, false);
-});
-
-document.getElementById('btn-recenter').addEventListener('click', () => {
-  audio.vibrate(6);
-  resetCameraToHole(currentCourse, false);
-});
-
-btnCamera.addEventListener('click', () => {
-  audio.vibrate(6);
-  swipe.lookMode = !swipe.lookMode;
-  btnCamera.classList.toggle('active', swipe.lookMode);
-  updateBottomHint();
 });
 
 document.getElementById('btn-sound').addEventListener('click', () => {
@@ -1718,6 +1756,7 @@ canvas.addEventListener('pointerdown', () => {
     lightningIntroTimer > 0 &&
     mode === 'playing' &&
     !isPaused &&
+    !isInstructionsOpen &&
     !isUnlockModalOpen &&
     holesModal.classList.contains('hidden')
   ) {
@@ -1726,11 +1765,17 @@ canvas.addEventListener('pointerdown', () => {
 });
 
 window.addEventListener('keydown', (e) => {
+  if (isInstructionsOpen && (e.key === 'Escape' || e.key === 'Enter' || e.key === ' ')) {
+    e.preventDefault();
+    closeInstructionsModal();
+    return;
+  }
   if (
     (e.key === ' ' || e.key === 'Enter') &&
     lightningIntroTimer > 0 &&
     mode === 'playing' &&
     !isPaused &&
+    !isInstructionsOpen &&
     !isUnlockModalOpen &&
     holesModal.classList.contains('hidden')
   ) {
@@ -1741,7 +1786,7 @@ window.addEventListener('keydown', (e) => {
   if (e.key === 'Escape' && mode === 'playing') {
     if (isPaused) {
       closePauseModal();
-    } else if (!isUnlockModalOpen && holesModal.classList.contains('hidden')) {
+    } else if (!isInstructionsOpen && !isUnlockModalOpen && holesModal.classList.contains('hidden')) {
       openPauseModal();
     }
   }
@@ -1944,6 +1989,7 @@ function animate(now) {
   const weatherPlaying =
     mode === 'playing' &&
     !isPaused &&
+    !isInstructionsOpen &&
     !isUnlockModalOpen &&
     holesModal.classList.contains('hidden');
   weatherSys.update(realDt, realTime, { isPlaying: weatherPlaying });
@@ -1956,14 +2002,14 @@ function animate(now) {
   lightningFlashEl.style.opacity = (flash * 0.42).toFixed(3);
 
   // Advance Hole 17 Cinematic Lightning Intro Cutscene
-  if (lightningIntroTimer > 0 && mode === 'playing' && !isPaused && holesModal.classList.contains('hidden')) {
+  if (lightningIntroTimer > 0 && mode === 'playing' && !isPaused && !isInstructionsOpen && holesModal.classList.contains('hidden')) {
     lightningIntroTimer = Math.max(0, lightningIntroTimer - realDt);
     if (lightningIntroTimer <= LIGHTNING_INTRO_RETURN_TIME && !lightningIntroReturning) {
       lightningIntroReturning = true;
       resetCameraToHole(currentCourse, false);
     }
     if (lightningIntroTimer <= 0) {
-      if (!isUnlockModalOpen && !lightningRestartPending) {
+      if (!isInstructionsOpen && !isUnlockModalOpen && !lightningRestartPending) {
         swipe.enabled = true;
       }
       updateBottomHint();

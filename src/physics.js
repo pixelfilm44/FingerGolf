@@ -537,16 +537,41 @@ export class GolfPhysics {
       if (Math.abs(this.spinY) < 0.04) this.spinY = 0;
     }
 
-    // 2b. Weather crosswind push (Magic Ball defies wind completely; heavy Cannon Ball resists wind!)
+    // 2b. Weather wind physics — crosswind bends shots & headwind/tailwind alters carry so players must aim into the wind!
+    // (Magic Ball defies wind completely; heavy Cannon Ball resists most wind.)
     const wind = this.windOverride || course.weather?.wind;
     if (wind && wind.mph > 0.5 && this.activeBallType !== 'magic') {
       const hSpeed = Math.hypot(this.vel.x, this.vel.z);
-      if (!this.grounded || hSpeed > 0.22) {
-        const airMul = this.grounded ? 1.0 : 1.55;
-        const cannonMul = this.activeBallType === 'cannon' ? 0.22 : 1.0;
-        const windAccel = wind.mph * 0.082 * airMul * cannonMul;
-        this.vel.x += wind.x * windAccel * dt;
-        this.vel.z += wind.z * windAccel * dt;
+      const cannonMul = this.activeBallType === 'cannon' ? 0.25 : 1.0;
+
+      if (!this.grounded) {
+        // Airborne balls (jumps, ramps, Wing Ball) get carried strongly by the wind
+        const airAccel = wind.mph * 0.24 * cannonMul;
+        this.vel.x += wind.x * airAccel * dt;
+        this.vel.z += wind.z * airAccel * dt;
+      } else if (hSpeed > 0.24) {
+        // Rolling balls bend noticeably with crosswind and feel headwind/tailwind,
+        // tapering smoothly at very low speeds so friction always brings the ball to rest.
+        const speedRamp = Math.min(1, (hSpeed - 0.24) / 2.8);
+        const dirX = this.vel.x / hSpeed;
+        const dirZ = this.vel.z / hSpeed;
+        const alongDot = wind.x * dirX + wind.z * dirZ;
+        const crossX = wind.x - alongDot * dirX;
+        const crossZ = wind.z - alongDot * dirZ;
+
+        // Lateral crosswind curve
+        const crossAccel = wind.mph * 0.175 * speedRamp * cannonMul;
+        this.vel.x += crossX * crossAccel * dt;
+        this.vel.z += crossZ * crossAccel * dt;
+
+        // Headwind resistance / capped tailwind boost
+        let alongAccel = wind.mph * (alongDot < 0 ? 0.125 : 0.115) * speedRamp * cannonMul * alongDot;
+        if (alongAccel > 0) {
+          const maxTailwind = 0.5 * (0.45 * hSpeed + 0.15);
+          alongAccel = Math.min(alongAccel, maxTailwind);
+        }
+        this.vel.x += dirX * alongAccel * dt;
+        this.vel.z += dirZ * alongAccel * dt;
       }
     }
 
