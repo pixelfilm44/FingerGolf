@@ -23,11 +23,19 @@ const STORAGE_KEY = 'finger_golf_pirate_18_v1';
 function loadSave() {
   try {
     const raw = localStorage.getItem(STORAGE_KEY);
-    if (raw) return JSON.parse(raw);
+    if (raw) {
+      const parsed = JSON.parse(raw);
+      return {
+        bestRound: null,
+        bestHoles: {},
+        maxUnlockedHoleIdx: 0,
+        ...parsed,
+      };
+    }
   } catch {
     // ignore
   }
-  return { bestRound: null, bestHoles: {} };
+  return { bestRound: null, bestHoles: {}, maxUnlockedHoleIdx: 0 };
 }
 
 function writeSave(data) {
@@ -1053,15 +1061,16 @@ const physics = new GolfPhysics({
         isHoleInOne
       );
 
-      // Record score & save personal bests only when making par or better
+      // Record score, unlock next hole & save personal bests only when making par or better
       roundScores[currentHoleIdx] = strokesThisHole;
       const prevBest = saveData.bestHoles[currentCourse.id];
       if (!prevBest || strokesThisHole < prevBest) {
         saveData.bestHoles[currentCourse.id] = strokesThisHole;
-        writeSave(saveData);
       }
       const nextHoleIdx =
         currentHoleIdx < COURSES.length - 1 ? currentHoleIdx + 1 : currentHoleIdx;
+      unlockHoleThrough(nextHoleIdx);
+      writeSave(saveData);
       saveRoundProgress(nextHoleIdx);
     }
     updateHud();
@@ -1227,6 +1236,29 @@ function computeRunningVsPar() {
   return { playedStrokes, playedPar, diff: playedStrokes - playedPar };
 }
 
+function getMaxUnlockedHoleIdx() {
+  let maxIdx = Math.max(0, Math.min(COURSES.length - 1, Number(saveData.maxUnlockedHoleIdx) || 0));
+  for (let i = 0; i < COURSES.length - 1; i++) {
+    if (roundScores[i] !== null && roundScores[i] <= COURSES[i].par) {
+      if (i + 1 > maxIdx) maxIdx = i + 1;
+    }
+  }
+  return Math.max(0, Math.min(COURSES.length - 1, maxIdx));
+}
+
+function unlockHoleThrough(holeIdx) {
+  const clamped = Math.max(0, Math.min(COURSES.length - 1, Number(holeIdx) || 0));
+  const prev = Number(saveData.maxUnlockedHoleIdx) || 0;
+  if (clamped > prev) {
+    saveData.maxUnlockedHoleIdx = clamped;
+    writeSave(saveData);
+  }
+}
+
+function isHoleUnlocked(holeIdx) {
+  return holeIdx >= 0 && holeIdx <= getMaxUnlockedHoleIdx();
+}
+
 function updateHud() {
   hudHoleNum.textContent = `${currentCourse.id}/${COURSES.length}`;
   hudHoleName.textContent = currentCourse.name;
@@ -1303,7 +1335,8 @@ function restoreRoundProgress() {
   armedBall = p.armedBall && isSpecialBallAvailable(p.armedBall) ? p.armedBall : null;
   swipe.ballMode = armedBall || 'standard';
   hasStartedPlaying = Boolean(p.hasStartedPlaying);
-  currentHoleIdx = Math.max(0, Math.min(COURSES.length - 1, Number(p.currentHoleIdx) || 0));
+  const savedIdx = Math.max(0, Math.min(COURSES.length - 1, Number(p.currentHoleIdx) || 0));
+  currentHoleIdx = Math.min(savedIdx, getMaxUnlockedHoleIdx());
   return true;
 }
 
@@ -1451,7 +1484,10 @@ function closeInstructionsModal() {
   updateBottomHint();
 }
 
-function startPlaying(holeIndex = 0, { showParOrDie = false } = {}) {
+function startPlaying(holeIndex = 0, { showParOrDie = false, allowLocked = false } = {}) {
+  const safeHoleIndex = allowLocked
+    ? Math.max(0, Math.min(COURSES.length - 1, holeIndex))
+    : Math.max(0, Math.min(getMaxUnlockedHoleIdx(), holeIndex));
   const fromTitle = mode === 'title';
   audio.unlock();
   audio.setMusicDucked(false);
@@ -1472,8 +1508,8 @@ function startPlaying(holeIndex = 0, { showParOrDie = false } = {}) {
 
   mode = 'playing';
   swipe.enabled = true;
-  loadHole(holeIndex, false);
-  saveRoundProgress(holeIndex);
+  loadHole(safeHoleIndex, false);
+  saveRoundProgress(safeHoleIndex);
 
   if (showParOrDie || fromTitle) {
     openParOrDieModal();
@@ -1619,29 +1655,34 @@ function openHolesModal() {
   scPar.textContent = TOTAL_PAR;
   const { diff } = computeRunningVsPar();
   scTotal.textContent = formatVsPar(diff);
+  const maxUnlocked = getMaxUnlockedHoleIdx();
 
   const renderTile = (c, idx) => {
+    const unlocked = idx <= maxUnlocked;
     const curScore = roundScores[idx];
     const best = saveData.bestHoles[c.id];
-    const scoreLine =
-      curScore !== null
-        ? `Scored <strong>${curScore}</strong>`
-        : best
-        ? `Best <strong>${best}</strong> · Par ${c.par}`
-        : `Par <strong>${c.par}</strong>`;
+    const scoreLine = !unlocked
+      ? `Par <strong>${c.par}</strong>`
+      : curScore !== null
+      ? `Scored <strong>${curScore}</strong>`
+      : best
+      ? `Best <strong>${best}</strong> · Par ${c.par}`
+      : `Par <strong>${c.par}</strong>`;
     const openedSet = getOpenedChestsForHole(c.id);
     const hasUnopenedChest =
-      c.chests && c.chests.some((_, ci) => !openedSet.has(ci));
-    const lootTag = hasUnopenedChest
+      unlocked && c.chests && c.chests.some((_, ci) => !openedSet.has(ci));
+    const extraTag = !unlocked
+      ? `<span class="ht-lock">🔒 LOCKED</span>`
+      : hasUnopenedChest
       ? `<span class="ht-loot">★ TREASURE CHEST</span>`
       : '';
-    const wIcon = c.weather?.icon || '☀️';
+    const wIcon = unlocked ? c.weather?.icon || '☀️' : '🔒';
     return `
-      <button class="hole-tile ${idx === currentHoleIdx ? 'current' : ''}" data-hole="${idx}">
+      <button class="hole-tile ${idx === currentHoleIdx ? 'current' : ''} ${unlocked ? '' : 'locked'}" data-hole="${idx}" ${unlocked ? '' : 'disabled aria-disabled="true"'}>
         <span class="ht-num">HOLE ${c.id} · ${wIcon}</span>
         <span class="ht-name">${c.name}</span>
         <span class="ht-score">${scoreLine}</span>
-        ${lootTag}
+        ${extraTag}
       </button>
     `;
   };
@@ -1652,9 +1693,10 @@ function openHolesModal() {
     `<div class="hole-section-label">BACK 9 · SKULL REEF &amp; FORTRESS</div>` +
     COURSES.slice(9).map((c, i) => renderTile(c, i + 9)).join('');
 
-  holeGrid.querySelectorAll('.hole-tile').forEach((btn) => {
+  holeGrid.querySelectorAll('.hole-tile:not(.locked)').forEach((btn) => {
     btn.addEventListener('click', () => {
       const idx = Number(btn.dataset.hole);
+      if (!isHoleUnlocked(idx)) return;
       startPlaying(idx);
     });
   });
@@ -2241,8 +2283,9 @@ window.__fingerGolf = {
     destroyedBumpers: Array.from(physics.destroyedBumpers),
     destroyedMovers: Array.from(physics.destroyedMovers),
     weather: weatherSys.getState(),
+    maxUnlockedHoleIdx: getMaxUnlockedHoleIdx(),
   }),
-  loadHole: (idx) => startPlaying(idx),
+  loadHole: (idx) => startPlaying(idx, { allowLocked: true }),
   armBall: (type) => armSpecialBall(type),
   setCurveSpin: (val) => {
     curveSlider.value = String(val);

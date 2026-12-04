@@ -707,17 +707,37 @@ body,
   transition: transform 0.12s ease, background 0.14s ease, border-color 0.14s ease;
 }
 
-.hole-tile:hover {
+.hole-tile:hover:not(:disabled) {
   background: rgba(255, 255, 255, 0.16);
 }
 
-.hole-tile:active {
+.hole-tile:active:not(:disabled) {
   transform: scale(0.96);
 }
 
 .hole-tile.current {
   border-color: var(--accent);
   background: rgba(255, 209, 102, 0.18);
+}
+
+.hole-tile.locked {
+  opacity: 0.46;
+  cursor: not-allowed;
+  background: rgba(12, 18, 26, 0.42);
+  border-color: rgba(255, 255, 255, 0.08);
+  filter: grayscale(0.55);
+}
+
+.hole-tile.locked .ht-num {
+  color: var(--muted);
+}
+
+.hole-tile .ht-lock {
+  font-size: 10px;
+  font-weight: 800;
+  letter-spacing: 0.06em;
+  color: #ff8b7b;
+  margin-top: 1px;
 }
 
 .hole-tile .ht-num {
