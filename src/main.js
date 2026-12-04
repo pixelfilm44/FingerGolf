@@ -72,7 +72,9 @@ const wpWindMph = document.getElementById('wp-wind-mph');
 const hudHoleNum = document.getElementById('hud-hole-num');
 const hudHoleName = document.getElementById('hud-hole-name');
 const hudPar = document.getElementById('hud-par');
+const hudParBadge = document.getElementById('hud-par-badge');
 const hudTotal = document.getElementById('hud-total');
+const hudStrokePill = document.getElementById('hud-stroke-pill');
 const hudStrokes = document.getElementById('hud-strokes');
 
 const toastEl = document.getElementById('toast');
@@ -88,12 +90,15 @@ const btnContinue = document.getElementById('btn-continue');
 const btnPlay = document.getElementById('btn-play');
 const bestScoreBanner = document.getElementById('best-score-banner');
 const holeCompleteScreen = document.getElementById('hole-complete');
+const holeCompleteCard = document.getElementById('hole-complete-card');
 const completeKicker = document.getElementById('complete-kicker');
 const completeVerdict = document.getElementById('complete-verdict');
+const completeSubcopy = document.getElementById('complete-subcopy');
 const completeStrokes = document.getElementById('complete-strokes');
 const completePar = document.getElementById('complete-par');
 const completeTotal = document.getElementById('complete-total');
 const btnNextHole = document.getElementById('btn-next-hole');
+const btnReplayHole = document.getElementById('btn-replay-hole');
 
 const holesModal = document.getElementById('holes-modal');
 const holeGrid = document.getElementById('hole-grid');
@@ -136,6 +141,8 @@ const statusBallMagic = document.getElementById('status-ball-magic');
 const btnBallWing = document.getElementById('btn-ball-wing');
 const statusBallWing = document.getElementById('status-ball-wing');
 
+const parOrDieModal = document.getElementById('par-or-die-modal');
+const btnParOrDieOk = document.getElementById('btn-par-or-die-ok');
 const instructionsModal = document.getElementById('instructions-modal');
 const btnInstructionsOk = document.getElementById('btn-instructions-ok');
 const unlockModal = document.getElementById('unlock-modal');
@@ -340,6 +347,7 @@ let armedBall = null;        // null | 'curve' | 'cannon' | 'magic'
 let isInventoryOpen = false;
 let pendingUnlockModal = null; // null | 'curve' | 'cannon' | 'magic'
 let isUnlockModalOpen = false;
+let isParOrDieOpen = false;
 let isInstructionsOpen = false;
 let isPaused = false;
 let deferHoleCompleteForUnlock = false;
@@ -398,7 +406,7 @@ function showToast(text, duration = 1500, variant = 'danger') {
 }
 
 function updateBottomHint() {
-  if (mode !== 'playing' || isPaused || isInstructionsOpen || swipe.isAiming) {
+  if (mode !== 'playing' || isPaused || isParOrDieOpen || isInstructionsOpen || swipe.isAiming) {
     bottomHint.classList.add('hidden');
     return;
   }
@@ -428,6 +436,7 @@ function skipLightningIntro() {
     if (
       mode === 'playing' &&
       !isPaused &&
+      !isParOrDieOpen &&
       !isInstructionsOpen &&
       !isUnlockModalOpen &&
       !lightningRestartPending &&
@@ -620,7 +629,12 @@ function armSpecialBall(type, { silent = false } = {}) {
 
 function updateSpecialHud() {
   const showInventory =
-    mode === 'playing' && !isPaused && !isInstructionsOpen && !isUnlockModalOpen && !swipe.isAiming;
+    mode === 'playing' &&
+    !isPaused &&
+    !isParOrDieOpen &&
+    !isInstructionsOpen &&
+    !isUnlockModalOpen &&
+    !swipe.isAiming;
   ballInventory.classList.toggle('hidden', !showInventory);
   if (!showInventory) {
     isInventoryOpen = false;
@@ -1026,25 +1040,31 @@ const physics = new GolfPhysics({
     consumeActiveSpecialBalls();
     const isHoleInOne = strokesThisHole === 1;
     const underPar = strokesThisHole < currentCourse.par;
-    audio.playHoleSunk(isHoleInOne, underPar);
+    const overPar = strokesThisHole > currentCourse.par;
     audio.setSlowMo(false);
     slowMoVignette.classList.add('hidden');
-    particles.emitConfetti(
-      new THREE.Vector3(currentCourse.cup.x, currentCourse.cup.y + 0.35, currentCourse.cup.z),
-      isHoleInOne
-    );
 
-    // Record score & save personal bests
-    roundScores[currentHoleIdx] = strokesThisHole;
-    const prevBest = saveData.bestHoles[currentCourse.id];
-    if (!prevBest || strokesThisHole < prevBest) {
-      saveData.bestHoles[currentCourse.id] = strokesThisHole;
-      writeSave(saveData);
+    if (overPar) {
+      audio.playBellWrong();
+    } else {
+      audio.playHoleSunk(isHoleInOne, underPar);
+      particles.emitConfetti(
+        new THREE.Vector3(currentCourse.cup.x, currentCourse.cup.y + 0.35, currentCourse.cup.z),
+        isHoleInOne
+      );
+
+      // Record score & save personal bests only when making par or better
+      roundScores[currentHoleIdx] = strokesThisHole;
+      const prevBest = saveData.bestHoles[currentCourse.id];
+      if (!prevBest || strokesThisHole < prevBest) {
+        saveData.bestHoles[currentCourse.id] = strokesThisHole;
+        writeSave(saveData);
+      }
+      const nextHoleIdx =
+        currentHoleIdx < COURSES.length - 1 ? currentHoleIdx + 1 : currentHoleIdx;
+      saveRoundProgress(nextHoleIdx);
     }
     updateHud();
-    const nextHoleIdx =
-      currentHoleIdx < COURSES.length - 1 ? currentHoleIdx + 1 : currentHoleIdx;
-    saveRoundProgress(nextHoleIdx);
 
     setTimeout(() => {
       if (mode !== 'playing') return;
@@ -1211,7 +1231,9 @@ function updateHud() {
   hudHoleNum.textContent = `${currentCourse.id}/${COURSES.length}`;
   hudHoleName.textContent = currentCourse.name;
   hudPar.textContent = currentCourse.par;
+  hudParBadge.textContent = currentCourse.par;
   hudStrokes.textContent = strokesThisHole;
+  hudStrokePill.classList.toggle('over-par', strokesThisHole > currentCourse.par);
   const { diff } = computeRunningVsPar();
   hudTotal.textContent = formatVsPar(diff);
 }
@@ -1367,6 +1389,38 @@ function loadHole(index, instantCam = false) {
   updateBottomHint();
 }
 
+function openParOrDieModal() {
+  isParOrDieOpen = true;
+  swipe.cancelAim();
+  swipe.enabled = false;
+  parOrDieModal.classList.remove('hidden');
+  updateSpecialHud();
+  updateBottomHint();
+}
+
+function closeParOrDieModal() {
+  if (!isParOrDieOpen) return;
+  isParOrDieOpen = false;
+  parOrDieModal.classList.add('hidden');
+  if (!saveData.hasSeenInstructions) {
+    openInstructionsModal();
+    return;
+  }
+  if (
+    mode === 'playing' &&
+    !isPaused &&
+    !isInstructionsOpen &&
+    !isUnlockModalOpen &&
+    !lightningRestartPending &&
+    lightningIntroTimer <= 0 &&
+    holesModal.classList.contains('hidden')
+  ) {
+    swipe.enabled = true;
+  }
+  updateSpecialHud();
+  updateBottomHint();
+}
+
 function openInstructionsModal() {
   isInstructionsOpen = true;
   swipe.cancelAim();
@@ -1385,6 +1439,7 @@ function closeInstructionsModal() {
   if (
     mode === 'playing' &&
     !isPaused &&
+    !isParOrDieOpen &&
     !isUnlockModalOpen &&
     !lightningRestartPending &&
     lightningIntroTimer <= 0 &&
@@ -1396,7 +1451,8 @@ function closeInstructionsModal() {
   updateBottomHint();
 }
 
-function startPlaying(holeIndex = 0) {
+function startPlaying(holeIndex = 0, { showParOrDie = false } = {}) {
+  const fromTitle = mode === 'title';
   audio.unlock();
   audio.setMusicDucked(false);
   audio.startMusic();
@@ -1406,8 +1462,10 @@ function startPlaying(holeIndex = 0) {
   holesModal.classList.add('hidden');
   roundCompleteScreen.classList.add('hidden');
   unlockModal.classList.add('hidden');
+  parOrDieModal.classList.add('hidden');
   instructionsModal.classList.add('hidden');
   isUnlockModalOpen = false;
+  isParOrDieOpen = false;
   isInstructionsOpen = false;
   isPaused = false;
   hud.classList.remove('hidden');
@@ -1417,13 +1475,15 @@ function startPlaying(holeIndex = 0) {
   loadHole(holeIndex, false);
   saveRoundProgress(holeIndex);
 
-  if (!saveData.hasSeenInstructions) {
+  if (showParOrDie || fromTitle) {
+    openParOrDieModal();
+  } else if (!saveData.hasSeenInstructions) {
     openInstructionsModal();
   }
 }
 
 function openPauseModal() {
-  if (mode !== 'playing' || isPaused || isInstructionsOpen) return;
+  if (mode !== 'playing' || isPaused || isParOrDieOpen || isInstructionsOpen) return;
   isPaused = true;
   swipe.cancelAim();
   swipe.enabled = false;
@@ -1441,6 +1501,7 @@ function closePauseModal() {
   pauseModal.classList.add('hidden');
   if (
     mode === 'playing' &&
+    !isParOrDieOpen &&
     !isInstructionsOpen &&
     !isUnlockModalOpen &&
     lightningIntroTimer <= 0 &&
@@ -1455,6 +1516,7 @@ function closePauseModal() {
 function returnToMainMenu() {
   saveRoundProgress(currentHoleIdx);
   isPaused = false;
+  isParOrDieOpen = false;
   isInstructionsOpen = false;
   isUnlockModalOpen = false;
   pendingUnlockModal = null;
@@ -1474,6 +1536,7 @@ function returnToMainMenu() {
   holesModal.classList.add('hidden');
   roundCompleteScreen.classList.add('hidden');
   unlockModal.classList.add('hidden');
+  parOrDieModal.classList.add('hidden');
   instructionsModal.classList.add('hidden');
   slowMoVignette.classList.add('hidden');
   titleScreen.classList.remove('hidden');
@@ -1491,14 +1554,31 @@ function showHoleComplete() {
   updateBottomHint();
   const isLast = currentHoleIdx === COURSES.length - 1;
   const allPlayed = roundScores.every((s) => s !== null);
+  const overPar = strokesThisHole > currentCourse.par;
 
-  completeKicker.textContent = `HOLE ${currentCourse.id} COMPLETE`;
-  completeVerdict.textContent = verdictText(strokesThisHole, currentCourse.par);
+  holeCompleteCard.classList.toggle('is-over-par', overPar);
   completeStrokes.textContent = strokesThisHole;
   completePar.textContent = currentCourse.par;
   const { diff } = computeRunningVsPar();
   completeTotal.textContent = formatVsPar(diff);
-  btnNextHole.textContent = isLast && allPlayed ? 'VIEW SCORECARD →' : isLast ? 'FINISH ROUND →' : 'NEXT HOLE →';
+
+  if (overPar) {
+    completeKicker.textContent = `HOLE ${currentCourse.id} · PAR OR DIE`;
+    completeVerdict.textContent = 'OVER PAR!';
+    completeSubcopy.textContent = `You finished ${strokesThisHole - currentCourse.par} over par. Make Par (${currentCourse.par}) or better to advance!`;
+    completeSubcopy.classList.remove('hidden');
+    btnNextHole.classList.add('hidden');
+    btnReplayHole.textContent = 'REPLAY HOLE ↺';
+    btnReplayHole.className = 'primary-btn par-or-die-btn';
+  } else {
+    completeKicker.textContent = `HOLE ${currentCourse.id} COMPLETE`;
+    completeVerdict.textContent = verdictText(strokesThisHole, currentCourse.par);
+    completeSubcopy.classList.add('hidden');
+    btnNextHole.classList.remove('hidden');
+    btnNextHole.textContent = isLast && allPlayed ? 'VIEW SCORECARD →' : isLast ? 'FINISH ROUND →' : 'NEXT HOLE →';
+    btnReplayHole.textContent = 'REPLAY';
+    btnReplayHole.className = 'secondary-btn';
+  }
 
   holeCompleteScreen.classList.remove('hidden');
 }
@@ -1610,7 +1690,7 @@ document.getElementById('btn-holes').addEventListener('click', () => {
 
 document.getElementById('btn-close-holes').addEventListener('click', () => {
   holesModal.classList.add('hidden');
-  if (mode === 'playing' && !isInstructionsOpen && !isUnlockModalOpen && lightningIntroTimer <= 0) {
+  if (mode === 'playing' && !isParOrDieOpen && !isInstructionsOpen && !isUnlockModalOpen && lightningIntroTimer <= 0) {
     swipe.enabled = true;
   }
 });
@@ -1619,10 +1699,11 @@ document.getElementById('btn-reset-round').addEventListener('click', () => {
   roundScores = new Array(COURSES.length).fill(null);
   resetVoyageLoot();
   clearRoundProgress();
-  startPlaying(0);
+  startPlaying(0, { showParOrDie: true });
 });
 
 btnNextHole.addEventListener('click', () => {
+  if (strokesThisHole > currentCourse.par) return;
   if (currentHoleIdx < COURSES.length - 1) {
     startPlaying(currentHoleIdx + 1);
   } else {
@@ -1630,7 +1711,7 @@ btnNextHole.addEventListener('click', () => {
   }
 });
 
-document.getElementById('btn-replay-hole').addEventListener('click', () => {
+btnReplayHole.addEventListener('click', () => {
   startPlaying(currentHoleIdx);
 });
 
@@ -1638,12 +1719,12 @@ document.getElementById('btn-play-again').addEventListener('click', () => {
   roundScores = new Array(COURSES.length).fill(null);
   resetVoyageLoot();
   clearRoundProgress();
-  startPlaying(0);
+  startPlaying(0, { showParOrDie: true });
 });
 
 // Special Ball Inventory Drawer & Unlock Modal Listeners
 btnBallInventory.addEventListener('click', () => {
-  if (mode !== 'playing' || isInstructionsOpen || isUnlockModalOpen) return;
+  if (mode !== 'playing' || isParOrDieOpen || isInstructionsOpen || isUnlockModalOpen) return;
   audio.unlock();
   isInventoryOpen = !isInventoryOpen;
   updateSpecialHud();
@@ -1695,6 +1776,11 @@ btnSpinRight.addEventListener('click', () => {
 // Prevent touch/pointer drags on the inventory or curve slider from triggering slingshot on canvas
 ballInventory.addEventListener('pointerdown', (e) => e.stopPropagation());
 curveDock.addEventListener('pointerdown', (e) => e.stopPropagation());
+
+btnParOrDieOk.addEventListener('click', () => {
+  audio.vibrate(6);
+  closeParOrDieModal();
+});
 
 btnInstructionsOk.addEventListener('click', () => {
   audio.vibrate(6);
@@ -1756,6 +1842,7 @@ canvas.addEventListener('pointerdown', () => {
     lightningIntroTimer > 0 &&
     mode === 'playing' &&
     !isPaused &&
+    !isParOrDieOpen &&
     !isInstructionsOpen &&
     !isUnlockModalOpen &&
     holesModal.classList.contains('hidden')
@@ -1765,6 +1852,11 @@ canvas.addEventListener('pointerdown', () => {
 });
 
 window.addEventListener('keydown', (e) => {
+  if (isParOrDieOpen && (e.key === 'Escape' || e.key === 'Enter' || e.key === ' ')) {
+    e.preventDefault();
+    closeParOrDieModal();
+    return;
+  }
   if (isInstructionsOpen && (e.key === 'Escape' || e.key === 'Enter' || e.key === ' ')) {
     e.preventDefault();
     closeInstructionsModal();
@@ -1775,6 +1867,7 @@ window.addEventListener('keydown', (e) => {
     lightningIntroTimer > 0 &&
     mode === 'playing' &&
     !isPaused &&
+    !isParOrDieOpen &&
     !isInstructionsOpen &&
     !isUnlockModalOpen &&
     holesModal.classList.contains('hidden')
@@ -1786,7 +1879,7 @@ window.addEventListener('keydown', (e) => {
   if (e.key === 'Escape' && mode === 'playing') {
     if (isPaused) {
       closePauseModal();
-    } else if (!isInstructionsOpen && !isUnlockModalOpen && holesModal.classList.contains('hidden')) {
+    } else if (!isParOrDieOpen && !isInstructionsOpen && !isUnlockModalOpen && holesModal.classList.contains('hidden')) {
       openPauseModal();
     }
   }
@@ -1816,7 +1909,9 @@ function animate(now) {
 
   // 1. Physics & slow-mo update
   const timeScale =
-    mode === 'playing' && !isPaused && !lightningRestartPending ? physics.update(realDt) : 1.0;
+    mode === 'playing' && !isPaused && !isParOrDieOpen && !isInstructionsOpen && !lightningRestartPending
+      ? physics.update(realDt)
+      : 1.0;
 
   // 2. Sync golf ball mesh, special ball skin/attachments, contact shadow & trail
   ballMesh.position.copy(physics.pos);
@@ -1989,6 +2084,7 @@ function animate(now) {
   const weatherPlaying =
     mode === 'playing' &&
     !isPaused &&
+    !isParOrDieOpen &&
     !isInstructionsOpen &&
     !isUnlockModalOpen &&
     holesModal.classList.contains('hidden');
@@ -2002,14 +2098,21 @@ function animate(now) {
   lightningFlashEl.style.opacity = (flash * 0.42).toFixed(3);
 
   // Advance Hole 17 Cinematic Lightning Intro Cutscene
-  if (lightningIntroTimer > 0 && mode === 'playing' && !isPaused && !isInstructionsOpen && holesModal.classList.contains('hidden')) {
+  if (
+    lightningIntroTimer > 0 &&
+    mode === 'playing' &&
+    !isPaused &&
+    !isParOrDieOpen &&
+    !isInstructionsOpen &&
+    holesModal.classList.contains('hidden')
+  ) {
     lightningIntroTimer = Math.max(0, lightningIntroTimer - realDt);
     if (lightningIntroTimer <= LIGHTNING_INTRO_RETURN_TIME && !lightningIntroReturning) {
       lightningIntroReturning = true;
       resetCameraToHole(currentCourse, false);
     }
     if (lightningIntroTimer <= 0) {
-      if (!isInstructionsOpen && !isUnlockModalOpen && !lightningRestartPending) {
+      if (!isParOrDieOpen && !isInstructionsOpen && !isUnlockModalOpen && !lightningRestartPending) {
         swipe.enabled = true;
       }
       updateBottomHint();

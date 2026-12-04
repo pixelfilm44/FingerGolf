@@ -295,6 +295,7 @@ export class GolfPhysics {
       homeX: p.x,
       homeY: p.y ?? 0,
       homeZ: p.z,
+      baseY: p.y ?? 0,
       x: p.x,
       y: p.y ?? 0,
       z: p.z,
@@ -308,6 +309,7 @@ export class GolfPhysics {
       throwCooldown: 0,
       throwAnim: 0,
       patrolPhase: idx * 2.1,
+      steerBias: idx % 2 === 0 ? 1 : -1,
     }));
     this.clearMechanismTracking();
   }
@@ -1886,11 +1888,160 @@ export class GolfPhysics {
     return best || new THREE.Vector3(tee.x, tee.y + BALL_RADIUS, tee.z);
   }
 
+  /** Check if a pirate can stand at (nx, nz) without clipping course borders, walls, or any course object */
+  evaluatePiratePos(nx, nz, baseY, radius, selfIdx) {
+    const cup = this.course.cup;
+    if (Math.hypot(nx - cup.x, nz - cup.z) < 0.56) return null;
+
+    const hit = queryGround(this.course, nx, baseY + 0.3, nz, this.openGates);
+    if (!hit || hit.surf.type === 'water') return null;
+    if (Math.abs(hit.y - baseY) > 0.28) return null;
+
+    // Keep pirates strictly inside course borders (never walk over ledges or walls)
+    const edgePad = radius * 0.65;
+    for (const [ox, oz] of [[edgePad, 0], [-edgePad, 0], [0, edgePad], [0, -edgePad]]) {
+      const eh = queryGround(this.course, nx + ox, hit.y + 0.3, nz + oz, this.openGates);
+      if (!eh || eh.surf.type === 'water' || Math.abs(eh.y - hit.y) > 0.3) return null;
+    }
+
+    const segDist = (x1, z1, x2, z2) => {
+      const sx = x2 - x1;
+      const sz = z2 - z1;
+      const lenSq = sx * sx + sz * sz;
+      if (lenSq < 1e-6) return Math.hypot(nx - x1, nz - z1);
+      const t = Math.max(0, Math.min(1, ((nx - x1) * sx + (nz - z1) * sz) / lenSq));
+      return Math.hypot(nx - (x1 + sx * t), nz - (z1 + sz * t));
+    };
+
+    const aabbDist = (cx, cz, halfW, halfD) => {
+      const clx = Math.max(cx - halfW, Math.min(nx, cx + halfW));
+      const clz = Math.max(cz - halfD, Math.min(nz, cz + halfD));
+      return Math.hypot(nx - clx, nz - clz);
+    };
+
+    // 1. Course border walls
+    for (const w of this.course.walls || []) {
+      const wy = w.y ?? 0;
+      const wh = w.h ?? 0.55;
+      if (hit.y + 0.55 < wy || hit.y > wy + wh + 0.1) continue;
+      const wallClear = radius + (w.thick ? w.thick * 0.5 : 0.08);
+      if (segDist(w.x1, w.z1, w.x2, w.z2) < wallClear) return null;
+    }
+
+    // 2. Closed puzzle gates & cracked walls
+    for (const g of this.course.puzzleGates || []) {
+      if (g.kind === 'bridge' || this.openGates.has(g.id)) continue;
+      const gy = g.y ?? 0;
+      const gh = g.h ?? 0.68;
+      if (hit.y + 0.55 < gy || hit.y > gy + gh + 0.1) continue;
+      const gateClear = radius + (g.thick ?? 0.28) * 0.5 + 0.06;
+      if (segDist(g.x1, g.z1, g.x2, g.z2) < gateClear) return null;
+    }
+
+    // 3. Bumpers (powder kegs / rum barrels) — walk around them, never through or over
+    const bumpers = this.course.bumpers || [];
+    for (let bi = 0; bi < bumpers.length; bi++) {
+      if (this.destroyedBumpers.has(bi)) continue;
+      const b = bumpers[bi];
+      if (Math.abs((b.y ?? 0) - hit.y) > 0.45) continue;
+      if (Math.hypot(nx - b.x, nz - b.z) < b.r + radius + 0.06) return null;
+    }
+
+    // 4. Active fallen wreckage obstacles (crates, barrels, kegs, beams)
+    for (const fi of this.activeFallingObstacles) {
+      if (this.destroyedFallingObstacles.has(fi)) continue;
+      const obs = this.course.fallingObstacles?.[fi];
+      if (!obs || Math.abs((obs.y ?? 0) - hit.y) > 0.45) continue;
+      if (obs.kind === 'crate') {
+        const halfW = (obs.w ?? 1.25) * 0.5;
+        const halfD = (obs.d ?? 1.05) * 0.5;
+        if (aabbDist(obs.x, obs.z, halfW, halfD) < radius + 0.06) return null;
+      } else if (obs.kind === 'beam') {
+        const beamClear = radius + (obs.thick ?? 0.34) * 0.5 + 0.06;
+        if (segDist(obs.x1, obs.z1, obs.x2, obs.z2) < beamClear) return null;
+      } else {
+        const r = obs.r ?? 0.5;
+        if (Math.hypot(nx - obs.x, nz - obs.z) < r + radius + 0.06) return null;
+      }
+    }
+
+    // 5. Visible treasure chests (both unopened and opened chests remain physically on the course)
+    const chests = this.course.chests || [];
+    for (let ci = 0; ci < chests.length; ci++) {
+      if (this.hiddenChests.has(ci)) continue;
+      const ch = chests[ci];
+      if (Math.abs((ch.y ?? 0) - hit.y) > 0.45) continue;
+      if (Math.hypot(nx - ch.x, nz - ch.z) < (ch.r ?? 0.52) + radius + 0.05) return null;
+    }
+
+    // 6. Solid puzzle nodes & hazards (braziers, crystals, switches, wind vanes, bells, conduits, kegs, fire pits)
+    const nodes = this.course.puzzleNodes || [];
+    for (let ni = 0; ni < nodes.length; ni++) {
+      const n = nodes[ni];
+      if (n.kind === 'floorSwitch' || n.kind === 'cursedSeal') continue;
+      if (n.kind === 'fuseKeg' && this.activatedNodes.has(ni)) continue;
+      if (Math.abs((n.y ?? 0) - hit.y) > 0.45) continue;
+      const baseR = n.r ?? 0.48;
+      const objR = n.physR ?? (n.kind === 'firePit' ? baseR * 0.9 : baseR * 0.82);
+      if (Math.hypot(nx - n.x, nz - n.z) < objR + radius + 0.05) return null;
+    }
+
+    // 7. Animated movers (gates, turnstiles, windmill piers, pendulums)
+    const movers = this.course.movers || [];
+    for (let mi = 0; mi < movers.length; mi++) {
+      if (this.destroyedMovers.has(mi)) continue;
+      const m = movers[mi];
+      if (m.crystalColor && this.crystalState === m.crystalColor) continue;
+      const st = evalMoverState(m, this.courseTime);
+      if (m.kind === 'gate') {
+        if (hit.y + 0.55 < m.y || hit.y > m.y + m.h + 0.15) continue;
+        if (aabbDist(st.cx, st.cz, m.w * 0.5, m.d * 0.5) < radius + 0.08) return null;
+      } else if (m.kind === 'turnstile') {
+        if (hit.y + 0.55 < m.y || hit.y > m.y + m.h + 0.15) continue;
+        if (Math.hypot(nx - m.x, nz - m.z) < 0.28 + radius + 0.06) return null;
+        const armPasses = m.arms === 4 ? 2 : 1;
+        const armClear = radius + (m.thick ?? 0.24) * 0.5 + 0.06;
+        for (let ap = 0; ap < armPasses; ap++) {
+          const ang = st.angle + (ap * Math.PI) / 2;
+          const cos = Math.cos(ang);
+          const sin = Math.sin(ang);
+          if (segDist(m.x - cos * m.len, m.z - sin * m.len, m.x + cos * m.len, m.z + sin * m.len) < armClear) {
+            return null;
+          }
+        }
+      } else if (m.kind === 'windmill') {
+        if (Math.abs((m.y ?? 0) - hit.y) > 0.6) continue;
+        // Twin stone archway piers at m.x ± 1.18
+        if (
+          aabbDist(m.x - 1.18, m.z, 0.32, 0.56) < radius + 0.05 ||
+          aabbDist(m.x + 1.18, m.z, 0.32, 0.56) < radius + 0.05
+        ) {
+          return null;
+        }
+      } else if (m.kind === 'pendulum') {
+        const bobR = m.bobRadius ?? 0.42;
+        if (st.bobY < hit.y + 0.95 && Math.hypot(nx - st.bobX, nz - st.bobZ) < bobR + radius + 0.06) {
+          return null;
+        }
+      }
+    }
+
+    // 8. Other active pirates (don't walk through each other)
+    for (let j = 0; j < this.pirates.length; j++) {
+      if (j === selfIdx) continue;
+      const other = this.pirates[j];
+      if (other.state === 'knocked') continue;
+      if (Math.abs((other.baseY ?? other.homeY) - hit.y) > 0.45) continue;
+      if (Math.hypot(nx - other.x, nz - other.z) < radius + other.r + 0.04) return null;
+    }
+
+    return { groundY: hit.y };
+  }
+
   /** Update cute mini-pirate guards: patrol/chase, knockdown on ball hit, or grab & throw */
   updatePirates(dt) {
     if (!this.pirates || this.pirates.length === 0) return;
     const hSpeed = Math.hypot(this.vel.x, this.vel.z);
-    const cup = this.course.cup;
 
     for (let i = 0; i < this.pirates.length; i++) {
       const p = this.pirates[i];
@@ -1962,6 +2113,30 @@ export class GolfPhysics {
         continue;
       }
 
+      const baseY = p.baseY ?? p.homeY;
+
+      // If an obstacle dropped or slid onto the pirate's current spot, step them out to the nearest clear spot
+      if (this.evaluatePiratePos(p.x, p.z, baseY, p.r, i) === null) {
+        let escaped = false;
+        for (const rad of [0.18, 0.36, 0.6, 0.9]) {
+          for (let k = 0; k < 12; k++) {
+            const ang = (k / 12) * Math.PI * 2;
+            const ex = p.x + Math.sin(ang) * rad;
+            const ez = p.z + Math.cos(ang) * rad;
+            const eRes = this.evaluatePiratePos(ex, ez, baseY, p.r, i);
+            if (eRes !== null) {
+              p.x = ex;
+              p.z = ez;
+              p.baseY = eRes.groundY;
+              p.y += (eRes.groundY - p.y) * Math.min(1, dt * 12);
+              escaped = true;
+              break;
+            }
+          }
+          if (escaped) break;
+        }
+      }
+
       // 3. Movement AI: slowly waddle toward the ball when nearby, otherwise patrol home post
       const canChase =
         (this.state === 'ready' || this.state === 'moving') &&
@@ -1990,85 +2165,55 @@ export class GolfPhysics {
       const tDist = Math.hypot(tx, tz);
       if (tDist > 0.06) {
         const stepLen = Math.min(tDist, moveSpeed * dt);
-        const vx = (tx / tDist) * stepLen;
-        const vz = (tz / tDist) * stepLen;
+        const lookDist = Math.min(tDist, Math.max(stepLen, p.r * 0.95));
+        const desiredAng = Math.atan2(tx, tz);
+        const bias = p.steerBias || 1;
 
-        const tryMove = (nx, nz) => {
-          if (Math.hypot(nx - cup.x, nz - cup.z) < 0.56) return null;
-          const baseY = p.baseY ?? p.homeY;
-          const hit = queryGround(this.course, nx, baseY + 0.3, nz, this.openGates);
-          if (!hit || hit.surf.type === 'water') return null;
-          if (Math.abs(hit.y - baseY) > 0.28) return null;
+        let chosen = null;
+        let fallback = null;
 
-          // Keep pirates strictly inside course borders (never walk over ledges or walls)
-          const edgePad = p.r * 0.65;
-          for (const [ox, oz] of [[edgePad, 0], [-edgePad, 0], [0, edgePad], [0, -edgePad]]) {
-            const eh = queryGround(this.course, nx + ox, hit.y + 0.3, nz + oz, this.openGates);
-            if (!eh || eh.surf.type === 'water' || Math.abs(eh.y - hit.y) > 0.3) return null;
-          }
+        // Test straight ahead first, then fan out left & right so pirates smoothly steer around objects
+        const offsetsDeg = [0, 18, 36, 54, 72, 90, 108, 126];
+        for (let oi = 0; oi < offsetsDeg.length; oi++) {
+          const deg = offsetsDeg[oi];
+          const signs = deg === 0 ? [0] : [bias, -bias];
+          for (const sign of signs) {
+            const ang = desiredAng + (sign * deg * Math.PI) / 180;
+            const dirX = Math.sin(ang);
+            const dirZ = Math.cos(ang);
+            const stepX = p.x + dirX * stepLen;
+            const stepZ = p.z + dirZ * stepLen;
+            const stepRes = this.evaluatePiratePos(stepX, stepZ, baseY, p.r, i);
+            if (!stepRes) continue;
 
-          // Block walking over any course border wall segment at the pirate's deck height
-          const wallClear = p.r + 0.08;
-          for (const w of this.course.walls || []) {
-            const wy = w.y ?? 0;
-            const wh = w.h ?? 0.55;
-            if (hit.y + 0.55 < wy || hit.y > wy + wh + 0.1) continue;
-            const sx = w.x2 - w.x1;
-            const sz = w.z2 - w.z1;
-            const lenSq = sx * sx + sz * sz;
-            if (lenSq < 1e-6) continue;
-            const t = Math.max(0, Math.min(1, ((nx - w.x1) * sx + (nz - w.z1) * sz) / lenSq));
-            const cx = w.x1 + sx * t;
-            const cz = w.z1 + sz * t;
-            if (Math.hypot(nx - cx, nz - cz) < wallClear) return null;
-          }
+            if (!fallback) {
+              fallback = { x: stepX, z: stepZ, groundY: stepRes.groundY, ang, sign, deg };
+            }
 
-          // Allow pirates to climb over obstacles on the green (bumpers & fallen wreckage!)
-          let climbY = hit.y;
-          for (let bi = 0; bi < (this.course.bumpers?.length || 0); bi++) {
-            if (this.destroyedBumpers.has(bi)) continue;
-            const b = this.course.bumpers[bi];
-            if (Math.abs((b.y ?? 0) - hit.y) < 0.4 && Math.hypot(nx - b.x, nz - b.z) < b.r + p.r * 0.65) {
-              climbY = Math.max(climbY, hit.y + 0.52);
+            // Verify short lookahead is also clear so the pirate curves cleanly around obstacles
+            const lookX = p.x + dirX * lookDist;
+            const lookZ = p.z + dirZ * lookDist;
+            if (lookDist <= stepLen + 1e-4 || this.evaluatePiratePos(lookX, lookZ, baseY, p.r, i) !== null) {
+              chosen = { x: stepX, z: stepZ, groundY: stepRes.groundY, ang, sign, deg };
+              break;
             }
           }
-          for (const fi of this.activeFallingObstacles) {
-            if (this.destroyedFallingObstacles.has(fi)) continue;
-            const obs = this.course.fallingObstacles?.[fi];
-            if (!obs || Math.abs((obs.y ?? 0) - hit.y) > 0.4) continue;
-            if (obs.kind === 'crate') {
-              if (Math.abs(nx - obs.x) < obs.w * 0.5 + p.r * 0.5 && Math.abs(nz - obs.z) < obs.d * 0.5 + p.r * 0.5) {
-                climbY = Math.max(climbY, hit.y + (obs.h ?? 0.65));
-              }
-            } else if (obs.r && Math.hypot(nx - obs.x, nz - obs.z) < obs.r + p.r * 0.5) {
-              climbY = Math.max(climbY, hit.y + 0.52);
-            }
+          if (chosen) break;
+        }
+
+        const move = chosen || fallback;
+        if (move) {
+          p.x = move.x;
+          p.z = move.z;
+          p.baseY = move.groundY;
+          p.y += (move.groundY - p.y) * Math.min(1, dt * 12);
+          p.curSpeed = move.deg === 0 ? moveSpeed : moveSpeed * 0.85;
+          p.yaw = move.ang;
+          if (move.sign !== 0) {
+            p.steerBias = move.sign;
           }
-
-          return { groundY: hit.y, displayY: climbY };
-        };
-
-        let res = tryMove(p.x + vx, p.z + vz);
-        if (res !== null) {
-          p.x += vx;
-          p.z += vz;
-          p.baseY = res.groundY;
-          p.y += (res.displayY - p.y) * Math.min(1, dt * 12);
-          p.curSpeed = moveSpeed;
-          p.yaw = Math.atan2(vx, vz);
-        } else if ((res = tryMove(p.x + vx, p.z)) !== null) {
-          p.x += vx;
-          p.baseY = res.groundY;
-          p.y += (res.displayY - p.y) * Math.min(1, dt * 12);
-          p.curSpeed = moveSpeed * 0.7;
-          p.yaw = Math.atan2(vx, 0);
-        } else if ((res = tryMove(p.x, p.z + vz)) !== null) {
-          p.z += vz;
-          p.baseY = res.groundY;
-          p.y += (res.displayY - p.y) * Math.min(1, dt * 12);
-          p.curSpeed = moveSpeed * 0.7;
-          p.yaw = Math.atan2(0, vz);
         } else {
+          p.steerBias = -bias;
           p.curSpeed = 0;
         }
       } else {

@@ -28,6 +28,10 @@
           <span class="badge-kicker">HOLE</span>
           <span id="hud-hole-num" class="badge-value">1/18</span>
         </button>
+        <div class="par-pill" aria-label="Current hole par">
+          <span class="badge-kicker">PAR</span>
+          <span id="hud-par-badge" class="badge-value">2</span>
+        </div>
         <div class="hud-hole-meta">
           <div id="hud-hole-name" class="hole-name">Smuggler's Cove</div>
           <div class="hole-sub">
@@ -39,7 +43,7 @@
       </div>
 
       <div class="hud-right">
-        <div class="stroke-pill">
+        <div id="hud-stroke-pill" class="stroke-pill">
           <span class="badge-kicker">STROKES</span>
           <span id="hud-strokes" class="badge-value">0</span>
         </div>
@@ -195,6 +199,21 @@
       </div>
     </section>
 
+    <!-- Par or Die Start Modal -->
+    <section id="par-or-die-modal" class="overlay-screen hidden" role="dialog" aria-modal="true" aria-labelledby="par-or-die-title">
+      <div class="modal-card par-or-die-card">
+        <div class="par-or-die-skull" aria-hidden="true">☠️</div>
+        <div class="modal-kicker par-or-die-kicker">PIRATE'S CODE</div>
+        <h2 id="par-or-die-title" class="verdict-title par-or-die-title">PAR OR DIE</h2>
+        <p class="par-or-die-copy">
+          Make <strong>par or better</strong> on every hole to survive and advance. Score over par and you must replay the hole!
+        </p>
+        <div class="modal-actions">
+          <button id="btn-par-or-die-ok" class="primary-btn par-or-die-btn">LET'S PLAY</button>
+        </div>
+      </div>
+    </section>
+
     <!-- First-Time Play Instructions Modal -->
     <section id="instructions-modal" class="overlay-screen hidden" role="dialog" aria-modal="true" aria-labelledby="instructions-title">
       <div class="modal-card instructions-card">
@@ -269,9 +288,10 @@
 
     <!-- Hole Complete Modal -->
     <section id="hole-complete" class="overlay-screen hidden">
-      <div class="modal-card">
+      <div id="hole-complete-card" class="modal-card">
         <div id="complete-kicker" class="modal-kicker">HOLE 1 COMPLETE</div>
         <h2 id="complete-verdict" class="verdict-title">BIRDIE!</h2>
+        <p id="complete-subcopy" class="complete-subcopy hidden"></p>
         <div class="stat-row">
           <div class="stat-box">
             <span class="stat-label">STROKES</span>

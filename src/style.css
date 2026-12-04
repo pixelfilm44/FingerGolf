@@ -209,6 +209,7 @@ body,
 }
 
 .pill-btn,
+.par-pill,
 .stroke-pill,
 .icon-btn {
   border: 1px solid var(--glass-border);
@@ -220,6 +221,7 @@ body,
 }
 
 .hole-badge,
+.par-pill,
 .stroke-pill {
   display: flex;
   flex-direction: column;
@@ -228,6 +230,29 @@ body,
   min-width: 58px;
   padding: 6px 12px;
   border-radius: 16px;
+}
+
+.par-pill {
+  min-width: 52px;
+  border-color: rgba(255, 209, 102, 0.5);
+}
+
+.par-pill .badge-kicker {
+  color: var(--accent);
+}
+
+.par-pill .badge-value {
+  color: var(--accent);
+}
+
+.stroke-pill.over-par {
+  border-color: rgba(255, 94, 91, 0.72);
+  background: rgba(92, 18, 22, 0.78);
+}
+
+.stroke-pill.over-par .badge-kicker,
+.stroke-pill.over-par .badge-value {
+  color: #ff7b7b;
 }
 
 .hole-badge {
@@ -1144,6 +1169,68 @@ body,
   cursor: pointer;
 }
 
+/* Par or Die Start Modal & Over-Par Replay Styling */
+.par-or-die-card {
+  max-width: 390px;
+  border-color: rgba(255, 94, 91, 0.58);
+  box-shadow: 0 18px 46px rgba(8, 12, 20, 0.65), 0 0 36px rgba(224, 90, 58, 0.24);
+}
+
+.par-or-die-skull {
+  font-size: 48px;
+  line-height: 1;
+  margin-bottom: 8px;
+  filter: drop-shadow(0 6px 14px rgba(0, 0, 0, 0.45));
+}
+
+.par-or-die-kicker {
+  color: #ff8b7b;
+}
+
+.par-or-die-title {
+  font-size: 38px;
+  letter-spacing: 0.06em;
+  color: #ff6b57;
+  text-shadow: 0 4px 20px rgba(224, 90, 58, 0.45);
+  margin-bottom: 10px;
+}
+
+.par-or-die-copy {
+  margin: 0 0 22px;
+  font-size: 14px;
+  line-height: 1.5;
+  color: var(--muted);
+}
+
+.par-or-die-copy strong {
+  color: var(--accent);
+}
+
+.par-or-die-btn {
+  background: linear-gradient(135deg, #ff7b54, #d9381e);
+  color: #fff;
+}
+
+.modal-card.is-over-par {
+  border-color: rgba(255, 94, 91, 0.62);
+  box-shadow: 0 18px 46px rgba(8, 12, 20, 0.65), 0 0 34px rgba(224, 90, 58, 0.28);
+}
+
+.modal-card.is-over-par .modal-kicker {
+  color: #ff8b7b;
+}
+
+.modal-card.is-over-par .verdict-title {
+  color: #ff6b57;
+}
+
+.complete-subcopy {
+  margin: -6px 0 16px;
+  font-size: 13px;
+  line-height: 1.45;
+  color: #ffd6d0;
+}
+
 /* First-Time Play Instructions Modal */
 .instructions-card {
   max-width: 420px;
@@ -1372,9 +1459,10 @@ body,
     border-radius: 12px;
   }
   .hole-badge,
+  .par-pill,
   .stroke-pill {
-    min-width: 52px;
-    padding: 5px 10px;
+    min-width: 48px;
+    padding: 5px 8px;
   }
   .badge-value {
     font-size: 16px;
