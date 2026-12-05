@@ -107,6 +107,7 @@ const completePar = document.getElementById('complete-par');
 const completeTotal = document.getElementById('complete-total');
 const btnNextHole = document.getElementById('btn-next-hole');
 const btnReplayHole = document.getElementById('btn-replay-hole');
+const btnShareHole = document.getElementById('btn-share-hole');
 
 const holesModal = document.getElementById('holes-modal');
 const holeGrid = document.getElementById('hole-grid');
@@ -1889,6 +1890,70 @@ btnNextHole.addEventListener('click', () => {
 
 btnReplayHole.addEventListener('click', () => {
   startPlaying(currentHoleIdx);
+});
+
+const GAME_SHARE_URL = 'https://pixelfilm44.github.io/FingerGolf/';
+
+async function copyTextToClipboard(text) {
+  if (navigator.clipboard && navigator.clipboard.writeText) {
+    try {
+      await navigator.clipboard.writeText(text);
+      return true;
+    } catch {
+      // Fall through to legacy copy
+    }
+  }
+  try {
+    const ta = document.createElement('textarea');
+    ta.value = text;
+    ta.setAttribute('readonly', '');
+    ta.style.position = 'fixed';
+    ta.style.opacity = '0';
+    document.body.appendChild(ta);
+    ta.select();
+    const ok = document.execCommand('copy');
+    document.body.removeChild(ta);
+    return ok;
+  } catch {
+    return false;
+  }
+}
+
+btnShareHole?.addEventListener('click', async () => {
+  audio.vibrate(6);
+  const copied = await copyTextToClipboard(GAME_SHARE_URL);
+  if (copied) {
+    showToast('Game link copied!', 1800, 'info');
+    const prevLabel = btnShareHole.textContent;
+    btnShareHole.textContent = 'Link Copied!';
+    setTimeout(() => {
+      if (btnShareHole.textContent === 'Link Copied!') {
+        btnShareHole.textContent = prevLabel;
+      }
+    }, 1800);
+  }
+
+  const platform = detectInstallPlatform();
+  const isMobile = platform === 'ios' || platform === 'android';
+  if (!isMobile) return;
+
+  const shareText = `Try to beat my ${strokesThisHole} on Hole ${currentCourse.id} (${currentCourse.name}) in Golf Realms! ⛳`;
+  if (navigator.share) {
+    try {
+      await navigator.share({
+        title: 'Golf Realms',
+        text: shareText,
+        url: GAME_SHARE_URL,
+      });
+      return;
+    } catch (err) {
+      if (err && err.name === 'AbortError') return;
+    }
+  }
+
+  // Fallback to native SMS/Messages app on mobile if Web Share API is unavailable
+  const body = encodeURIComponent(`${shareText} ${GAME_SHARE_URL}`);
+  window.location.href = platform === 'ios' ? `sms:?&body=${body}` : `sms:?body=${body}`;
 });
 
 document.getElementById('btn-play-again').addEventListener('click', () => {

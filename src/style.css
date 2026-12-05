@@ -626,6 +626,31 @@ body,
   transform: scale(0.97);
 }
 
+.share-text-link {
+  align-self: center;
+  margin-top: 4px;
+  padding: 6px 12px;
+  background: none;
+  border: none;
+  color: var(--mint);
+  font-family: var(--font);
+  font-size: 13px;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  cursor: pointer;
+  transition: opacity 0.15s ease, transform 0.14s ease;
+}
+
+.share-text-link:hover {
+  opacity: 0.85;
+}
+
+.share-text-link:active {
+  transform: scale(0.96);
+}
+
 .small-btn {
   width: auto;
   padding: 9px 14px;
