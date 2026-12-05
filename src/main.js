@@ -153,6 +153,14 @@ const parOrDieModal = document.getElementById('par-or-die-modal');
 const btnParOrDieOk = document.getElementById('btn-par-or-die-ok');
 const instructionsModal = document.getElementById('instructions-modal');
 const btnInstructionsOk = document.getElementById('btn-instructions-ok');
+const btnDownloadApp = document.getElementById('btn-download-app');
+const downloadModal = document.getElementById('download-modal');
+const downloadModalKicker = document.getElementById('download-modal-kicker');
+const downloadModalTitle = document.getElementById('download-modal-title');
+const downloadStepsEl = document.getElementById('download-steps');
+const btnDownloadInstall = document.getElementById('btn-download-install');
+const btnDownloadClose = document.getElementById('btn-download-close');
+let deferredInstallPrompt = null;
 const unlockModal = document.getElementById('unlock-modal');
 const pauseModal = document.getElementById('pause-modal');
 const unlockOrb = document.getElementById('unlock-orb');
@@ -1482,6 +1490,7 @@ function closeInstructionsModal() {
   saveData.hasSeenInstructions = true;
   writeSave(saveData);
   instructionsModal.classList.add('hidden');
+  downloadModal.classList.add('hidden');
   if (
     mode === 'playing' &&
     !isPaused &&
@@ -1513,6 +1522,7 @@ function startPlaying(holeIndex = 0, { showParOrDie = false, allowLocked = false
   unlockModal.classList.add('hidden');
   parOrDieModal.classList.add('hidden');
   instructionsModal.classList.add('hidden');
+  downloadModal.classList.add('hidden');
   isUnlockModalOpen = false;
   isParOrDieOpen = false;
   isInstructionsOpen = false;
@@ -1587,6 +1597,7 @@ function returnToMainMenu() {
   unlockModal.classList.add('hidden');
   parOrDieModal.classList.add('hidden');
   instructionsModal.classList.add('hidden');
+  downloadModal.classList.add('hidden');
   slowMoVignette.classList.add('hidden');
   titleScreen.classList.remove('hidden');
   updateSpecialHud();
@@ -1755,6 +1766,97 @@ btnPlay.addEventListener('click', () => {
 document.getElementById('btn-title-holes').addEventListener('click', () => {
   audio.unlock();
   openHolesModal();
+});
+
+// Download / Install Web App button & platform-specific instructions modal
+const isStandaloneApp =
+  window.matchMedia?.('(display-mode: standalone)').matches || window.navigator.standalone === true;
+if (isStandaloneApp && btnDownloadApp) {
+  btnDownloadApp.classList.add('hidden');
+}
+
+window.addEventListener('beforeinstallprompt', (e) => {
+  e.preventDefault();
+  deferredInstallPrompt = e;
+});
+
+function detectInstallPlatform() {
+  const ua = navigator.userAgent || '';
+  const isIOS =
+    /iPad|iPhone|iPod/.test(ua) ||
+    (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+  if (isIOS) return 'ios';
+  if (/Android/i.test(ua)) return 'android';
+  return 'other';
+}
+
+function openDownloadModal() {
+  const platform = detectInstallPlatform();
+  if (platform === 'ios') {
+    downloadModalKicker.textContent = 'IOS · SAFARI';
+    downloadModalTitle.textContent = 'SAVE TO HOME SCREEN';
+    downloadStepsEl.innerHTML = [
+      '<li><span>Tap the <strong>Share</strong> button (square with up arrow) at the bottom of Safari.</span></li>',
+      '<li><span>Scroll down and tap <strong>Add to Home Screen</strong>.</span></li>',
+      '<li><span>Tap <strong>Add</strong> in the top right to launch Golf Realms like an app.</span></li>',
+    ].join('');
+  } else if (platform === 'android') {
+    downloadModalKicker.textContent = 'ANDROID · CHROME';
+    downloadModalTitle.textContent = 'INSTALL APP';
+    downloadStepsEl.innerHTML = [
+      '<li><span>Tap the <strong>Menu</strong> icon (<strong>⋮</strong>) in the top-right corner of Chrome.</span></li>',
+      '<li><span>Tap <strong>Install app</strong> or <strong>Add to Home screen</strong>.</span></li>',
+      '<li><span>Tap <strong>Install</strong> to save Golf Realms to your home screen.</span></li>',
+    ].join('');
+  } else {
+    downloadModalKicker.textContent = 'SAVE WEB APP';
+    downloadModalTitle.textContent = 'INSTALL APP';
+    downloadStepsEl.innerHTML = [
+      '<li><span>Click the <strong>Install</strong> icon in your browser\'s address bar (or open the browser menu).</span></li>',
+      '<li><span>Select <strong>Install Golf Realms</strong> or <strong>Add to Home Screen / Dock</strong>.</span></li>',
+      '<li><span>Launch anytime in full-screen app mode.</span></li>',
+    ].join('');
+  }
+
+  btnDownloadInstall.classList.toggle('hidden', !deferredInstallPrompt);
+  downloadModal.classList.remove('hidden');
+}
+
+function closeDownloadModal() {
+  downloadModal.classList.add('hidden');
+}
+
+btnDownloadApp?.addEventListener('click', () => {
+  audio.unlock();
+  audio.vibrate(6);
+  openDownloadModal();
+});
+
+btnDownloadInstall?.addEventListener('click', async () => {
+  if (!deferredInstallPrompt) return;
+  deferredInstallPrompt.prompt();
+  try {
+    const choice = await deferredInstallPrompt.userChoice;
+    if (choice?.outcome === 'accepted') {
+      btnDownloadApp?.classList.add('hidden');
+      closeDownloadModal();
+    }
+  } catch {
+    // Ignore dismissed prompt errors
+  }
+  deferredInstallPrompt = null;
+  btnDownloadInstall.classList.add('hidden');
+});
+
+btnDownloadClose?.addEventListener('click', () => {
+  audio.vibrate(6);
+  closeDownloadModal();
+});
+
+downloadModal?.addEventListener('click', (e) => {
+  if (e.target === downloadModal) {
+    closeDownloadModal();
+  }
 });
 
 document.getElementById('btn-holes').addEventListener('click', () => {
@@ -1926,6 +2028,11 @@ canvas.addEventListener('pointerdown', () => {
 });
 
 window.addEventListener('keydown', (e) => {
+  if (downloadModal && !downloadModal.classList.contains('hidden') && e.key === 'Escape') {
+    e.preventDefault();
+    closeDownloadModal();
+    return;
+  }
   if (isParOrDieOpen && (e.key === 'Escape' || e.key === 'Enter' || e.key === ' ')) {
     e.preventDefault();
     closeParOrDieModal();

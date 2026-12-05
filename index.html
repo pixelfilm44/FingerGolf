@@ -199,6 +199,27 @@
           <button id="btn-title-holes" class="secondary-btn">SELECT HOLE</button>
         </div>
         <div id="best-score-banner" class="best-banner hidden"></div>
+        <button id="btn-download-app" class="download-app-btn" type="button">
+          <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/>
+            <polyline points="7 10 12 15 17 10"/>
+            <line x1="12" y1="15" x2="12" y2="3"/>
+          </svg>
+          <span>DOWNLOAD APP</span>
+        </button>
+      </div>
+    </section>
+
+    <!-- Download / Install Web App Modal -->
+    <section id="download-modal" class="overlay-screen hidden" role="dialog" aria-modal="true" aria-labelledby="download-modal-title">
+      <div class="modal-card download-card">
+        <div id="download-modal-kicker" class="modal-kicker">ADD TO HOME SCREEN</div>
+        <h2 id="download-modal-title" class="verdict-title download-title">DOWNLOAD APP</h2>
+        <ol id="download-steps" class="download-steps"></ol>
+        <div class="modal-actions">
+          <button id="btn-download-install" class="primary-btn hidden" type="button">INSTALL NOW</button>
+          <button id="btn-download-close" class="secondary-btn" type="button">GOT IT</button>
+        </div>
       </div>
     </section>
 
