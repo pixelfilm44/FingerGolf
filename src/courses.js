@@ -817,12 +817,12 @@ export const COURSES = [
   },
 
   // =========================================================================
-  // HOLE 13: Crosswind Ramparts (Par 5) — Climb east + 4-arm spinning capstan
+  // HOLE 13: Crosswind Ramparts (Par 4) — Climb east + 4-arm spinning capstan
   // =========================================================================
   {
     id: 13,
     name: 'Crosswind Ramparts',
-    par: 5,
+    par: 4,
     hint: 'Strike the Wind Vane on the east bastion to shift the gale & halt the 4-arm capstan!',
     tee: { x: -3.6, y: 0, z: 4.5 },
     cup: { x: -2.4, y: 0.75, z: -4.1, radius: 0.36 },
@@ -969,12 +969,12 @@ export const COURSES = [
   },
 
   // =========================================================================
-  // HOLE 15: Twin Anchors (Par 5) — Counter-swinging anchor gauntlet
+  // HOLE 15: Twin Anchors (Par 4) — Counter-swinging anchor gauntlet
   // =========================================================================
   {
     id: 15,
     name: 'Twin Anchors',
-    par: 5,
+    par: 4,
     cupSealed: true,
     hint: 'Ring the Brass Bells in order (I → II → III) to unseal the cup, then time the Twin Anchors!',
     tee: { x: 0, y: 0, z: 6.0 },
@@ -1081,12 +1081,12 @@ export const COURSES = [
   },
 
   // =========================================================================
-  // HOLE 16: Skull Lagoon (Par 4) — Horseshoe bay with turbo lagoon leap!
+  // HOLE 16: Skull Lagoon (Par 3) — Horseshoe bay with turbo lagoon leap!
   // =========================================================================
   {
     id: 16,
     name: 'Skull Lagoon',
-    par: 4,
+    par: 3,
     hint: 'Launch straight across Skull Lagoon — or loop around the capstan boardwalk!',
     tee: { x: -2.4, y: 0, z: 5.0 },
     cup: { x: -2.4, y: 0, z: -5.4, radius: 0.36 },
@@ -1158,12 +1158,12 @@ export const COURSES = [
   },
 
   // =========================================================================
-  // HOLE 17: Bastion Windmill (Par 5) — Dual mechanism: Portcullis + Pirate Mill
+  // HOLE 17: Bastion Windmill (Par 3) — Dual mechanism: Portcullis + Pirate Mill
   // =========================================================================
   {
     id: 17,
     name: 'Bastion Windmill',
-    par: 5,
+    par: 3,
     hint: '',
     tee: { x: 0, y: 0, z: 6.6 },
     cup: { x: 0, y: 0.8, z: -6.2, radius: 0.36 },
