@@ -81,7 +81,7 @@ body,
 /* Weather & Live Wind Compass Pill */
 .weather-pill {
   position: fixed;
-  top: max(78px, calc(env(safe-area-inset-top) + 66px));
+  top: max(94px, calc(env(safe-area-inset-top) + 82px));
   left: max(12px, env(safe-area-inset-left));
   display: inline-flex;
   align-items: center;
@@ -189,7 +189,7 @@ body,
 /* Top HUD */
 .hud {
   position: fixed;
-  top: max(22px, calc(env(safe-area-inset-top) + 10px));
+  top: max(38px, calc(env(safe-area-inset-top) + 26px));
   left: max(12px, env(safe-area-inset-left));
   right: max(12px, env(safe-area-inset-right));
   display: flex;
@@ -370,7 +370,7 @@ body,
 /* Strike Callout */
 .strike-callout {
   position: fixed;
-  top: max(86px, calc(env(safe-area-inset-top) + 74px));
+  top: max(102px, calc(env(safe-area-inset-top) + 90px));
   left: 50%;
   transform: translateX(-50%);
   text-align: center;
