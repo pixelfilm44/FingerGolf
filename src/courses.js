@@ -173,12 +173,12 @@ export const COURSES = [
   },
 
   // =========================================================================
-  // HOLE 4: Walk the Plank (Par 5) — Ship gangplank + 6-gem hidden cup island
+  // HOLE 4: Walk the Plank (Par 4) — Ship gangplank + 6-gem hidden cup island
   // =========================================================================
   {
     id: 4,
     name: 'Walk the Plank',
-    par: 5,
+    par: 4,
     hint: 'Cross the ship plank and collect all 6 gems to reveal the hidden cup!',
     hiddenCup: true,
     tee: { x: 0, y: 0, z: 5.1 },
@@ -368,12 +368,12 @@ export const COURSES = [
   },
 
   // =========================================================================
-  // HOLE 7: Portcullis Passage (Par 4) — S-curve canyon with twin iron gates
+  // HOLE 7: Portcullis Passage (Par 3) — S-curve canyon with twin iron gates
   // =========================================================================
   {
     id: 7,
     name: 'Portcullis Passage',
-    par: 4,
+    par: 3,
     hint: 'Strike the Crystal Switches to flip the Blue & Red Portcullis Gates!',
     tee: { x: -3.0, y: 0, z: 4.4 },
     cup: { x: 3.0, y: 0, z: -4.4, radius: 0.36 },

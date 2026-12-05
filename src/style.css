@@ -345,8 +345,9 @@ body,
 }
 
 .icon-btn {
-  width: 40px;
-  height: 40px;
+  min-width: 44px;
+  width: 44px;
+  height: 44px;
   border-radius: 14px;
   display: inline-flex;
   align-items: center;
@@ -1509,25 +1510,29 @@ body,
 
 @media (max-width: 520px) {
   .hud {
-    gap: 6px;
+    left: max(8px, env(safe-area-inset-left));
+    right: max(8px, env(safe-area-inset-right));
+    grid-template-columns: auto 1fr auto;
+    gap: 4px;
   }
   .hud-left,
   .hud-right {
-    gap: 5px;
+    gap: 4px;
   }
   .icon-btn {
-    width: 34px;
-    height: 34px;
-    border-radius: 11px;
+    min-width: 44px;
+    width: 44px;
+    height: 44px;
+    border-radius: 12px;
   }
   .hole-badge,
   .par-pill {
-    min-width: 46px;
-    padding: 5px 8px;
+    min-width: 44px;
+    padding: 5px 6px;
   }
   .stroke-pill {
-    min-width: 76px;
-    padding: 7px 14px;
+    min-width: 74px;
+    padding: 7px 12px;
     border-radius: 18px;
   }
   .stroke-pill .badge-kicker {
