@@ -509,7 +509,7 @@ export const COURSES = [
   {
     id: 9,
     name: 'Capstan Courtyard',
-    par: 6,
+    par: 5,
     hint: 'Roll through the fire pit to ignite your ball, then light both unlit torches!',
     tee: { x: -3.2, y: 0, z: 5.4 },
     cup: { x: 2.3, y: 0.1, z: -7.6, radius: 0.36 },
@@ -891,12 +891,12 @@ export const COURSES = [
   },
 
   // =========================================================================
-  // HOLE 14: Double-Deck Galleon (Par 4) — Multi-tier pirate ship decks
+  // HOLE 14: Double-Deck Galleon (Par 3) — Multi-tier pirate ship decks
   // =========================================================================
   {
     id: 14,
     name: 'Double-Deck Galleon',
-    par: 4,
+    par: 3,
     hint: 'Climb to the upper ship deck, dodge the kegs & gate, then drop to the bow!',
     tee: { x: 0, y: 0, z: 6.6 },
     cup: { x: 0, y: 0.15, z: -7.5, radius: 0.36 },
@@ -975,7 +975,8 @@ export const COURSES = [
     id: 15,
     name: 'Twin Anchors',
     par: 5,
-    hint: 'Ring the Brass Bells in order (I → II → III) to lock the Twin Anchors high!',
+    cupSealed: true,
+    hint: 'Ring the Brass Bells in order (I → II → III) to unseal the cup, then time the Twin Anchors!',
     tee: { x: 0, y: 0, z: 6.0 },
     cup: { x: 0, y: 0, z: -6.8, radius: 0.36 },
     camera: { yaw: 0.26, pitch: 0.7, distance: 18.6, target: [0, 0.35, -0.5] },
@@ -1012,7 +1013,7 @@ export const COURSES = [
         r: 0.44,
         order: 1,
         group: 'h15_bells',
-        action: { freezeMoverIndices: [0, 1], message: '🔔 Melody Complete! Twin Anchors Locked High!' },
+        action: { unsealCup: true, message: '🔔 Melody Complete! Cup Unsealed!' },
       },
       {
         kind: 'bell',
@@ -1022,7 +1023,7 @@ export const COURSES = [
         r: 0.44,
         order: 2,
         group: 'h15_bells',
-        action: { freezeMoverIndices: [0, 1], message: '🔔 Melody Complete! Twin Anchors Locked High!' },
+        action: { unsealCup: true, message: '🔔 Melody Complete! Cup Unsealed!' },
       },
       {
         kind: 'bell',
@@ -1032,11 +1033,11 @@ export const COURSES = [
         r: 0.44,
         order: 3,
         group: 'h15_bells',
-        action: { freezeMoverIndices: [0, 1], message: '🔔 Melody Complete! Twin Anchors Locked High!' },
+        action: { unsealCup: true, message: '🔔 Melody Complete! Cup Unsealed!' },
       },
     ],
     runeLines: [
-      { color: '#fbbf24', points: [[-1.65, 0, 4.95], [1.65, 0, 4.95], [-1.55, 0, 3.25], [0, 0, 2.0], [0, 0, -1.6]] },
+      { color: '#fbbf24', points: [[-1.65, 0, 4.95], [1.65, 0, 4.95], [-1.55, 0, 3.25], [0, 0, 2.0], [0, 0, -6.8]] },
     ],
     movers: [
       {

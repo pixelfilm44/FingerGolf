@@ -1020,6 +1020,7 @@ export function buildCourseDiorama(course, mats, openedChestIndices = new Set())
   root.add(puzzleVis.root);
   let activeCrystalState = 'blue';
   const frozenMoverSet = new Set();
+  const frozenMoverTargetAngles = new Map();
 
   // 6. Animated Pirate Mechanisms
   for (const m of course.movers) {
@@ -1228,6 +1229,9 @@ export function buildCourseDiorama(course, mats, openedChestIndices = new Set())
         if (!isFrozen) {
           const st = evalMoverState(mr.def, courseTime);
           mr.mesh.rotation.y = -st.angle;
+        } else if (frozenMoverTargetAngles.has(mi)) {
+          const targetY = -frozenMoverTargetAngles.get(mi);
+          mr.mesh.rotation.y += (targetY - mr.mesh.rotation.y) * Math.min(1, dt * 10);
         }
       } else if (mr.def.kind === 'windmill') {
         if (!isFrozen) {
@@ -1378,8 +1382,11 @@ export function buildCourseDiorama(course, mats, openedChestIndices = new Set())
     }
   };
 
-  const freezeMover = (index) => {
+  const freezeMover = (index, targetAngle = null) => {
     frozenMoverSet.add(index);
+    if (targetAngle !== null) {
+      frozenMoverTargetAngles.set(index, targetAngle);
+    }
   };
 
   const setCrystalState = (state) => {

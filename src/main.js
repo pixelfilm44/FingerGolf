@@ -545,7 +545,9 @@ const weatherSys = new WeatherSystem(scene, {
       lightningRestartTimer = setTimeout(() => {
         lightningRestartPending = false;
         if (mode === 'playing') {
+          consumeActiveSpecialBalls({ includeArmed: true });
           loadHole(currentHoleIdx, false);
+          saveRoundProgress(currentHoleIdx);
           swipe.enabled = true;
         }
       }, 1150);
@@ -603,16 +605,22 @@ function isSpecialBallAvailable(type) {
   return specialBalls[type] === 'ready' || specialBalls[type] === 'active';
 }
 
-function consumeActiveSpecialBalls() {
+function consumeActiveSpecialBalls({ includeArmed = false } = {}) {
+  let consumed = false;
   for (const key of ['curve', 'cannon', 'magic', 'wing']) {
-    if (specialBalls[key] === 'active') {
+    if (
+      specialBalls[key] === 'active' ||
+      (includeArmed && armedBall === key && specialBalls[key] === 'ready')
+    ) {
       specialBalls[key] = 'used';
+      consumed = true;
       if (armedBall === key) {
         armedBall = null;
         swipe.ballMode = 'standard';
       }
     }
   }
+  return consumed;
 }
 
 function armSpecialBall(type, { silent = false } = {}) {
@@ -949,7 +957,10 @@ const physics = new GolfPhysics({
     }
     if (action.freezeMoverIndices) {
       for (const idx of action.freezeMoverIndices) {
-        currentDiorama?.freezeMover(idx);
+        const lockedAngle = physics.frozenMoverAngles.has(idx)
+          ? physics.frozenMoverAngles.get(idx)
+          : null;
+        currentDiorama?.freezeMover(idx, lockedAngle);
       }
     }
     if (action.unsealCup) {
@@ -1000,8 +1011,6 @@ const physics = new GolfPhysics({
     shakeIntensity = Math.max(shakeIntensity, 0.12);
   },
   onHazard(kind, pos) {
-    strokesThisHole += 1;
-    updateHud();
     audio.playSplash();
     if (kind === 'water') {
       particles.emitSplash(pos);
@@ -1697,6 +1706,9 @@ function openHolesModal() {
     btn.addEventListener('click', () => {
       const idx = Number(btn.dataset.hole);
       if (!isHoleUnlocked(idx)) return;
+      if (mode === 'playing' && idx === currentHoleIdx) {
+        consumeActiveSpecialBalls({ includeArmed: true });
+      }
       startPlaying(idx);
     });
   });
@@ -1840,7 +1852,9 @@ btnUnlockSave.addEventListener('click', () => {
 document.getElementById('btn-restart').addEventListener('click', () => {
   if (mode !== 'playing') return;
   audio.vibrate(8);
+  consumeActiveSpecialBalls({ includeArmed: true });
   loadHole(currentHoleIdx, false);
+  saveRoundProgress(currentHoleIdx);
 });
 
 document.getElementById('btn-sound').addEventListener('click', () => {

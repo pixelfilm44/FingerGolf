@@ -191,6 +191,7 @@ export class GolfPhysics {
     this.openGates = new Set();
     this.activatedNodes = new Set();
     this.frozenMovers = new Set();
+    this.frozenMoverAngles = new Map();
     this.crystalState = 'blue'; // 'blue' | 'red'
     this.crystalCooldown = 0;
     this.bellProgress = 0;
@@ -280,6 +281,7 @@ export class GolfPhysics {
       });
     }
     this.frozenMovers.clear();
+    this.frozenMoverAngles.clear();
     this.crystalState = 'blue';
     this.crystalCooldown = 0;
     this.bellProgress = 0;
@@ -597,28 +599,39 @@ export class GolfPhysics {
 
     if (overCup) {
       const hSpeed = Math.hypot(this.vel.x, this.vel.z);
-      const lipEdge = cup.radius - BALL_RADIUS * 0.2;
       const alreadyDropping = this.pos.y < cup.y + BALL_RADIUS - 0.025;
+      // Slow balls moving anywhere over the hole always tip in and sink;
+      // faster balls require a cleaner center hit or they can lip out.
+      const slowSpeed = 3.5;
+      const maxCaptureSpeed = 6.4;
+      const speedT = Math.max(0, Math.min(1, (hSpeed - slowSpeed) / (maxCaptureSpeed - slowSpeed)));
+      const lipEdge = cup.radius - BALL_RADIUS * 0.45 * speedT;
 
-      if (alreadyDropping || (distCup < lipEdge && hSpeed < 6.4 && this.pos.y <= cup.y + BALL_RADIUS + 0.08)) {
+      if (alreadyDropping || (distCup < lipEdge && hSpeed < maxCaptureSpeed && this.pos.y <= cup.y + BALL_RADIUS + 0.08)) {
         capturingCup = true;
         this.grounded = false;
-        this.vel.x -= dxCup * 16.0 * dt;
-        this.vel.z -= dzCup * 16.0 * dt;
-        this.vel.x *= Math.exp(-3.8 * dt);
-        this.vel.z *= Math.exp(-3.8 * dt);
 
-        const maxR = cup.radius - BALL_RADIUS * 0.82;
-        if (distCup > maxR && this.pos.y < cup.y + 0.05) {
-          const nx = dxCup / distCup;
-          const nz = dzCup / distCup;
-          this.pos.x = cup.x + nx * maxR;
-          this.pos.z = cup.z + nz * maxR;
-          const vn = this.vel.x * nx + this.vel.z * nz;
+        // Pull ball smoothly toward cup center (stronger radial tip-in near the rim)
+        const dirX = distCup > 1e-4 ? dxCup / distCup : 0;
+        const dirZ = distCup > 1e-4 ? dzCup / distCup : 0;
+        const radialPull = 14.0 + distCup * 18.0;
+        this.vel.x -= dirX * radialPull * dt;
+        this.vel.z -= dirZ * radialPull * dt;
+        this.vel.x *= Math.exp(-4.5 * dt);
+        this.vel.z *= Math.exp(-4.5 * dt);
+
+        // Keep captured ball inside the cup sleeve so it bounces off the back rim instead of escaping
+        const dropFrac = Math.max(0, Math.min(1, (cup.y + BALL_RADIUS - this.pos.y) / (BALL_RADIUS - 0.05)));
+        const innerWallR = cup.radius - BALL_RADIUS * 0.82;
+        const wallR = (cup.radius - 0.01) * (1 - dropFrac) + innerWallR * dropFrac;
+        if (distCup > wallR && distCup > 1e-4) {
+          this.pos.x = cup.x + dirX * wallR;
+          this.pos.z = cup.z + dirZ * wallR;
+          const vn = this.vel.x * dirX + this.vel.z * dirZ;
           if (vn > 0) {
-            this.vel.x -= 1.45 * vn * nx;
-            this.vel.z -= 1.45 * vn * nz;
-            if (this.cupRattleCooldown <= 0) {
+            this.vel.x -= 1.45 * vn * dirX;
+            this.vel.z -= 1.45 * vn * dirZ;
+            if (this.cupRattleCooldown <= 0 && hSpeed > 1.0) {
               this.cupRattleCooldown = 0.09;
               this.cb.onCupRim?.(Math.min(1, hSpeed / 6));
             }
@@ -635,7 +648,7 @@ export class GolfPhysics {
           return;
         }
       } else if (distCup < cup.radius && this.pos.y <= cup.y + BALL_RADIUS + 0.06) {
-        const pull = hSpeed < 1.2 ? 14.0 : 7.5 * (1 - distCup / cup.radius);
+        const pull = 12.0 * (1 - 0.65 * (distCup / cup.radius));
         this.vel.x -= (dxCup / (distCup + 0.001)) * pull * dt;
         this.vel.z -= (dzCup / (distCup + 0.001)) * pull * dt;
         if (this.cupRattleCooldown <= 0 && hSpeed > 1.8) {
@@ -1335,7 +1348,19 @@ export class GolfPhysics {
     }
     if (action.freezeMoverIndices) {
       for (const idx of action.freezeMoverIndices) {
-        this.frozenMovers.add(idx);
+        if (!this.frozenMovers.has(idx)) {
+          this.frozenMovers.add(idx);
+          const m = this.course?.movers?.[idx];
+          if (m && m.kind === 'turnstile') {
+            const curAngle = evalMoverState(m, this.courseTime).angle;
+            // Lock a 4-arm capstan to the nearest 45° X-angle so side lanes stay passable while all arms remain solid
+            const lockedAngle =
+              m.arms === 4
+                ? Math.floor(curAngle / (Math.PI / 2)) * (Math.PI / 2) + Math.PI / 4
+                : curAngle;
+            this.frozenMoverAngles.set(idx, lockedAngle);
+          }
+        }
       }
     }
     if (action.unsealCup) {
@@ -1568,10 +1593,17 @@ export class GolfPhysics {
     const isCannon = this.activeBallType === 'cannon';
 
     for (let i = 0; i < movers.length; i++) {
-      if (this.destroyedMovers.has(i) || this.frozenMovers.has(i)) continue;
+      if (this.destroyedMovers.has(i)) continue;
       const m = movers[i];
+      const isFrozen = this.frozenMovers.has(i);
+      // Retracted gates & raised pendulums move out of the ball's path when frozen;
+      // halted turnstiles stay physically solid on the course!
+      if (isFrozen && m.kind !== 'turnstile') continue;
       if (m.crystalColor && this.crystalState === m.crystalColor) continue;
-      const st = evalMoverState(m, this.courseTime);
+      const st =
+        isFrozen && m.kind === 'turnstile'
+          ? { angle: this.frozenMoverAngles.get(i) ?? Math.PI / 4, omega: 0 }
+          : evalMoverState(m, this.courseTime);
 
       if (m.kind === 'gate') {
         if (this.pos.y < m.y - 0.1 || this.pos.y > m.y + m.h + BALL_RADIUS) continue;
@@ -1634,14 +1666,26 @@ export class GolfPhysics {
             this.cb.onCannonSmash?.('turnstile', i, new THREE.Vector3(m.x, m.y + 0.4, m.z));
             continue;
           }
-          hitCount++;
-          if (hDist < hubMin - BALL_RADIUS * 0.5) deepPenetration = true;
+          if (!isFrozen) {
+            hitCount++;
+            if (hDist < hubMin - BALL_RADIUS * 0.5) deepPenetration = true;
+          }
           const hnx = hDist > 1e-4 ? hdx / hDist : 1;
           const hnz = hDist > 1e-4 ? hdz / hDist : 0;
           this.pos.x = m.x + hnx * hubMin;
           this.pos.z = m.z + hnz * hubMin;
-          pushX += hnx * 2.5;
-          pushZ += hnz * 2.5;
+          const hubVn = this.vel.x * hnx + this.vel.z * hnz;
+          if (hubVn < 0) {
+            this.vel.x -= 1.75 * hubVn * hnx;
+            this.vel.z -= 1.75 * hubVn * hnz;
+            if (-hubVn > 0.05) {
+              this.cb.onWallHit?.(-hubVn, false, this.pos.clone());
+            }
+          }
+          if (!isFrozen) {
+            pushX += hnx * 2.5;
+            pushZ += hnz * 2.5;
+          }
         }
 
         const armPasses = m.arms === 4 ? 2 : 1;
@@ -1685,12 +1729,14 @@ export class GolfPhysics {
             barVx, barVz
           );
           if (hit) {
-            hitCount++;
-            pushX += barVx;
-            pushZ += barVz;
-            if (hit.penetration > BALL_RADIUS * 0.55) deepPenetration = true;
+            if (!isFrozen) {
+              hitCount++;
+              pushX += barVx;
+              pushZ += barVz;
+              if (hit.penetration > BALL_RADIUS * 0.55) deepPenetration = true;
+            }
             if (hit.impactSpeed > 0.05) {
-              if (this.state === 'ready') {
+              if (!isFrozen && this.state === 'ready') {
                 this.state = 'moving';
                 this.unpromptedMoverBumps += 1;
               }
