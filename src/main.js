@@ -545,9 +545,7 @@ const weatherSys = new WeatherSystem(scene, {
       lightningRestartTimer = setTimeout(() => {
         lightningRestartPending = false;
         if (mode === 'playing') {
-          consumeActiveSpecialBalls({ includeArmed: true });
           loadHole(currentHoleIdx, false);
-          saveRoundProgress(currentHoleIdx);
           swipe.enabled = true;
         }
       }, 1150);
@@ -605,22 +603,16 @@ function isSpecialBallAvailable(type) {
   return specialBalls[type] === 'ready' || specialBalls[type] === 'active';
 }
 
-function consumeActiveSpecialBalls({ includeArmed = false } = {}) {
-  let consumed = false;
+function consumeActiveSpecialBalls() {
   for (const key of ['curve', 'cannon', 'magic', 'wing']) {
-    if (
-      specialBalls[key] === 'active' ||
-      (includeArmed && armedBall === key && specialBalls[key] === 'ready')
-    ) {
+    if (specialBalls[key] === 'active') {
       specialBalls[key] = 'used';
-      consumed = true;
       if (armedBall === key) {
         armedBall = null;
         swipe.ballMode = 'standard';
       }
     }
   }
-  return consumed;
 }
 
 function armSpecialBall(type, { silent = false } = {}) {
@@ -1054,7 +1046,6 @@ const physics = new GolfPhysics({
     }
   },
   onHoleSunk() {
-    consumeActiveSpecialBalls();
     const isHoleInOne = strokesThisHole === 1;
     const underPar = strokesThisHole < currentCourse.par;
     const overPar = strokesThisHole > currentCourse.par;
@@ -1303,11 +1294,24 @@ function saveRoundProgress(holeIdxOverride = null) {
   if (!anyPlayed && holeIdx === 0 && !anyChests && strokesThisHole === 0) {
     return;
   }
+  const movingToAnotherHole = holeIdxOverride !== null && holeIdxOverride !== currentHoleIdx;
+  const savedSpecialBalls = { ...specialBalls };
+  let savedArmedBall = armedBall;
+  if (movingToAnotherHole) {
+    for (const key of ['curve', 'cannon', 'magic', 'wing']) {
+      if (savedSpecialBalls[key] === 'active') {
+        savedSpecialBalls[key] = 'used';
+        if (savedArmedBall === key) {
+          savedArmedBall = null;
+        }
+      }
+    }
+  }
   saveData.inProgress = {
     currentHoleIdx: Math.max(0, Math.min(COURSES.length - 1, holeIdx)),
     roundScores: [...roundScores],
-    specialBalls: { ...specialBalls },
-    armedBall,
+    specialBalls: savedSpecialBalls,
+    armedBall: savedArmedBall,
     openedChestsByHole: serializeOpenedChests(),
     hasStartedPlaying,
   };
@@ -1636,11 +1640,29 @@ function showRoundComplete() {
   updateWeatherHud();
   updateBottomHint();
 
-  const total = roundScores.reduce((a, b) => a + (b ?? 0), 0);
-  const diff = total - TOTAL_PAR;
-  const allPlayed = roundScores.every((s) => s !== null);
+  const bestScores = COURSES.map((c, idx) => {
+    const savedBest = saveData.bestHoles[c.id];
+    const curScore = roundScores[idx];
+    if (typeof savedBest === 'number' && typeof curScore === 'number') {
+      return Math.min(savedBest, curScore);
+    }
+    if (typeof savedBest === 'number') return savedBest;
+    if (typeof curScore === 'number') return curScore;
+    return null;
+  });
 
-  if (allPlayed && (saveData.bestRound === null || total < saveData.bestRound)) {
+  let total = 0;
+  let scoredPar = 0;
+  for (let i = 0; i < COURSES.length; i++) {
+    if (bestScores[i] !== null) {
+      total += bestScores[i];
+      scoredPar += COURSES[i].par;
+    }
+  }
+  const diff = total - scoredPar;
+  const allScored = bestScores.every((s) => s !== null);
+
+  if (allScored && (saveData.bestRound === null || total < saveData.bestRound)) {
     saveData.bestRound = total;
     writeSave(saveData);
     updateBestBanner();
@@ -1652,7 +1674,7 @@ function showRoundComplete() {
   roundBest.textContent = saveData.bestRound ?? total;
 
   roundBreakdown.innerHTML = COURSES.map((c, idx) => {
-    const s = roundScores[idx];
+    const s = bestScores[idx];
     const sTxt = s === null ? '—' : `${s} (Par ${c.par})`;
     return `<div class="rb-item"><div>Hole ${c.id}</div><strong>${sTxt}</strong></div>`;
   }).join('');
@@ -1706,9 +1728,6 @@ function openHolesModal() {
     btn.addEventListener('click', () => {
       const idx = Number(btn.dataset.hole);
       if (!isHoleUnlocked(idx)) return;
-      if (mode === 'playing' && idx === currentHoleIdx) {
-        consumeActiveSpecialBalls({ includeArmed: true });
-      }
       startPlaying(idx);
     });
   });
@@ -1761,6 +1780,7 @@ btnNextHole.addEventListener('click', () => {
   if (currentHoleIdx < COURSES.length - 1) {
     startPlaying(currentHoleIdx + 1);
   } else {
+    consumeActiveSpecialBalls();
     showRoundComplete();
   }
 });
@@ -1852,9 +1872,7 @@ btnUnlockSave.addEventListener('click', () => {
 document.getElementById('btn-restart').addEventListener('click', () => {
   if (mode !== 'playing') return;
   audio.vibrate(8);
-  consumeActiveSpecialBalls({ includeArmed: true });
   loadHole(currentHoleIdx, false);
-  saveRoundProgress(currentHoleIdx);
 });
 
 document.getElementById('btn-sound').addEventListener('click', () => {
