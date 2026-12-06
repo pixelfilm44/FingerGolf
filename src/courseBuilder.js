@@ -1405,6 +1405,60 @@ export function buildCourseDiorama(course, mats, openedChestIndices = new Set())
     }
   };
 
+  /** Sync diorama chests, gems, cup, bumpers, movers, and puzzles to a GolfPhysics instance (VS Mode per-user state) */
+  const syncFromPhysics = (phys) => {
+    if (!phys) return;
+    for (let i = 0; i < chestRefs.length; i++) {
+      const ch = chestRefs[i];
+      if (!ch) continue;
+      const hidden = phys.hiddenChests.has(i);
+      ch.visible = !hidden;
+      if (!hidden) {
+        ch.userData.setOpened(phys.openedChests.has(i), true);
+      }
+    }
+    for (let i = 0; i < gemRefs.length; i++) {
+      const g = gemRefs[i];
+      if (!g) continue;
+      const collected = phys.collectedGems.has(i);
+      if (g.userData?.setCollected) {
+        g.userData.setCollected(collected);
+      } else {
+        g.visible = !collected;
+      }
+    }
+    cupRevealed = Boolean(phys.cupRevealed);
+    if (cupCover) cupCover.visible = !cupRevealed;
+    cupGroup.visible = cupRevealed;
+    if (cupRevealed) {
+      rimRing.scale.setScalar(1);
+      flagRevealGroup.position.y = cup.y;
+      flagRevealGroup.scale.setScalar(1);
+    }
+    for (let i = 0; i < bumperMeshes.length; i++) {
+      if (bumperMeshes[i]) {
+        bumperMeshes[i].visible = !phys.destroyedBumpers.has(i);
+      }
+    }
+    for (let i = 0; i < moverRefs.length; i++) {
+      if (moverRefs[i]) {
+        const smashed = phys.destroyedMovers.has(i);
+        moverRefs[i].smashed = smashed;
+        moverRefs[i].mesh.visible = !smashed;
+      }
+    }
+    frozenMoverSet.clear();
+    frozenMoverTargetAngles.clear();
+    for (const idx of phys.frozenMovers) {
+      frozenMoverSet.add(idx);
+      if (phys.frozenMoverAngles.has(idx)) {
+        frozenMoverTargetAngles.set(idx, phys.frozenMoverAngles.get(idx));
+      }
+    }
+    activeCrystalState = phys.crystalState || 'blue';
+    puzzleVis.syncFromPhysics(phys);
+  };
+
   return {
     root,
     update,
@@ -1420,6 +1474,7 @@ export function buildCourseDiorama(course, mats, openedChestIndices = new Set())
     freezeMover,
     setCrystalState,
     syncPirates,
+    syncFromPhysics,
     puzzleVis,
   };
 }

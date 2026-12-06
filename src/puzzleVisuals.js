@@ -896,6 +896,76 @@ export function buildPuzzleVisuals(course, mats) {
     }
   };
 
+  /** Sync all puzzle visuals to a given GolfPhysics instance (used on turn switches in VS Mode) */
+  const syncFromPhysics = (phys) => {
+    if (!phys) return;
+    for (let i = 0; i < nodeRefs.length; i++) {
+      const ref = nodeRefs[i];
+      if (!ref) continue;
+      const isAct = phys.activatedNodes.has(i);
+      ref.activated = isAct;
+      if (ref.kind === 'floorSwitch') {
+        ref.plate.position.y = isAct ? 0.032 : 0.075;
+        ref.plateMat.color.set(isAct ? '#facc15' : '#94a3b8');
+        ref.plateMat.emissive.set(isAct ? '#ca8a04' : '#1e293b');
+        ref.plateMat.emissiveIntensity = isAct ? 1.25 : 0.2;
+      } else if (ref.kind === 'fuseKeg') {
+        ref.group.visible = !isAct;
+      } else if (ref.kind === 'brazier') {
+        ref.flameGroup.visible = isAct;
+        ref.ringMat.color.set(isAct ? '#ff922b' : '#64748b');
+        ref.ringMat.opacity = isAct ? 0.6 : 0.25;
+      } else if (ref.kind === 'eyeSwitch') {
+        ref.irisMat.color.set(isAct ? '#34d399' : '#fbbf24');
+        ref.irisMat.emissive.set(isAct ? '#059669' : '#b45309');
+        ref.ringMat.color.set(isAct ? '#34d399' : '#fbbf24');
+      } else if (ref.kind === 'windVane') {
+        ref.arrowMat.color.set(isAct ? '#34d399' : '#38bdf8');
+        ref.arrowMat.emissive.set(isAct ? '#10b981' : '#0284c7');
+        ref.ringMat.color.set(isAct ? '#34d399' : '#38bdf8');
+      } else if (ref.kind === 'bell') {
+        ref.bellMat.color.set(isAct ? '#34d399' : '#f59e0b');
+        ref.bellMat.emissive.set(isAct ? '#059669' : '#78350f');
+        ref.bellMat.emissiveIntensity = isAct ? 0.8 : 0.35;
+        ref.ringMat.color.set(isAct ? '#34d399' : '#fbbf24');
+      } else if (ref.kind === 'stormConduit') {
+        ref.coilMat.color.set(isAct ? '#fde047' : '#60a5fa');
+        ref.coilMat.emissive.set(isAct ? '#eab308' : '#1d4ed8');
+        ref.coilMat.emissiveIntensity = isAct ? 1.6 : 0.45;
+        ref.ringMat.color.set(isAct ? '#fde047' : '#60a5fa');
+      } else if (ref.kind === 'cursedSeal') {
+        ref.group.visible = !isAct;
+      }
+    }
+
+    setCrystalState(phys.crystalState || 'blue');
+
+    for (const [id, ref] of gateRefs.entries()) {
+      const isOpen = phys.openGates.has(id);
+      ref.open = isOpen;
+      ref.anim = isOpen ? 1 : 0;
+      if (ref.isCracked) {
+        ref.group.visible = !isOpen;
+      } else if (ref.def.kind === 'bridge') {
+        ref.group.visible = isOpen;
+      } else {
+        ref.group.position.y = (ref.baseY ?? 0) - ref.anim * ((ref.h ?? 0.8) + 0.14);
+      }
+    }
+
+    if (cupSealRef) {
+      cupSealRef.sealed = Boolean(phys.cupSealed);
+      cupSealRef.group.visible = Boolean(phys.cupSealed);
+    }
+
+    const anySolved = phys.solvedGroups.size > 0;
+    for (const rl of runeLineRefs) {
+      rl.solved = anySolved;
+      rl.mat.color.set(anySolved ? '#fde047' : '#38bdf8');
+      if (anySolved) rl.mat.opacity = 0.85;
+    }
+  };
+
   return {
     root,
     update,
@@ -905,5 +975,6 @@ export function buildPuzzleVisuals(course, mats) {
     openGate,
     unsealCup,
     markSolved,
+    syncFromPhysics,
   };
 }

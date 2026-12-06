@@ -1107,4 +1107,54 @@ export class ProceduralAudio {
     osc.start(t);
     osc.stop(t + 0.3);
   }
+
+  /** Crisp billiard-ball clack (+ optional cannon boom) for VS Mode ball-to-ball hits */
+  playBallClack(impactSpeed = 6, cannonBoost = false) {
+    this.vibrate(cannonBoost ? [24, 14, 30] : 16);
+    if (this.muted) return;
+    this.unlock();
+    if (!this.ctx) return;
+    const t = this.ctx.currentTime;
+    const norm = Math.min(1, Math.max(0.2, impactSpeed / 14));
+
+    // High resonant billiard clack
+    const clack = this.ctx.createOscillator();
+    clack.type = 'triangle';
+    clack.frequency.setValueAtTime(1950 + norm * 550, t);
+    clack.frequency.exponentialRampToValueAtTime(520, t + 0.055);
+    const cg = this.ctx.createGain();
+    cg.gain.setValueAtTime(0.32 * norm, t);
+    cg.gain.exponentialRampToValueAtTime(0.001, t + 0.065);
+    clack.connect(cg);
+    cg.connect(this.ctx.destination);
+    clack.start(t);
+    clack.stop(t + 0.07);
+
+    // Metallic overtone ping
+    const ping = this.ctx.createOscillator();
+    ping.type = 'sine';
+    ping.frequency.setValueAtTime(3200, t);
+    ping.frequency.exponentialRampToValueAtTime(1400, t + 0.045);
+    const pg = this.ctx.createGain();
+    pg.gain.setValueAtTime(0.18 * norm, t);
+    pg.gain.exponentialRampToValueAtTime(0.001, t + 0.05);
+    ping.connect(pg);
+    pg.connect(this.ctx.destination);
+    ping.start(t);
+    ping.stop(t + 0.055);
+
+    if (cannonBoost) {
+      const boom = this.ctx.createOscillator();
+      boom.type = 'sawtooth';
+      boom.frequency.setValueAtTime(150, t);
+      boom.frequency.exponentialRampToValueAtTime(42, t + 0.24);
+      const bg = this.ctx.createGain();
+      bg.gain.setValueAtTime(0.28, t);
+      bg.gain.exponentialRampToValueAtTime(0.001, t + 0.26);
+      boom.connect(bg);
+      bg.connect(this.ctx.destination);
+      boom.start(t);
+      boom.stop(t + 0.28);
+    }
+  }
 }

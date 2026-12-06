@@ -216,6 +216,11 @@ export class GolfPhysics {
     this.moverHitsThisShot = 0;
     this.unpromptedMoverBumps = 0;
     this.squishKnockCooldown = 0;
+
+    // VS Mode dual-ball state
+    this.wasKnockedByOpponent = false;
+    this.isHiddenOnTee = false;
+    this.ballCollideCooldown = 0;
   }
 
   clearMechanismTracking() {
@@ -229,6 +234,11 @@ export class GolfPhysics {
     this.moverHitsThisShot = 0;
     this.unpromptedMoverBumps = 0;
     this.squishKnockCooldown = 0;
+
+    // VS Mode dual-ball state
+    this.wasKnockedByOpponent = false;
+    this.isHiddenOnTee = false;
+    this.ballCollideCooldown = 0;
   }
 
   loadCourse(course, openedChestIndices = new Set()) {
@@ -314,6 +324,9 @@ export class GolfPhysics {
       steerBias: idx % 2 === 0 ? 1 : -1,
     }));
     this.clearMechanismTracking();
+    this.wasKnockedByOpponent = false;
+    this.isHiddenOnTee = false;
+    this.ballCollideCooldown = 0;
   }
 
   /** Enable physics collision for a fallen haunted-ship obstacle once it lands on deck */
@@ -342,12 +355,21 @@ export class GolfPhysics {
     this.unpromptedMoverBumps = 0;
     this.mechStallTimer = 0;
     this.mechStallAnchor.copy(this.pos);
+    this.wasKnockedByOpponent = false;
+    this.isHiddenOnTee = false;
     return true;
   }
 
-  /** Reset ball back to its last safe lie after water/OOB */
+  /** Reset ball back to its last safe lie (or starting tee if knocked off by opponent in VS Mode) */
   recoverFromHazard() {
-    this.pos.copy(this.lastSafePos);
+    const knockedToTee = Boolean(this.wasKnockedByOpponent);
+    if (knockedToTee && this.course) {
+      this.pos.set(this.course.tee.x, this.course.tee.y + BALL_RADIUS, this.course.tee.z);
+      this.lastSafePos.copy(this.pos);
+    } else {
+      this.pos.copy(this.lastSafePos);
+    }
+    this.wasKnockedByOpponent = false;
     this.vel.set(0, 0, 0);
     this.spinY = 0;
     this.activeBallType = 'standard';
@@ -359,7 +381,7 @@ export class GolfPhysics {
     this.restAnchor.copy(this.pos);
     this.lastBarrierHitTime = -999;
     this.clearMechanismTracking();
-    this.cb.onRecovered?.();
+    this.cb.onRecovered?.({ knockedToTee });
   }
 
   /** Manually reset ball back to its last safe lie (pause menu escape hatch) */
@@ -639,12 +661,14 @@ export class GolfPhysics {
         }
 
         if (this.pos.y < cup.y - 0.08) {
+          const wasKnocked = Boolean(this.wasKnockedByOpponent);
+          this.wasKnockedByOpponent = false;
           this.state = 'sunk';
           this.sunkTimer = 0;
           this.vel.set(0, 0, 0);
           this.spinY = 0;
           this.activeBallType = 'standard';
-          this.cb.onHoleSunk?.();
+          this.cb.onHoleSunk?.({ wasKnocked });
           return;
         }
       } else if (distCup < cup.radius && this.pos.y <= cup.y + BALL_RADIUS + 0.06) {
@@ -859,10 +883,12 @@ export class GolfPhysics {
         } else {
           this.ballElement = null;
         }
+        const wasKnocked = Boolean(this.wasKnockedByOpponent);
+        this.wasKnockedByOpponent = false;
         this.state = 'ready';
         this.restTimer = 0;
         this.mechStallTimer = 0;
-        this.cb.onBallStopped?.(finishedBallType);
+        this.cb.onBallStopped?.(finishedBallType, { wasKnocked });
       }
     } else {
       this.restTimer = 0;
@@ -2267,4 +2293,272 @@ export class GolfPhysics {
       }
     }
   }
+
+  /** Create a lightweight callback-free clone for headless AI shot rollouts */
+  cloneForSim() {
+    const sim = new GolfPhysics({});
+    sim.course = this.course;
+    sim.pos.copy(this.pos);
+    sim.vel.copy(this.vel);
+    sim.quat.copy(this.quat);
+    sim.spinY = this.spinY;
+    sim.lastSafePos.copy(this.lastSafePos);
+    sim.grounded = this.grounded;
+    sim.surfaceType = this.surfaceType;
+    sim.state = this.state;
+    sim.courseTime = this.courseTime;
+    sim.currentStroke = this.currentStroke;
+    sim.activeBallType = this.activeBallType;
+    sim.openedChests = new Set(this.openedChests);
+    sim.hiddenChests = new Set(this.hiddenChests);
+    sim.wingCruiseY = this.wingCruiseY;
+    sim.collectedGems = new Set(this.collectedGems);
+    sim.cupRevealed = this.cupRevealed;
+    sim.cupSealed = this.cupSealed;
+    sim.ballElement = this.ballElement;
+    sim.fireStrokesRemaining = this.fireStrokesRemaining;
+    sim.openGates = new Set(this.openGates);
+    sim.activatedNodes = new Set(this.activatedNodes);
+    sim.frozenMovers = new Set(this.frozenMovers);
+    sim.frozenMoverAngles = new Map(this.frozenMoverAngles);
+    sim.crystalState = this.crystalState;
+    sim.bellProgress = this.bellProgress;
+    sim.windOverride = this.windOverride ? { ...this.windOverride } : null;
+    sim.solvedGroups = new Set(this.solvedGroups);
+    sim.destroyedBumpers = new Set(this.destroyedBumpers);
+    sim.destroyedMovers = new Set(this.destroyedMovers);
+    sim.activeFallingObstacles = new Set(this.activeFallingObstacles);
+    sim.destroyedFallingObstacles = new Set(this.destroyedFallingObstacles);
+    sim.isHiddenOnTee = this.isHiddenOnTee;
+    sim.wasKnockedByOpponent = this.wasKnockedByOpponent;
+    return sim;
+  }
+}
+
+/**
+ * Resolve elastic 3D sphere-sphere collision between two GolfPhysics balls in VS Mode.
+ * Supports Cannon Ball heavy knockback and marks stationary/struck ball as knocked by opponent.
+ */
+export function resolveBallCollision(p1, p2, onCollide = null, activeTurn = 'player') {
+  if (!p1 || !p2) return false;
+  if (p1.isHiddenOnTee || p2.isHiddenOnTee) return false;
+  if (p1.state !== 'ready' && p1.state !== 'moving') return false;
+  if (p2.state !== 'ready' && p2.state !== 'moving') return false;
+
+  const dx = p2.pos.x - p1.pos.x;
+  const dy = p2.pos.y - p1.pos.y;
+  const dz = p2.pos.z - p1.pos.z;
+  const distSq = dx * dx + dy * dy + dz * dz;
+  const minDist = BALL_RADIUS * 2;
+  if (distSq >= minDist * minDist) return false;
+
+  const dist = Math.sqrt(distSq);
+  const nx = dist > 1e-5 ? dx / dist : 1;
+  const ny = dist > 1e-5 ? dy / dist : 0;
+  const nz = dist > 1e-5 ? dz / dist : 0;
+
+  // Separate overlap
+  const overlap = minDist - dist;
+  if (p1.state === 'moving' && p2.state === 'ready') {
+    p2.pos.x += nx * overlap * 0.7;
+    p2.pos.y += ny * overlap * 0.7;
+    p2.pos.z += nz * overlap * 0.7;
+    p1.pos.x -= nx * overlap * 0.3;
+    p1.pos.y -= ny * overlap * 0.3;
+    p1.pos.z -= nz * overlap * 0.3;
+  } else if (p2.state === 'moving' && p1.state === 'ready') {
+    p1.pos.x -= nx * overlap * 0.7;
+    p1.pos.y -= ny * overlap * 0.7;
+    p1.pos.z -= nz * overlap * 0.7;
+    p2.pos.x += nx * overlap * 0.3;
+    p2.pos.y += ny * overlap * 0.3;
+    p2.pos.z += nz * overlap * 0.3;
+  } else {
+    p1.pos.x -= nx * overlap * 0.5;
+    p1.pos.y -= ny * overlap * 0.5;
+    p1.pos.z -= nz * overlap * 0.5;
+    p2.pos.x += nx * overlap * 0.5;
+    p2.pos.y += ny * overlap * 0.5;
+    p2.pos.z += nz * overlap * 0.5;
+  }
+
+  // Relative velocity of p1 toward p2 along normal
+  const rvx = p1.vel.x - p2.vel.x;
+  const rvy = p1.vel.y - p2.vel.y;
+  const rvz = p1.vel.z - p2.vel.z;
+  const vn = rvx * nx + rvy * ny + rvz * nz;
+
+  if (vn <= 0.01) return false;
+
+  // Cannon ball hits with heavy mass & extra knockback!
+  const p1Cannon = p1.activeBallType === 'cannon' && p1.state === 'moving';
+  const p2Cannon = p2.activeBallType === 'cannon' && p2.state === 'moving';
+  const m1 = p1Cannon ? 3.2 : 1.0;
+  const m2 = p2Cannon ? 3.2 : 1.0;
+  const cannonBoost = (p1Cannon && !p2Cannon) || (p2Cannon && !p1Cannon);
+  const restitution = cannonBoost ? 1.08 : 0.92;
+  const j = ((1 + restitution) * vn) / (1 / m1 + 1 / m2);
+
+  const p1WasReady = p1.state === 'ready';
+  const p2WasReady = p2.state === 'ready';
+
+  p1.vel.x -= (j / m1) * nx;
+  p1.vel.y -= (j / m1) * ny;
+  p1.vel.z -= (j / m1) * nz;
+  p2.vel.x += (j / m2) * nx;
+  p2.vel.y += (j / m2) * ny;
+  p2.vel.z += (j / m2) * nz;
+
+  // Cannon ball gives victim a dramatic upward hop!
+  if (p1Cannon && !p2Cannon) {
+    p2.vel.y = Math.max(p2.vel.y, Math.min(3.2, 1.4 + vn * 0.22));
+    p2.grounded = false;
+  } else if (p2Cannon && !p1Cannon) {
+    p1.vel.y = Math.max(p1.vel.y, Math.min(3.2, 1.4 + vn * 0.22));
+    p1.grounded = false;
+  }
+
+  // Wake resting ball & mark who got bumped
+  if (p2WasReady) {
+    p2.state = 'moving';
+    p2.restTimer = 0;
+    p2.restAnchor.copy(p2.pos);
+    p2.activeBallType = 'standard';
+    p2.wasKnockedByOpponent = true;
+  } else if (activeTurn === 'player') {
+    p2.wasKnockedByOpponent = true;
+  }
+
+  if (p1WasReady) {
+    p1.state = 'moving';
+    p1.restTimer = 0;
+    p1.restAnchor.copy(p1.pos);
+    p1.activeBallType = 'standard';
+    p1.wasKnockedByOpponent = true;
+  } else if (activeTurn === 'pirate') {
+    p1.wasKnockedByOpponent = true;
+  }
+
+  if (p1.ballCollideCooldown <= 0 && p2.ballCollideCooldown <= 0) {
+    p1.ballCollideCooldown = 0.08;
+    p2.ballCollideCooldown = 0.08;
+    const mid = new THREE.Vector3(
+      (p1.pos.x + p2.pos.x) * 0.5,
+      (p1.pos.y + p2.pos.y) * 0.5,
+      (p1.pos.z + p2.pos.z) * 0.5
+    );
+    onCollide?.({
+      pos: mid,
+      impactSpeed: vn,
+      cannonBoost,
+      striker: activeTurn,
+    });
+  }
+
+  return true;
+}
+
+/**
+ * Lockstep dual-ball physics update for VS Mode.
+ * Keeps courseTime synchronized and resolves ball-to-ball collisions every substep.
+ */
+export function updateDualPhysics(p1, p2, realDt, onCollide = null, activeTurn = 'player') {
+  if (!p1.course || !p2.course) return 1.0;
+  const clampedDt = Math.min(realDt, 0.05);
+
+  // Slow-mo driven by whichever ball is currently the active shooter
+  const lead = activeTurn === 'pirate' ? p2 : p1;
+  lead.updateSlowMo(clampedDt);
+  const other = activeTurn === 'pirate' ? p1 : p2;
+  other.slowMoFactor = lead.slowMoFactor;
+  other.isSlowMo = false;
+
+  const timeScale = lead.slowMoFactor;
+  const scaledDt = clampedDt * timeScale;
+  p1.courseTime += scaledDt;
+  p2.courseTime = p1.courseTime;
+
+  if (p1.ballCollideCooldown > 0) p1.ballCollideCooldown = Math.max(0, p1.ballCollideCooldown - clampedDt);
+  if (p2.ballCollideCooldown > 0) p2.ballCollideCooldown = Math.max(0, p2.ballCollideCooldown - clampedDt);
+
+  const handleNonStepped = (p) => {
+    if (p.state === 'hazard') {
+      p.hazardTimer -= clampedDt;
+      if (p.hazardTimer <= 0) {
+        p.recoverFromHazard();
+      }
+      p.rollSoundSpeed = 0;
+      return true;
+    }
+    if (p.state === 'thrown' && p.throwState) {
+      const ts = p.throwState;
+      ts.elapsed += clampedDt;
+      const u = Math.min(1, ts.elapsed / ts.duration);
+      p.pos.lerpVectors(ts.start, ts.end, u);
+      p.pos.y += Math.sin(u * Math.PI) * ts.arcHeight;
+      p.rollSoundSpeed = 0;
+      p.updatePirates(scaledDt);
+      if (u >= 1) {
+        p.pos.copy(ts.end);
+        p.vel.set(0, 0, 0);
+        p.spinY = 0;
+        p.grounded = true;
+        p.state = 'ready';
+        p.lastSafePos.copy(ts.end);
+        p.restAnchor.copy(ts.end);
+        p.restTimer = 0;
+        p.throwState = null;
+        p.cb.onRecovered?.({ knockedToTee: false });
+      }
+      return true;
+    }
+    if (p.state === 'sunk') {
+      p.sunkTimer += clampedDt;
+      const cup = p.course.cup;
+      const targetY = cup.y - 0.34 + BALL_RADIUS;
+      p.pos.x += (cup.x - p.pos.x) * Math.min(1, clampedDt * 8);
+      p.pos.z += (cup.z - p.pos.z) * Math.min(1, clampedDt * 8);
+      p.pos.y += (targetY - p.pos.y) * Math.min(1, clampedDt * 12);
+      p.rollSoundSpeed = 0;
+      return true;
+    }
+    return false;
+  };
+
+  const p1Skip = handleNonStepped(p1) || p1.isHiddenOnTee;
+  const p2Skip = handleNonStepped(p2) || p2.isHiddenOnTee;
+
+  p1.accumulator += scaledDt;
+  let steps = 0;
+  while (p1.accumulator >= SUBSTEP_DT && steps < 14) {
+    if (!p1Skip && (p1.state === 'ready' || p1.state === 'moving')) {
+      p1.step(SUBSTEP_DT);
+    }
+    if (!p2Skip && (p2.state === 'ready' || p2.state === 'moving')) {
+      p2.step(SUBSTEP_DT);
+    }
+    if (!p1Skip && !p2Skip) {
+      resolveBallCollision(p1, p2, onCollide, activeTurn);
+    }
+    p1.accumulator -= SUBSTEP_DT;
+    steps++;
+  }
+  p2.accumulator = p1.accumulator;
+
+  if (!p1Skip) {
+    const h1 = Math.hypot(p1.vel.x, p1.vel.z);
+    p1.rollSoundSpeed = p1.grounded && p1.state === 'moving' ? h1 : 0;
+    if (p1.pirates.length > 0 && (p1.state === 'ready' || p1.state === 'moving')) {
+      p1.updatePirates(scaledDt);
+    }
+  }
+  if (!p2Skip) {
+    const h2 = Math.hypot(p2.vel.x, p2.vel.z);
+    p2.rollSoundSpeed = p2.grounded && p2.state === 'moving' ? h2 : 0;
+    if (p2.pirates.length > 0 && (p2.state === 'ready' || p2.state === 'moving')) {
+      p2.updatePirates(scaledDt);
+    }
+  }
+
+  return timeScale;
 }

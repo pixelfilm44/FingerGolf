@@ -720,6 +720,15 @@ export function createMaterialLibrary() {
       roughness: 0.42,
       metalness: 0.82,
     }),
+    pirateBall: new THREE.MeshStandardMaterial({
+      map: createPirateBallTexture(),
+      normalMap: ballTex.normalMap,
+      normalScale: new THREE.Vector2(0.55, 0.55),
+      emissive: new THREE.Color('#991b1b'),
+      emissiveIntensity: 0.34,
+      roughness: 0.22,
+      metalness: 0.35,
+    }),
     magicBall: new THREE.MeshStandardMaterial({
       map: createMagicBallTexture(),
       normalMap: ballTex.normalMap,
@@ -785,6 +794,66 @@ export function createMagicBallTexture() {
 }
 
 /** Swirling arcane violet/cyan vortex texture for the Curve Ball */
+/** Obsidian & crimson pirate golf ball with golden skull-and-crossbones trim */
+export function createPirateBallTexture() {
+  const c = document.createElement('canvas');
+  c.width = 512;
+  c.height = 256;
+  const ctx = c.getContext('2d');
+
+  const grad = ctx.createLinearGradient(0, 0, 0, 256);
+  grad.addColorStop(0, '#2a0b12');
+  grad.addColorStop(0.35, '#190c14');
+  grad.addColorStop(0.5, '#7f1d1d');
+  grad.addColorStop(0.65, '#190c14');
+  grad.addColorStop(1, '#2a0b12');
+  ctx.fillStyle = grad;
+  ctx.fillRect(0, 0, 512, 256);
+
+  ctx.fillStyle = '#fbbf24';
+  ctx.fillRect(0, 96, 512, 7);
+  ctx.fillRect(0, 153, 512, 7);
+
+  for (const cx of [128, 384]) {
+    const cy = 128;
+    ctx.save();
+    ctx.translate(cx, cy);
+
+    ctx.strokeStyle = '#fde68a';
+    ctx.lineWidth = 6;
+    ctx.lineCap = 'round';
+    ctx.beginPath();
+    ctx.moveTo(-26, -16);
+    ctx.lineTo(26, 18);
+    ctx.moveTo(26, -16);
+    ctx.lineTo(-26, 18);
+    ctx.stroke();
+
+    ctx.fillStyle = '#fef3c7';
+    ctx.beginPath();
+    ctx.arc(0, -4, 15, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillRect(-8, 6, 16, 10);
+
+    ctx.fillStyle = '#190c14';
+    ctx.beginPath();
+    ctx.arc(-5.5, -5, 3.6, 0, Math.PI * 2);
+    ctx.arc(5.5, -5, 3.6, 0, Math.PI * 2);
+    ctx.fill();
+
+    ctx.fillRect(-1.5, 0, 3, 4);
+    ctx.fillRect(-5, 11, 2, 5);
+    ctx.fillRect(-1, 11, 2, 5);
+    ctx.fillRect(3, 11, 2, 5);
+
+    ctx.restore();
+  }
+
+  const tex = new THREE.CanvasTexture(c);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  return tex;
+}
+
 export function createCurveBallTexture() {
   const size = 256;
   const canvas = document.createElement('canvas');
@@ -1447,26 +1516,6 @@ export function createLootChest(itemType = 'curve', rotY = 0) {
     if (removed) return;
     removed = true;
     group.visible = false;
-    if (group.parent) {
-      group.parent.remove(group);
-    }
-    const disposedGeos = new Set();
-    const disposedMats = new Set();
-    group.traverse((obj) => {
-      if (obj.geometry && !disposedGeos.has(obj.geometry)) {
-        disposedGeos.add(obj.geometry);
-        obj.geometry.dispose();
-      }
-      if (obj.material) {
-        const mats = Array.isArray(obj.material) ? obj.material : [obj.material];
-        for (const m of mats) {
-          if (!disposedMats.has(m)) {
-            disposedMats.add(m);
-            m.dispose();
-          }
-        }
-      }
-    });
   };
 
   group.userData.setOpened = (isOpen, instant = false) => {
@@ -1477,6 +1526,12 @@ export function createLootChest(itemType = 'curve', rotY = 0) {
     if (instant && isOpen) {
       removeFromScene();
     } else if (instant) {
+      removed = false;
+      dropping = false;
+      openElapsed = 0;
+      group.visible = true;
+      chestBody.position.y = 0;
+      chestBody.scale.set(1, 1, 1);
       lidAngle = 0;
       lidPivot.rotation.x = 0;
       beaconRing.visible = true;
@@ -2002,6 +2057,18 @@ export function createCourseGem(color = '#4cc9f0', phase = 0) {
     if (collected) return;
     collected = true;
     collectAnim = 0;
+  };
+
+  group.userData.setCollected = (isCollected) => {
+    collected = Boolean(isCollected);
+    collectAnim = 0;
+    group.visible = !collected;
+    if (!collected) {
+      crystalGroup.scale.setScalar(1);
+      crystalGroup.position.y = 0.36;
+      ringMat.opacity = 0.48;
+      ring.scale.setScalar(1);
+    }
   };
 
   group.userData.update = (t, dt = 0.016) => {

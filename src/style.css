@@ -1652,3 +1652,249 @@ body,
     border-radius: 24px;
   }
 }
+
+/* ============================================================
+   VS MODE — TITLE BUTTON, HUD SCOREBOARD, MODALS & UNLOCK BANNER
+   ============================================================ */
+.vs-mode-btn {
+  width: 100%;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 2px;
+  padding: 12px 18px;
+  border-radius: 16px;
+  border: 1.5px solid rgba(251, 191, 36, 0.55);
+  background: linear-gradient(135deg, rgba(153, 27, 27, 0.92), rgba(180, 83, 9, 0.88));
+  color: #fef3c7;
+  font-family: var(--font);
+  cursor: pointer;
+  box-shadow: 0 8px 22px rgba(153, 27, 27, 0.38);
+  transition: transform 0.14s ease, filter 0.14s ease, opacity 0.14s ease;
+}
+
+.vs-mode-btn:hover:not(.locked) {
+  filter: brightness(1.08);
+  transform: translateY(-1px);
+}
+
+.vs-mode-btn:active:not(.locked) {
+  transform: scale(0.98);
+}
+
+.vs-mode-btn.locked {
+  background: rgba(15, 23, 42, 0.55);
+  border-color: rgba(255, 255, 255, 0.16);
+  color: rgba(226, 232, 240, 0.65);
+  box-shadow: none;
+  cursor: not-allowed;
+}
+
+.vs-btn-main {
+  font-size: 14px;
+  font-weight: 900;
+  letter-spacing: 0.09em;
+}
+
+.vs-btn-sub {
+  font-size: 11px;
+  font-weight: 600;
+  opacity: 0.82;
+}
+
+/* Live VS Scoreboard Pill in Top Center HUD */
+.vs-pill {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 5px 10px;
+  border-radius: 18px;
+  background: rgba(8, 22, 38, 0.82);
+  border: 1px solid rgba(251, 191, 36, 0.35);
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
+  box-shadow: 0 8px 20px rgba(0, 0, 0, 0.3);
+}
+
+.vs-side {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  min-width: 52px;
+  padding: 3px 7px;
+  border-radius: 12px;
+  border: 1.5px solid transparent;
+  transition: border-color 0.2s ease, background 0.2s ease, transform 0.2s ease;
+}
+
+.vs-side-player.active-turn {
+  border-color: #34d399;
+  background: rgba(16, 185, 129, 0.18);
+  box-shadow: 0 0 12px rgba(52, 211, 153, 0.35);
+}
+
+.vs-side-pirate.active-turn {
+  border-color: #f87171;
+  background: rgba(220, 38, 38, 0.22);
+  box-shadow: 0 0 12px rgba(248, 113, 113, 0.35);
+}
+
+.vs-side-label {
+  font-size: 9px;
+  font-weight: 900;
+  letter-spacing: 0.08em;
+  color: var(--muted);
+}
+
+.vs-side-strokes {
+  font-size: 20px;
+  font-weight: 900;
+  line-height: 1.05;
+  color: #ffffff;
+}
+
+.vs-side-total {
+  font-size: 9px;
+  font-weight: 800;
+  color: var(--accent);
+  letter-spacing: 0.04em;
+}
+
+.vs-divider {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 1px;
+}
+
+.vs-badge-icon {
+  font-size: 14px;
+  line-height: 1;
+}
+
+.vs-turn-tag {
+  font-size: 8px;
+  font-weight: 900;
+  letter-spacing: 0.08em;
+  color: var(--accent);
+  white-space: nowrap;
+}
+
+/* VS Intro Modal */
+.vs-modal-card {
+  border: 1.5px solid rgba(248, 113, 113, 0.45);
+  box-shadow: 0 24px 60px rgba(0, 0, 0, 0.65), 0 0 36px rgba(220, 38, 38, 0.22);
+}
+
+.vs-modal-kicker {
+  color: #fca5a5;
+}
+
+.vs-modal-title {
+  background: linear-gradient(135deg, #fef3c7, #fbbf24 55%, #f87171);
+  -webkit-background-clip: text;
+  background-clip: text;
+  -webkit-text-fill-color: transparent;
+}
+
+.vs-rules-list {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  margin: 14px 0 18px;
+  text-align: left;
+}
+
+.vs-rule-item {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  padding: 10px 12px;
+  border-radius: 14px;
+  background: rgba(255, 255, 255, 0.06);
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  font-size: 13px;
+  line-height: 1.42;
+  color: var(--text);
+}
+
+.vs-rule-item p {
+  margin: 0;
+}
+
+.vs-rule-highlight {
+  background: rgba(220, 38, 38, 0.18);
+  border-color: rgba(251, 191, 36, 0.45);
+}
+
+.vs-rule-icon {
+  font-size: 20px;
+  line-height: 1.1;
+  flex-shrink: 0;
+}
+
+.vs-start-btn {
+  background: linear-gradient(135deg, #dc2626, #ea580c);
+  color: #fff7ed;
+  box-shadow: 0 10px 24px rgba(220, 38, 38, 0.4);
+}
+
+/* Hole Complete VS Stat Boxes */
+.vs-stat-sub {
+  font-size: 10px;
+  font-weight: 800;
+  color: var(--accent);
+  margin-top: 2px;
+  letter-spacing: 0.05em;
+}
+
+.vs-stat-you {
+  border-color: rgba(52, 211, 153, 0.4);
+}
+
+.vs-stat-pirate {
+  border-color: rgba(248, 113, 113, 0.4);
+}
+
+/* Round Complete VS Unlock Celebration Banner */
+.vs-unlock-banner {
+  margin: 12px 0 16px;
+  padding: 14px 16px;
+  border-radius: 16px;
+  background: linear-gradient(135deg, rgba(153, 27, 27, 0.35), rgba(180, 83, 9, 0.28));
+  border: 1.5px solid rgba(251, 191, 36, 0.55);
+  text-align: center;
+}
+
+.vs-unlock-title {
+  font-size: 15px;
+  font-weight: 900;
+  letter-spacing: 0.1em;
+  color: #fde047;
+  margin-bottom: 6px;
+}
+
+.vs-unlock-copy {
+  margin: 0 0 12px;
+  font-size: 13px;
+  line-height: 1.4;
+  color: #fef3c7;
+}
+
+@media (max-width: 520px) {
+  .vs-pill {
+    gap: 4px;
+    padding: 4px 6px;
+  }
+  .vs-side {
+    min-width: 42px;
+    padding: 2px 4px;
+  }
+  .vs-side-strokes {
+    font-size: 17px;
+  }
+  .vs-turn-tag {
+    font-size: 7px;
+  }
+}

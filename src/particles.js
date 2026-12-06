@@ -373,6 +373,21 @@ export class ParticleSystem {
     });
   }
 
+  emitBroadside(pos, cannonBoost = false) {
+    this.spawnBurst(pos, {
+      count: cannonBoost ? 28 : 18,
+      colors: cannonBoost
+        ? ['#ff6b2b', '#fbbf24', '#fef08a', '#ef4444']
+        : ['#fbbf24', '#fef08a', '#ffffff', '#f97316'],
+      speed: cannonBoost ? 6.8 : 4.6,
+      up: cannonBoost ? 5.2 : 3.4,
+      life: cannonBoost ? 0.85 : 0.6,
+      shape: 'box',
+      gravity: 12,
+      scale: cannonBoost ? 1.15 : 0.9,
+    });
+  }
+
   update(dt) {
     for (let i = this.particles.length - 1; i >= 0; i--) {
       const p = this.particles[i];
