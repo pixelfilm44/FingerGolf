@@ -11,8 +11,8 @@
   <link rel="icon" type="image/png" sizes="64x64" href="./favicon.png" />
   <link rel="apple-touch-icon" sizes="180x180" href="./apple-touch-icon.png" />
   <link rel="manifest" href="./manifest.json" />
-  <script type="module" crossorigin src="./assets/index-ftFF-m6B.js"></script>
-  <link rel="stylesheet" crossorigin href="./assets/index-BJjBHXUF.css">
+  <script type="module" crossorigin src="./assets/index-IDf422gW.js"></script>
+  <link rel="stylesheet" crossorigin href="./assets/index-By2eSMoJ.css">
 </head>
 <body>
   <div id="app">
@@ -47,6 +47,22 @@
         <div id="hud-stroke-pill" class="stroke-pill">
           <span class="badge-kicker">STROKES</span>
           <span id="hud-strokes" class="badge-value">0</span>
+        </div>
+        <div id="hud-vs-pill" class="vs-pill hidden" aria-label="VS Mode Scoreboard">
+          <div id="vs-side-player" class="vs-side vs-side-player active-turn">
+            <span class="vs-side-label">YOU</span>
+            <span id="vs-player-hole" class="vs-side-strokes">0</span>
+            <span id="vs-player-total" class="vs-side-total">TOT 0</span>
+          </div>
+          <div class="vs-divider">
+            <span class="vs-badge-icon">⚔️</span>
+            <span id="vs-turn-tag" class="vs-turn-tag">YOUR TURN</span>
+          </div>
+          <div id="vs-side-pirate" class="vs-side vs-side-pirate">
+            <span class="vs-side-label">🏴‍☠️ CAPT</span>
+            <span id="vs-pirate-hole" class="vs-side-strokes">0</span>
+            <span id="vs-pirate-total" class="vs-side-total">TOT 0</span>
+          </div>
         </div>
       </div>
 
@@ -198,6 +214,10 @@
           <button id="btn-continue" class="primary-btn hidden">CONTINUE</button>
           <button id="btn-play" class="primary-btn">PLAY 18 HOLES</button>
           <button id="btn-title-holes" class="secondary-btn">SELECT HOLE</button>
+          <button id="btn-vs-mode" class="vs-mode-btn locked" type="button">
+            <span id="vs-mode-btn-title" class="vs-btn-main">🔒 VS CAPT. BLACKPUTT</span>
+            <span id="vs-mode-btn-sub" class="vs-btn-sub">Beat all 18 holes to unlock</span>
+          </button>
         </div>
         <div id="best-score-banner" class="best-banner hidden"></div>
         <button id="btn-download-app" class="download-app-btn" type="button">
@@ -235,6 +255,28 @@
         </p>
         <div class="modal-actions">
           <button id="btn-par-or-die-ok" class="primary-btn par-or-die-btn">LET'S PLAY</button>
+        </div>
+      </div>
+    </section>
+
+    <!-- VS Mode Start Modal -->
+    <section id="vs-mode-modal" class="overlay-screen hidden" role="dialog" aria-modal="true" aria-labelledby="vs-mode-title">
+      <div class="modal-card vs-modal-card">
+        <div class="par-or-die-skull" aria-hidden="true">⚔️🏴‍☠️</div>
+        <div class="modal-kicker vs-modal-kicker">VS MODE · CAPT. BLACKPUTT</div>
+        <h2 id="vs-mode-title" class="verdict-title vs-modal-title">PIRATE DUEL</h2>
+        <div class="vs-rules-list">
+          <div class="vs-rule-item vs-rule-highlight">
+            <span class="vs-rule-icon" aria-hidden="true">💥</span>
+            <p><strong>You can hit the opponent's ball!</strong> Smash Capt. Blackputt off the course to send him back to the tee — and watch out, he'll try the same! Knock him into the cup and it counts for him.</p>
+          </div>
+          <div class="vs-rule-item">
+            <span class="vs-rule-icon" aria-hidden="true">🏆</span>
+            <p><strong>Lowest total strokes wins</strong> across all 18 holes — no Par or Die! Furthest ball from the cup shoots next, with a <strong>+3 over par</strong> stroke cap per hole.</p>
+          </div>
+        </div>
+        <div class="modal-actions">
+          <button id="btn-vs-mode-ok" class="primary-btn vs-start-btn">CHALLENGE THE CAPTAIN</button>
         </div>
       </div>
     </section>
@@ -317,7 +359,7 @@
         <div id="complete-kicker" class="modal-kicker">HOLE 1 COMPLETE</div>
         <h2 id="complete-verdict" class="verdict-title">BIRDIE!</h2>
         <p id="complete-subcopy" class="complete-subcopy hidden"></p>
-        <div class="stat-row">
+        <div id="complete-solo-stats" class="stat-row">
           <div class="stat-box">
             <span class="stat-label">STROKES</span>
             <span id="complete-strokes" class="stat-num">2</span>
@@ -329,6 +371,23 @@
           <div class="stat-box">
             <span class="stat-label">TOTAL</span>
             <span id="complete-total" class="stat-num">-1</span>
+          </div>
+        </div>
+        <div id="complete-vs-stats" class="stat-row vs-complete-row hidden">
+          <div class="stat-box vs-stat-you">
+            <span class="stat-label">YOU</span>
+            <span id="complete-vs-you" class="stat-num">3</span>
+            <span id="complete-vs-you-tot" class="vs-stat-sub">TOT 3</span>
+          </div>
+          <div class="stat-box">
+            <span class="stat-label">PAR</span>
+            <span id="complete-vs-par" class="stat-num">3</span>
+            <span id="complete-vs-cap" class="vs-stat-sub">CAP 6</span>
+          </div>
+          <div class="stat-box vs-stat-pirate">
+            <span class="stat-label">🏴‍☠️ CAPT</span>
+            <span id="complete-vs-pirate" class="stat-num">4</span>
+            <span id="complete-vs-pirate-tot" class="vs-stat-sub">TOT 4</span>
           </div>
         </div>
         <div class="modal-actions">
@@ -361,25 +420,31 @@
     <!-- Final 18-Hole Round Summary -->
     <section id="round-complete" class="overlay-screen hidden">
       <div class="modal-card modal-wide">
-        <div class="modal-kicker">18-HOLE VOYAGE COMPLETE</div>
+        <div id="round-kicker" class="modal-kicker">18-HOLE VOYAGE COMPLETE</div>
         <h2 id="round-title" class="verdict-title">PIRATE KING!</h2>
+        <div id="vs-unlock-banner" class="vs-unlock-banner hidden">
+          <div class="vs-unlock-title">⚔️ VS MODE UNLOCKED!</div>
+          <p class="vs-unlock-copy">You conquered all 18 holes! Challenge <strong>Capt. Blackputt</strong> in a head-to-head duel where you can hit each other's balls.</p>
+          <button id="btn-round-vs-mode" class="primary-btn vs-start-btn" type="button">PLAY VS MODE ⚔️</button>
+        </div>
         <div class="stat-row">
           <div class="stat-box">
-            <span class="stat-label">STROKES</span>
+            <span id="round-stat-1-label" class="stat-label">STROKES</span>
             <span id="round-strokes" class="stat-num">24</span>
           </div>
           <div class="stat-box">
-            <span class="stat-label">VS PAR</span>
+            <span id="round-stat-2-label" class="stat-label">VS PAR</span>
             <span id="round-vspar" class="stat-num">-3</span>
           </div>
           <div class="stat-box">
-            <span class="stat-label">BEST</span>
+            <span id="round-stat-3-label" class="stat-label">BEST</span>
             <span id="round-best" class="stat-num">24</span>
           </div>
         </div>
         <div id="round-breakdown" class="round-breakdown"></div>
         <div class="modal-actions">
           <button id="btn-play-again" class="primary-btn">PLAY AGAIN</button>
+          <button id="btn-round-menu" class="secondary-btn">MAIN MENU</button>
         </div>
       </div>
     </section>
