@@ -12,6 +12,9 @@ export const BALL_RADIUS = 0.19;
 export const CURVE_SPIN_COEFF = 0.48;
 export const CURVE_SPIN_SPEED_CAP = 19.0;
 export const CURVE_GROUND_SPIN_DECAY = 1.15;
+export const PIRATE_KNOCK_SPEED = 0.65;
+export const EARLY_AIM_SPEED = 0.65;
+export const PIRATE_GRAB_WINDUP = 0.62;
 const CURVE_AIR_SPIN_DECAY = 0.35;
 const GRAVITY = 22.0;
 const SUBSTEP_DT = 1 / 240;
@@ -320,6 +323,8 @@ export class GolfPhysics {
       state: 'active', // 'active' | 'knocked'
       throwCooldown: 0,
       throwAnim: 0,
+      grabWindup: 0,
+      grabWindupMax: PIRATE_GRAB_WINDUP,
       patrolPhase: idx * 2.1,
       steerBias: idx % 2 === 0 ? 1 : -1,
     }));
@@ -336,9 +341,38 @@ export class GolfPhysics {
     }
   }
 
+  /** Whether the player can pull back to aim (at rest, or slow-rolling inside the early-aim window) */
+  canAim(allowHysteresis = false) {
+    if (this.state === 'ready') return true;
+    if (this.state !== 'moving' || !this.grounded || this.isSlowMo || !this.course) return false;
+    const hSpeed = Math.hypot(this.vel.x, this.vel.z);
+    const maxSpeed = allowHysteresis ? 0.95 : EARLY_AIM_SPEED;
+    if (hSpeed > maxSpeed) return false;
+    // Don't interrupt a ball that is already over an open cup
+    const cup = this.course.cup;
+    if (
+      this.cupRevealed &&
+      !this.cupSealed &&
+      Math.hypot(this.pos.x - cup.x, this.pos.z - cup.z) < cup.radius &&
+      this.pos.y <= cup.y + BALL_RADIUS + 0.14
+    ) {
+      return false;
+    }
+    return true;
+  }
+
   /** Launch ball from finger-club strike */
   strike(vx, vz, spinY = 0, hopVy = 0, strokeNumber = null, ballType = 'standard') {
-    if (this.state !== 'ready') return false;
+    if (!this.canAim(true)) return false;
+    if (this.state === 'moving') {
+      // Early strike while slow-rolling: settle any lingering element/accumulator cleanly
+      this.accumulator = 0;
+      if (this.ballElement === 'fire') {
+        if (this.fireStrokesRemaining <= 0) this.ballElement = null;
+      } else {
+        this.ballElement = null;
+      }
+    }
     this.currentStroke = strokeNumber ?? this.currentStroke + 1;
     this.activeBallType = ballType;
     if (this.ballElement === 'fire' && this.fireStrokesRemaining > 0) {
@@ -1087,8 +1121,8 @@ export class GolfPhysics {
       const halfThick = (g.thick ?? 0.28) * 0.5;
       if (this.pos.y + BALL_RADIUS < g.y - 0.05 || this.pos.y - BALL_RADIUS > g.y + h) continue;
 
-      // Cannon Ball synergy: blasts directly through Cracked Walls!
-      if (g.kind === 'crackedWall' && isCannon) {
+      // Cannon/Bomb Ball synergy: blasts directly through any puzzle barrier or cracked wall!
+      if (isCannon) {
         const sx = g.x2 - g.x1;
         const sz = g.z2 - g.z1;
         const lenSq = sx * sx + sz * sz;
@@ -1103,7 +1137,11 @@ export class GolfPhysics {
           this.vel.x *= 0.94;
           this.vel.z *= 0.94;
           this.cb.onPuzzleSolved?.(
-            { openGateIds: [g.id], wallShatter: true, message: '💥 Cracked Wall Blasted Open!' },
+            {
+              openGateIds: [g.id],
+              wallShatter: true,
+              message: g.kind === 'crackedWall' ? '💥 Cracked Wall Blasted Open!' : '💥 Barrier Blasted Open!',
+            },
             new THREE.Vector3(cx, g.y + 0.35, cz)
           );
           continue;
@@ -2131,12 +2169,13 @@ export class GolfPhysics {
       // 1. Moving ball hits pirate -> knock pirate over & disappear!
       if (
         this.state === 'moving' &&
-        (hSpeed > 0.65 || this.activeBallType === 'cannon') &&
+        (hSpeed > PIRATE_KNOCK_SPEED || this.activeBallType === 'cannon') &&
         dist < hitDist &&
         dy < 0.78
       ) {
         p.state = 'knocked';
         p.curSpeed = 0;
+        p.grabWindup = 0;
         if (this.activeBallType !== 'cannon' && dist > 1e-4) {
           this.bounceOffCircle(p.x, p.z, hitDist, 0.55);
         }
@@ -2155,14 +2194,30 @@ export class GolfPhysics {
         continue;
       }
 
-      // 2. Upright pirate reaches resting/slow ball -> kick it all the way back to the start of the hole!
+      // 2. Upright pirate reaches resting/slow ball -> telegraph a short grab wind-up, then kick back to tee!
+      const ballVulnerable =
+        this.state === 'ready' || (this.state === 'moving' && hSpeed <= PIRATE_KNOCK_SPEED);
       if (
         p.throwCooldown <= 0 &&
         !this.throwState &&
-        (this.state === 'ready' || (this.state === 'moving' && hSpeed <= 0.65)) &&
-        dist < hitDist + 0.1 &&
+        ballVulnerable &&
+        dist < hitDist + 0.14 &&
         dy < 0.68
       ) {
+        const wasIdle = (p.grabWindup || 0) <= 0;
+        p.grabWindup = (p.grabWindup || 0) + dt;
+        p.curSpeed = 0;
+        p.chasing = true;
+        p.yaw = Math.atan2(dx, dz);
+
+        if (wasIdle) {
+          this.cb.onPirateGrabStart?.(i, new THREE.Vector3(p.x, p.y + 0.35, p.z));
+        }
+
+        if (p.grabWindup < PIRATE_GRAB_WINDUP) {
+          continue;
+        }
+
         const tee = this.course.tee;
         const target = new THREE.Vector3(tee.x, tee.y + BALL_RADIUS, tee.z);
         const throwDist = this.pos.distanceTo(target);
@@ -2176,6 +2231,7 @@ export class GolfPhysics {
           duration: Math.min(1.25, Math.max(0.75, 0.55 + throwDist * 0.032)),
           arcHeight: Math.min(5.0, 2.2 + throwDist * 0.14),
         };
+        p.grabWindup = 0;
         p.throwCooldown = 2.8;
         p.throwAnim = 0.55;
         p.curSpeed = 0;
@@ -2183,6 +2239,8 @@ export class GolfPhysics {
         p.yaw = Math.atan2(target.x - p.x, target.z - p.z);
         this.cb.onPirateThrow?.(i, this.pos.clone(), target.clone());
         continue;
+      } else if (p.grabWindup > 0) {
+        p.grabWindup = 0;
       }
 
       const baseY = p.baseY ?? p.homeY;
@@ -2217,6 +2275,9 @@ export class GolfPhysics {
         dy < 1.1;
 
       p.chasing = canChase;
+      if (canChase && ballVulnerable && dist < 3.4) {
+        this.cb.onPirateThreat?.(i, new THREE.Vector3(p.x, p.y + 0.35, p.z));
+      }
       let targetX;
       let targetZ;
       let moveSpeed;

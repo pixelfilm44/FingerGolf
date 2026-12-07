@@ -1087,6 +1087,31 @@ export class ProceduralAudio {
     slip.stop(t + 0.34);
   }
 
+  /** Urgent playful two-tone alert chirp when a mini-pirate winds up to grab your ball */
+  playPirateWarning() {
+    this.vibrate(10);
+    if (this.muted) return;
+    this.unlock();
+    if (!this.ctx) return;
+    const t = this.ctx.currentTime;
+
+    const notes = [520, 740];
+    notes.forEach((freq, idx) => {
+      const start = t + idx * 0.08;
+      const osc = this.ctx.createOscillator();
+      osc.type = 'triangle';
+      osc.frequency.setValueAtTime(freq, start);
+      osc.frequency.exponentialRampToValueAtTime(freq * 1.12, start + 0.065);
+      const g = this.ctx.createGain();
+      g.gain.setValueAtTime(0.14, start);
+      g.gain.exponentialRampToValueAtTime(0.001, start + 0.075);
+      osc.connect(g);
+      g.connect(this.ctx.destination);
+      osc.start(start);
+      osc.stop(start + 0.08);
+    });
+  }
+
   /** Cheeky ascending boing/fling when a mini-pirate tosses your ball away */
   playPirateThrow() {
     this.vibrate([16, 20, 16]);

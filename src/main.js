@@ -14,6 +14,18 @@ import { ProceduralAudio } from './audio.js';
 import { ParticleSystem } from './particles.js';
 import { WeatherSystem } from './weather.js';
 import { planPirateShot, getPirateTaunt, PIRATE_NAME } from './pirateAI.js';
+import {
+  initAnalytics,
+  trackGameStarted,
+  trackHoleStarted,
+  trackHoleCompleted,
+  trackHoleRestarted,
+  trackRoundCompleted,
+  trackGameShared,
+  trackInstallPromptOpened,
+  trackAppInstalled,
+  getAnalyticsSessionStats,
+} from './analytics.js';
 
 /**
  * Finger Golf — Main Application & 3D Game Loop
@@ -32,13 +44,14 @@ function loadSave() {
         bestHoles: {},
         maxUnlockedHoleIdx: 0,
         vsUnlocked: false,
+        pirateWarned: false,
         ...parsed,
       };
     }
   } catch {
     // ignore
   }
-  return { bestRound: null, bestHoles: {}, maxUnlockedHoleIdx: 0, vsUnlocked: false };
+  return { bestRound: null, bestHoles: {}, maxUnlockedHoleIdx: 0, vsUnlocked: false, pirateWarned: false };
 }
 
 function writeSave(data) {
@@ -503,6 +516,7 @@ let lightningRestartPending = false;
 let lightningRestartTimer = null;
 let lightningIntroTimer = 0;
 let lightningIntroReturning = false;
+let holeIntroPan = null;
 let fallenObstacleIndices = new Set();
 
 // Smooth damped spherical camera rig
@@ -548,6 +562,13 @@ function showToast(text, duration = 1500, variant = 'danger') {
   toastEl.classList.remove('hidden');
   clearTimeout(toastTimer);
   toastTimer = setTimeout(() => toastEl.classList.add('hidden'), duration);
+}
+
+function maybeWarnPirateThreat() {
+  if (mode !== 'playing' || saveData.pirateWarned) return;
+  saveData.pirateWarned = true;
+  writeSave(saveData);
+  showToast('🏴‍☠️ Quick! Shoot before the pirate grabs your ball!', 3400, 'danger');
 }
 
 function updateBottomHint() {
@@ -692,7 +713,7 @@ const weatherSys = new WeatherSystem(scene, {
       lightningRestartTimer = setTimeout(() => {
         lightningRestartPending = false;
         if (mode === 'playing') {
-          loadHole(currentHoleIdx, false);
+          loadHole(currentHoleIdx, false, { isReplay: true });
           swipe.enabled = true;
         }
       }, 1150);
@@ -1126,7 +1147,7 @@ const physics = new GolfPhysics({
     currentDiorama?.puzzleVis?.markSolved();
     if (action.openGateIds) {
       for (const id of action.openGateIds) {
-        currentDiorama?.puzzleVis?.openGate(id);
+        currentDiorama?.puzzleVis?.openGate(id, Boolean(action.wallShatter));
       }
       if (action.wallShatter) {
         audio.playCannonSmash();
@@ -1184,6 +1205,13 @@ const physics = new GolfPhysics({
     audio.playPirateBonk();
     particles.emitBumper(pos);
     shakeIntensity = Math.max(shakeIntensity, 0.1);
+  },
+  onPirateThreat() {
+    maybeWarnPirateThreat();
+  },
+  onPirateGrabStart() {
+    audio.playPirateWarning();
+    maybeWarnPirateThreat();
   },
   onPirateThrow(pirateIdx, fromPos) {
     audio.playPirateThrow();
@@ -1383,7 +1411,9 @@ const piratePhysics = new GolfPhysics({
     if (vsTurn === 'pirate') {
       currentDiorama?.puzzleVis?.markSolved();
       if (action.openGateIds) {
-        for (const id of action.openGateIds) currentDiorama?.puzzleVis?.openGate(id);
+        for (const id of action.openGateIds) {
+          currentDiorama?.puzzleVis?.openGate(id, Boolean(action.wallShatter));
+        }
       }
       if (action.freezeMoverIndices) {
         for (const idx of action.freezeMoverIndices) {
@@ -1642,6 +1672,7 @@ function executePirateShot(plan) {
 
 const swipe = new SwipeController(canvas, camera, scene, {
   onSwingStart() {
+    holeIntroPan = null;
     audio.unlock();
     if (isInventoryOpen) {
       isInventoryOpen = false;
@@ -1710,16 +1741,23 @@ const swipe = new SwipeController(canvas, camera, scene, {
     powerFill.style.width = `${pct}%`;
   },
   onOrbit(dYaw, dPitch) {
+    holeIntroPan = null;
     camState.targetYaw -= dYaw;
     camState.targetPitch = THREE.MathUtils.clamp(camState.targetPitch + dPitch, 0.28, 1.38);
   },
   onZoom(delta) {
+    holeIntroPan = null;
     camState.targetDistance = THREE.MathUtils.clamp(camState.targetDistance + delta, 6.5, 28);
   },
   onStrike({ vx, vz, speed, power01, spinY, hopVy, ballType = 'standard' }) {
     if (mode !== 'playing') return;
     if (gameMode === 'vs' && (vsTurn !== 'player' || vsPhase !== 'playerAim')) return;
+    holeIntroPan = null;
+    const wasEarlyStrike = physics.state === 'moving';
     if (!physics.strike(vx, vz, spinY, hopVy, strokesThisHole + 1, ballType)) return;
+    if (wasEarlyStrike && gameMode === 'solo' && currentCourse.fallingObstacles?.length > 0) {
+      dropNextHauntedObstacle();
+    }
 
     strokesThisHole += 1;
     hasStartedPlaying = true;
@@ -1972,7 +2010,7 @@ function updateBestBanner() {
   }
 }
 
-function loadHole(index, instantCam = false) {
+function loadHole(index, instantCam = false, { isReplay = false } = {}) {
   if (index !== currentHoleIdx) {
     consumeActiveSpecialBalls();
     if (gameMode === 'vs') {
@@ -1994,6 +2032,7 @@ function loadHole(index, instantCam = false) {
   lightningRestartPending = false;
   lightningIntroTimer = 0;
   lightningIntroReturning = false;
+  holeIntroPan = null;
   fallenObstacleIndices = new Set();
   clearTimeout(lightningRestartTimer);
   swipe.cancelAim();
@@ -2043,6 +2082,33 @@ function loadHole(index, instantCam = false) {
 
   resetCameraToHole(currentCourse, instantCam);
 
+  // Hole-specific camera pan-and-twist intro (e.g. Hole 13: overview -> twist to face east ramp)
+  if (mode === 'playing' && currentCourse.cameraIntro) {
+    resetCameraToHole(currentCourse, true);
+    const intro = currentCourse.cameraIntro;
+    holeIntroPan = {
+      elapsed: 0,
+      holdDuration: intro.holdDuration ?? 1.0,
+      twistDuration: intro.twistDuration ?? 1.5,
+      startYaw: currentCourse.camera.yaw,
+      startPitch: currentCourse.camera.pitch,
+      startDistance: currentCourse.camera.distance,
+      startLook: new THREE.Vector3(
+        currentCourse.camera.target[0],
+        currentCourse.camera.target[1],
+        currentCourse.camera.target[2]
+      ),
+      endYaw: intro.endYaw,
+      endPitch: intro.endPitch ?? currentCourse.camera.pitch,
+      endDistance: intro.endDistance ?? currentCourse.camera.distance,
+      endLook: new THREE.Vector3(
+        currentCourse.tee.x * 0.72 + currentCourse.cup.x * 0.28,
+        Math.max(0, currentCourse.tee.y) + 0.1,
+        currentCourse.tee.z * 0.72 + currentCourse.cup.z * 0.28
+      ),
+    };
+  }
+
   // Hole 17 Cinematic Lightning Intro (solo mode only so VS duels stay snappy)
   if (gameMode === 'solo' && mode === 'playing' && currentCourse.weather?.lightningSpot) {
     camState.currentLook.set(currentCourse.tee.x, currentCourse.tee.y + 0.2, currentCourse.tee.z);
@@ -2064,6 +2130,16 @@ function loadHole(index, instantCam = false) {
   updateSpecialHud();
   updateWeatherHud();
   updateBottomHint();
+
+  if (mode === 'playing') {
+    trackHoleStarted({
+      holeId: currentCourse.id,
+      holeName: currentCourse.name,
+      par: currentCourse.par,
+      gameMode,
+      isReplay,
+    });
+  }
 }
 
 function openParOrDieModal() {
@@ -2158,6 +2234,7 @@ function closeVsModeModal() {
 }
 
 function startVsMode(holeIndex = 0, { showVsIntro = true } = {}) {
+  const fromTitle = mode === 'title';
   gameMode = 'vs';
   if (holeIndex === 0 && showVsIntro) {
     vsPlayerScores = new Array(COURSES.length).fill(null);
@@ -2187,7 +2264,15 @@ function startVsMode(holeIndex = 0, { showVsIntro = true } = {}) {
   hud.classList.remove('hidden');
 
   mode = 'playing';
-  loadHole(Math.max(0, Math.min(COURSES.length - 1, holeIndex)), false);
+  const safeHoleIndex = Math.max(0, Math.min(COURSES.length - 1, holeIndex));
+  if (fromTitle) {
+    trackGameStarted({
+      gameMode: 'vs',
+      holeId: COURSES[safeHoleIndex].id,
+      isContinue: false,
+    });
+  }
+  loadHole(safeHoleIndex, false);
   swipe.enabled = vsTurn === 'player' && vsPhase === 'playerAim';
 
   if (showVsIntro) {
@@ -2195,7 +2280,10 @@ function startVsMode(holeIndex = 0, { showVsIntro = true } = {}) {
   }
 }
 
-function startPlaying(holeIndex = 0, { showParOrDie = false, allowLocked = false } = {}) {
+function startPlaying(
+  holeIndex = 0,
+  { showParOrDie = false, allowLocked = false, isContinue = false, isReplay = false } = {}
+) {
   gameMode = 'solo';
   const safeHoleIndex = allowLocked
     ? Math.max(0, Math.min(COURSES.length - 1, holeIndex))
@@ -2223,7 +2311,14 @@ function startPlaying(holeIndex = 0, { showParOrDie = false, allowLocked = false
 
   mode = 'playing';
   swipe.enabled = true;
-  loadHole(safeHoleIndex, false);
+  if (fromTitle) {
+    trackGameStarted({
+      gameMode: 'solo',
+      holeId: COURSES[safeHoleIndex].id,
+      isContinue,
+    });
+  }
+  loadHole(safeHoleIndex, false, { isReplay });
   saveRoundProgress(safeHoleIndex);
 
   if (showParOrDie || fromTitle) {
@@ -2356,6 +2451,21 @@ function showHoleComplete() {
     btnNextHole.textContent = isLast ? 'VIEW MATCH RESULT →' : 'NEXT HOLE →';
     btnReplayHole.classList.add('hidden');
     holeCompleteScreen.classList.remove('hidden');
+    trackHoleCompleted({
+      holeId: currentCourse.id,
+      holeName: currentCourse.name,
+      par: currentCourse.par,
+      strokes: strokesThisHole,
+      passed: true,
+      gameMode: 'vs',
+      vsResult:
+        strokesThisHole < vsPirateStrokesThisHole
+          ? 'win'
+          : vsPirateStrokesThisHole < strokesThisHole
+          ? 'loss'
+          : 'tie',
+      pirateStrokes: vsPirateStrokesThisHole,
+    });
     return;
   }
 
@@ -2391,6 +2501,14 @@ function showHoleComplete() {
   }
 
   holeCompleteScreen.classList.remove('hidden');
+  trackHoleCompleted({
+    holeId: currentCourse.id,
+    holeName: currentCourse.name,
+    par: currentCourse.par,
+    strokes: strokesThisHole,
+    passed: !overPar,
+    gameMode: 'solo',
+  });
 }
 
 function showRoundComplete() {
@@ -2428,6 +2546,12 @@ function showRoundComplete() {
     }).join('');
 
     roundCompleteScreen.classList.remove('hidden');
+    trackRoundCompleted({
+      gameMode: 'vs',
+      totalStrokes: playerTotal,
+      pirateTotal,
+      result: margin > 0 ? 'win' : margin < 0 ? 'loss' : 'tie',
+    });
     return;
   }
 
@@ -2481,6 +2605,11 @@ function showRoundComplete() {
   }).join('');
 
   roundCompleteScreen.classList.remove('hidden');
+  trackRoundCompleted({
+    gameMode: 'solo',
+    totalStrokes: total,
+    vsPar: diff,
+  });
 }
 
 function openHolesModal() {
@@ -2543,7 +2672,7 @@ function openHolesModal() {
 // ============================================================
 btnContinue.addEventListener('click', () => {
   const resumeIdx = saveData.inProgress?.currentHoleIdx ?? currentHoleIdx;
-  startPlaying(resumeIdx);
+  startPlaying(resumeIdx, { isContinue: true });
 });
 
 btnPlay.addEventListener('click', () => {
@@ -2635,6 +2764,7 @@ function openDownloadModal() {
 
   btnDownloadInstall.classList.toggle('hidden', !deferredInstallPrompt);
   downloadModal.classList.remove('hidden');
+  trackInstallPromptOpened({ platform });
 }
 
 function closeDownloadModal() {
@@ -2653,6 +2783,7 @@ btnDownloadInstall?.addEventListener('click', async () => {
   try {
     const choice = await deferredInstallPrompt.userChoice;
     if (choice?.outcome === 'accepted') {
+      trackAppInstalled({ platform: detectInstallPlatform() });
       btnDownloadApp?.classList.add('hidden');
       closeDownloadModal();
     }
@@ -2713,7 +2844,7 @@ btnNextHole.addEventListener('click', () => {
 });
 
 btnReplayHole.addEventListener('click', () => {
-  startPlaying(currentHoleIdx);
+  startPlaying(currentHoleIdx, { isReplay: true });
 });
 
 const GAME_SHARE_URL = 'https://pixelfilm44.github.io/FingerGolf/';
@@ -2758,6 +2889,11 @@ btnShareHole?.addEventListener('click', async () => {
   }
 
   const platform = detectInstallPlatform();
+  trackGameShared({
+    holeId: currentCourse.id,
+    strokes: strokesThisHole,
+    platform,
+  });
   const isMobile = platform === 'ios' || platform === 'android';
   if (!isMobile) return;
 
@@ -2867,7 +3003,12 @@ btnUnlockSave.addEventListener('click', () => {
 document.getElementById('btn-restart').addEventListener('click', () => {
   if (mode !== 'playing') return;
   audio.vibrate(8);
-  loadHole(currentHoleIdx, false);
+  trackHoleRestarted({
+    holeId: currentCourse.id,
+    strokes: strokesThisHole,
+    gameMode,
+  });
+  loadHole(currentHoleIdx, false, { isReplay: true });
 });
 
 document.getElementById('btn-sound').addEventListener('click', () => {
@@ -2970,6 +3111,10 @@ window.addEventListener('resize', () => {
 // ============================================================
 const hasSavedRound = restoreRoundProgress();
 loadHole(hasSavedRound ? currentHoleIdx : 0, true);
+initAnalytics({
+  hasSavedRound,
+  maxUnlockedHole: getMaxUnlockedHoleIdx() + 1,
+});
 updateBestBanner();
 updateTitleButtons();
 
@@ -3318,7 +3463,7 @@ function animate(now) {
   swipe.update(
     realTime,
     physics.pos,
-    physics.state === 'ready' &&
+    (gameMode === 'vs' ? physics.state === 'ready' : physics.canAim(swipe.isAiming)) &&
       !lightningRestartPending &&
       lightningIntroTimer <= 0 &&
       !(gameMode === 'vs' && (vsTurn !== 'player' || vsPhase !== 'playerAim')),
@@ -3355,6 +3500,35 @@ function animate(now) {
       currentCourse.tee.y + 0.2 + (spot.y + 0.85 - (currentCourse.tee.y + 0.2)) * smoothPan,
       currentCourse.tee.z + (spot.z - currentCourse.tee.z) * smoothPan
     );
+  } else if (holeIntroPan) {
+    const canAdvancePan =
+      mode === 'playing' &&
+      !isPaused &&
+      !isParOrDieOpen &&
+      !isInstructionsOpen &&
+      holesModal.classList.contains('hidden');
+    if (canAdvancePan) {
+      holeIntroPan.elapsed += realDt;
+    }
+    const scale = portraitDistanceScale();
+    const { elapsed, holdDuration, twistDuration } = holeIntroPan;
+    if (elapsed <= holdDuration) {
+      camState.targetYaw = holeIntroPan.startYaw;
+      camState.targetPitch = holeIntroPan.startPitch;
+      camState.targetDistance = holeIntroPan.startDistance * scale;
+      camState.targetLook.copy(holeIntroPan.startLook);
+    } else {
+      const t = Math.min(1, (elapsed - holdDuration) / Math.max(0.01, twistDuration));
+      const s = t * t * (3 - 2 * t);
+      camState.targetYaw = holeIntroPan.startYaw + (holeIntroPan.endYaw - holeIntroPan.startYaw) * s;
+      camState.targetPitch = holeIntroPan.startPitch + (holeIntroPan.endPitch - holeIntroPan.startPitch) * s;
+      camState.targetDistance =
+        (holeIntroPan.startDistance + (holeIntroPan.endDistance - holeIntroPan.startDistance) * s) * scale;
+      camState.targetLook.lerpVectors(holeIntroPan.startLook, holeIntroPan.endLook, s);
+      if (t >= 1) {
+        holeIntroPan = null;
+      }
+    }
   } else if (camFocusPhys.isSlowMo) {
     // Dramatic low-angle zoom between ball and cup!
     camState.targetLook.set(
@@ -3455,6 +3629,7 @@ window.__fingerGolf = {
       totals: computeVsTotals(),
     },
   }),
+  getAnalyticsStats: () => getAnalyticsSessionStats(),
   loadHole: (idx) => startPlaying(idx, { allowLocked: true }),
   startVsMode: (idx = 0, showVsIntro = false) => startVsMode(idx, { showVsIntro }),
   armBall: (type) => armSpecialBall(type),

@@ -2131,6 +2131,20 @@ export function createMiniPirate(variant = 0) {
   shadow.position.y = 0.014;
   group.add(shadow);
 
+  // Pulsing ground warning ring shown during the grab wind-up telegraph
+  const warnRingMat = new THREE.MeshBasicMaterial({
+    color: '#ffd43b',
+    transparent: true,
+    opacity: 0.85,
+    side: THREE.DoubleSide,
+    depthWrite: false,
+  });
+  const warnRing = new THREE.Mesh(new THREE.RingGeometry(0.38, 0.52, 24), warnRingMat);
+  warnRing.rotation.x = -Math.PI / 2;
+  warnRing.position.y = 0.028;
+  warnRing.visible = false;
+  group.add(warnRing);
+
   // Stubby waddling boots
   const footGeo = new THREE.SphereGeometry(0.1, 10, 8);
   footGeo.scale(1.0, 0.65, 1.35);
@@ -2225,6 +2239,7 @@ export function createMiniPirate(variant = 0) {
     if (removed) return;
 
     if (state.state === 'knocked') {
+      warnRing.visible = false;
       knockedElapsed += dt;
       // Comedic tip-over backwards + brief pause, then shrink out and remove from scene
       const fallU = Math.min(1, knockedElapsed / 0.24);
@@ -2251,14 +2266,30 @@ export function createMiniPirate(variant = 0) {
     const waddleFreq = state.chasing ? 11.5 : 6.5;
     const waddle = moving ? Math.sin(realTime * waddleFreq + variant * 1.7) : 0;
 
+    const windup = state.grabWindup || 0;
     if (state.throwAnim > 0) {
+      warnRing.visible = false;
       const fling = Math.sin((state.throwAnim / 0.55) * Math.PI);
       bodyPivot.position.y = fling * 0.22;
       bodyPivot.rotation.z = 0;
       bodyPivot.rotation.x = -fling * 0.28;
       leftArm.position.y = 0.38 + fling * 0.22;
       rightArm.position.y = 0.38 + fling * 0.22;
+    } else if (windup > 0) {
+      const frac = Math.min(1, windup / (state.grabWindupMax || 0.62));
+      warnRing.visible = true;
+      warnRing.scale.setScalar(0.85 + frac * 0.55 + Math.sin(realTime * 28) * 0.06);
+      warnRingMat.color.set(frac > 0.5 ? '#ff3b30' : '#ffd43b');
+      warnRingMat.opacity = 0.65 + 0.3 * Math.abs(Math.sin(realTime * 22));
+      bodyPivot.position.y = -0.05 * frac;
+      bodyPivot.rotation.x = -0.26 * frac;
+      bodyPivot.rotation.z = Math.sin(realTime * 42) * 0.14;
+      leftFoot.position.z = 0.04;
+      rightFoot.position.z = 0.04;
+      leftArm.position.y = 0.38 + 0.24 * frac;
+      rightArm.position.y = 0.38 + 0.24 * frac;
     } else {
+      warnRing.visible = false;
       bodyPivot.position.y = Math.abs(waddle) * 0.065;
       bodyPivot.rotation.z = waddle * 0.14;
       bodyPivot.rotation.x = state.chasing ? 0.12 : 0;

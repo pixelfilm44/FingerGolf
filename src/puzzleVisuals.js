@@ -797,11 +797,12 @@ export function buildPuzzleVisuals(course, mats) {
     }
   };
 
-  const openGate = (id) => {
+  const openGate = (id, shatter = false) => {
     const ref = gateRefs.get(id);
     if (!ref) return;
     ref.open = true;
-    if (ref.isCracked) {
+    if (ref.isCracked || shatter) {
+      ref.shattered = true;
       ref.group.visible = false;
     } else if (ref.def.kind === 'bridge') {
       ref.group.visible = true;
@@ -875,7 +876,7 @@ export function buildPuzzleVisuals(course, mats) {
 
     // Animate barriers lowering smoothly into the floor
     for (const ref of gateRefs.values()) {
-      if (ref.open && !ref.isCracked && ref.def.kind !== 'bridge' && ref.anim < 1) {
+      if (ref.open && !ref.isCracked && !ref.shattered && ref.def.kind !== 'bridge' && ref.anim < 1) {
         ref.anim = Math.min(1, ref.anim + dt * 2.4);
         ref.group.position.y = ref.baseY - ref.anim * (ref.h + 0.15);
         if (ref.anim >= 1) ref.group.visible = false;

@@ -827,6 +827,13 @@ export const COURSES = [
     tee: { x: -3.6, y: 0, z: 4.5 },
     cup: { x: -2.4, y: 0.75, z: -4.1, radius: 0.36 },
     camera: { yaw: 0.28, pitch: 0.74, distance: 17.6, target: [0.4, 0.4, 0.2] },
+    cameraIntro: {
+      holdDuration: 1.0,
+      twistDuration: 1.55,
+      endYaw: -1.48,
+      endPitch: 0.62,
+      endDistance: 14.5,
+    },
     island: { cx: 0.4, cz: 0.2, rx: 7.4, rz: 8.4, baseY: -0.22 },
     surfaces: [
       { type: 'green', x: -3.6, z: 4.5, w: 3.4, d: 3.6, y0: 0, y1: 0 },
