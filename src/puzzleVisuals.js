@@ -71,6 +71,72 @@ function buildFloorSwitch(n) {
   return { group, plate, plateMat, ring, activated: false };
 }
 
+function buildClockWheel(n, mats) {
+  const group = new THREE.Group();
+  group.position.set(n.x, n.y ?? 0, n.z);
+  const r = n.r ?? 0.62;
+  const color = n.color || '#f59e0b';
+
+  // Flush dark iron base ring
+  const base = new THREE.Mesh(
+    new THREE.CylinderGeometry(r * 1.05, r * 1.12, 0.05, 16),
+    mats.castIron || new THREE.MeshStandardMaterial({ color: '#2e333a', roughness: 0.55, metalness: 0.72 })
+  );
+  base.position.y = 0.025;
+  base.receiveShadow = true;
+  group.add(base);
+
+  // Rotating brass cogwheel
+  const wheelPivot = new THREE.Group();
+  wheelPivot.position.y = 0.075;
+  const brassMat = mats.brass || new THREE.MeshStandardMaterial({ color: '#d4a246', roughness: 0.28, metalness: 0.82 });
+
+  const rim = new THREE.Mesh(new THREE.TorusGeometry(r * 0.72, 0.075, 8, 20), brassMat);
+  rim.rotation.x = Math.PI / 2;
+  wheelPivot.add(rim);
+
+  for (let i = 0; i < 4; i++) {
+    const spoke = new THREE.Mesh(new THREE.BoxGeometry(r * 1.44, 0.055, 0.085), brassMat);
+    spoke.rotation.y = (i / 4) * Math.PI;
+    wheelPivot.add(spoke);
+  }
+  for (let i = 0; i < 10; i++) {
+    const a = (i / 10) * Math.PI * 2;
+    const tooth = new THREE.Mesh(new THREE.BoxGeometry(0.13, 0.06, 0.16), brassMat);
+    tooth.position.set(Math.sin(a) * r * 0.88, 0, Math.cos(a) * r * 0.88);
+    tooth.rotation.y = a;
+    wheelPivot.add(tooth);
+  }
+  group.add(wheelPivot);
+
+  // Colored glowing jewel hub
+  const gemMat = new THREE.MeshStandardMaterial({
+    color,
+    emissive: color,
+    emissiveIntensity: 1.05,
+    roughness: 0.18,
+    metalness: 0.35,
+  });
+  const gem = new THREE.Mesh(new THREE.CylinderGeometry(r * 0.34, r * 0.38, 0.12, 12), gemMat);
+  gem.position.y = 0.11;
+  group.add(gem);
+
+  // Outer glowing indicator ring
+  const ringMat = new THREE.MeshBasicMaterial({
+    color,
+    transparent: true,
+    opacity: 0.72,
+    side: THREE.DoubleSide,
+    depthWrite: false,
+  });
+  const ring = new THREE.Mesh(new THREE.RingGeometry(r * 1.02, r * 1.18, 24), ringMat);
+  ring.rotation.x = -Math.PI / 2;
+  ring.position.y = 0.018;
+  group.add(ring);
+
+  return { group, wheelPivot, gemMat, ringMat, curAngle: 0, targetAngle: 0, pulse: 0 };
+}
+
 function buildFuseKeg(n, mats) {
   const group = new THREE.Group();
   group.position.set(n.x, n.y ?? 0, n.z);
@@ -568,9 +634,10 @@ function buildPuzzleGate(g, mats) {
   const isCracked = g.kind === 'crackedWall';
   const bodyMat = new THREE.MeshStandardMaterial({
     color: isCracked ? '#57534e' : g.color || '#334155',
-    emissive: isCracked ? '#7c2d12' : '#0ea5e9',
-    emissiveIntensity: isCracked ? 0.35 : 0.28,
-    roughness: 0.78,
+    emissive: isCracked ? '#7c2d12' : g.color || '#0ea5e9',
+    emissiveIntensity: isCracked ? 0.35 : g.color ? 0.65 : 0.28,
+    roughness: g.color ? 0.38 : 0.78,
+    metalness: g.color ? 0.45 : 0.1,
     flatShading: true,
   });
 
@@ -699,6 +766,12 @@ export function buildPuzzleVisuals(course, mats) {
   if (course.puzzleGates) {
     for (const g of course.puzzleGates) {
       const ref = buildPuzzleGate(g, mats);
+      if (g.openInitially && !ref.isCracked && g.kind !== 'bridge') {
+        ref.open = true;
+        ref.anim = 1;
+        ref.group.position.y = ref.baseY - (ref.h + 0.15);
+        ref.group.visible = false;
+      }
       root.add(ref.group);
       gateRefs.set(g.id, ref);
     }
@@ -708,6 +781,7 @@ export function buildPuzzleVisuals(course, mats) {
     for (const n of course.puzzleNodes) {
       let ref = null;
       if (n.kind === 'floorSwitch') ref = buildFloorSwitch(n);
+      else if (n.kind === 'clockWheel') ref = buildClockWheel(n, mats);
       else if (n.kind === 'fuseKeg') ref = buildFuseKeg(n, mats);
       else if (n.kind === 'crystalSwitch') ref = buildCrystalSwitch(n, mats);
       else if (n.kind === 'brazier') ref = buildBrazier(n, mats);
@@ -809,6 +883,24 @@ export function buildPuzzleVisuals(course, mats) {
     }
   };
 
+  const setGateOpen = (id, isOpen) => {
+    const ref = gateRefs.get(id);
+    if (!ref || ref.shattered) return;
+    ref.open = Boolean(isOpen);
+    if (ref.def.kind === 'bridge') {
+      ref.group.visible = ref.open;
+    } else if (!ref.open) {
+      ref.group.visible = true;
+    }
+  };
+
+  const turnClockWheel = (index) => {
+    const ref = nodeRefs[index];
+    if (!ref || ref.kind !== 'clockWheel') return;
+    ref.targetAngle += Math.PI * 0.5;
+    ref.pulse = 1.0;
+  };
+
   const unsealCup = () => {
     if (cupSealRef) {
       cupSealRef.sealed = false;
@@ -871,15 +963,28 @@ export function buildPuzzleVisuals(course, mats) {
         ref.crystal.rotation.y = realTime * 2.4 + i;
         ref.crystal.position.y = 0.55 + Math.sin(realTime * 3.2 + i) * 0.08;
         ref.halo.rotation.z = realTime * 1.8;
+      } else if (ref.kind === 'clockWheel') {
+        ref.curAngle += (ref.targetAngle - ref.curAngle) * Math.min(1, dt * 8.5);
+        ref.wheelPivot.rotation.y = ref.curAngle;
+        if (ref.pulse > 0.01) {
+          ref.pulse = Math.max(0, ref.pulse - dt * 2.4);
+        }
+        ref.gemMat.emissiveIntensity = 0.95 + Math.sin(realTime * 4 + i) * 0.2 + ref.pulse * 1.4;
+        ref.ringMat.opacity = 0.52 + Math.sin(realTime * 3.6 + i) * 0.18 + ref.pulse * 0.28;
       }
     }
 
-    // Animate barriers lowering smoothly into the floor
+    // Animate barriers smoothly lowering (open) or rising back up (closed)
     for (const ref of gateRefs.values()) {
-      if (ref.open && !ref.isCracked && !ref.shattered && ref.def.kind !== 'bridge' && ref.anim < 1) {
-        ref.anim = Math.min(1, ref.anim + dt * 2.4);
+      if (ref.isCracked || ref.shattered || ref.def.kind === 'bridge') continue;
+      if (ref.open && ref.anim < 1) {
+        ref.anim = Math.min(1, ref.anim + dt * 2.8);
         ref.group.position.y = ref.baseY - ref.anim * (ref.h + 0.15);
         if (ref.anim >= 1) ref.group.visible = false;
+      } else if (!ref.open && ref.anim > 0) {
+        ref.group.visible = true;
+        ref.anim = Math.max(0, ref.anim - dt * 2.8);
+        ref.group.position.y = ref.baseY - ref.anim * (ref.h + 0.15);
       }
     }
 
@@ -974,6 +1079,8 @@ export function buildPuzzleVisuals(course, mats) {
     resetBells,
     setCrystalState,
     openGate,
+    setGateOpen,
+    turnClockWheel,
     unsealCup,
     markSolved,
     syncFromPhysics,

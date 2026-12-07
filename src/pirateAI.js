@@ -53,14 +53,58 @@ const TAUNTS = {
     cannon: 'Capt. Blackputt loads a Cannon Ball!',
     magic: 'Capt. Blackputt invokes a Magic Ball!',
     wing: 'Capt. Blackputt spreads a Wing Ball!',
+    light: 'Capt. Blackputt ignites a Light Ball!',
   },
 };
 
-export function getPirateTaunt(event, extra = null) {
-  if (event === 'pirateSpecial' && extra && TAUNTS.pirateSpecial[extra]) {
-    return TAUNTS.pirateSpecial[extra];
+const STEAMPUNK_TAUNTS = {
+  playerHitPirate: [
+    'By my brass gears! You bumped my ball!',
+    'Mind the clockwork, amateur!',
+    'Trying to jam my mechanism, eh?!',
+  ],
+  pirateHitPlayer: [
+    'Full steam ahead! Out of my way!',
+    'Precision brass deflection!',
+    'Consider yourself steamrolled!',
+  ],
+  playerKnockedPirateOOB: [
+    'Blast! Recalibrating back at the tee!',
+    'My springs! You knocked me off the gantry!',
+  ],
+  pirateKnockedPlayerOOB: [
+    'Down the aether canal with you!',
+    'Back to the starting platform!',
+  ],
+  playerSunkPirate: [
+    'Splendid assist! Right into the brass cup!',
+    'Thank you kindly for the clockwork tap-in!',
+  ],
+  pirateSunkPlayer: [
+    'Drats! A miscalculation in your favor!',
+  ],
+  pirateBirdie: [
+    'Like clockwork! Baron Gearputt strikes!',
+    'Pure Victorian engineering!',
+  ],
+  pirateCap: [
+    'Confounded pistons! Taking the +3 cap...',
+  ],
+  pirateSpecial: {
+    curve: 'Baron Gearputt loads a Curve Ball!',
+    cannon: 'Baron Gearputt loads a Cannon Ball!',
+    magic: 'Baron Gearputt invokes a Magic Ball!',
+    wing: 'Baron Gearputt deploys a Wing Ball!',
+    light: 'Baron Gearputt ignites a Light Ball!',
+  },
+};
+
+export function getPirateTaunt(event, extra = null, realmId = 'pirate') {
+  const bank = realmId === 'steampunk' ? STEAMPUNK_TAUNTS : TAUNTS;
+  if (event === 'pirateSpecial' && extra && bank.pirateSpecial[extra]) {
+    return bank.pirateSpecial[extra];
   }
-  const list = TAUNTS[event];
+  const list = bank[event];
   if (!Array.isArray(list) || list.length === 0) return '';
   return list[Math.floor(Math.random() * list.length)];
 }

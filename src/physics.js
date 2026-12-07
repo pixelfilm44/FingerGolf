@@ -57,7 +57,7 @@ export function queryGround(course, x, y, z, openGateIds = null) {
   let bestPriority = -1;
 
   const priorityOf = (type) => {
-    if (type === 'boost') return 4;
+    if (type === 'boost' || type === 'conveyor') return 4;
     if (type === 'sand' || type === 'fast') return 3;
     if (type === 'wood' || type === 'green') return 2;
     if (type === 'water') return 1;
@@ -155,7 +155,66 @@ export function evalMoverState(m, t) {
     const bobVy = sinT * armLen * dTheta;
     return { theta, dTheta, bobX, bobY, bobZ, bobVx, bobVy, bobVz };
   }
+  if (m.kind === 'gear') {
+    const angle = t * (m.omega ?? 1.2) + (m.phase || 0);
+    return { angle, omega: m.omega ?? 1.2 };
+  }
+  if (m.kind === 'piston') {
+    // Periodic spring-loaded piston: brief rest -> rapid punch out -> hold -> smooth retract
+    const period = (Math.PI * 2) / Math.max(0.2, m.freq ?? 1.8);
+    const raw = ((t + (m.phase || 0) / Math.max(0.2, m.freq ?? 1.8)) % period + period) % period;
+    const u = raw / period; // 0..1
+    let ext = 0;
+    let dExt = 0;
+    let punching = false;
+    if (u < 0.30) {
+      ext = 0;
+      dExt = 0;
+    } else if (u < 0.42) {
+      // Rapid spring punch out!
+      const p = (u - 0.30) / 0.12;
+      ext = p * p * (3 - 2 * p);
+      dExt = (6 * p * (1 - p)) / (0.12 * period);
+      punching = true;
+    } else if (u < 0.68) {
+      ext = 1;
+      dExt = 0;
+    } else {
+      // Smooth hydraulic retraction
+      const p = (u - 0.68) / 0.32;
+      ext = 1 - p;
+      dExt = -1 / (0.32 * period);
+    }
+    const len = m.strokeLen ?? 2.4;
+    const dx = m.dirX ?? 1;
+    const dz = m.dirZ ?? 0;
+    const cx = m.x + dx * len * ext;
+    const cz = m.z + dz * len * ext;
+    const vx = dx * len * dExt;
+    const vz = dz * len * dExt;
+    return { cx, cz, vx, vz, ext, punching };
+  }
   return {};
+}
+
+/** Evaluate timed steam vent geyser state at time t */
+export function evalSteamVentState(v, t) {
+  const period = (Math.PI * 2) / Math.max(0.2, v.freq ?? 1.5);
+  const offset = (v.phase || 0) / Math.max(0.2, v.freq ?? 1.5);
+  const u = (((t + offset) % period) + period) % period / period; // 0..1
+  const duty = Math.max(0.15, Math.min(0.65, v.duty ?? 0.4));
+  const warnStart = 1 - duty - 0.22;
+  const eruptStart = 1 - duty;
+  if (u >= eruptStart) {
+    const p = (u - eruptStart) / duty;
+    const env = Math.sin(Math.min(1, p) * Math.PI);
+    return { state: 'erupting', intensity: 0.4 + 0.6 * env };
+  }
+  if (u >= warnStart) {
+    const p = (u - warnStart) / 0.22;
+    return { state: 'warning', intensity: p };
+  }
+  return { state: 'idle', intensity: 0 };
 }
 
 export class GolfPhysics {
@@ -182,7 +241,9 @@ export class GolfPhysics {
     this.slowMoFactor = 1.0;
     this.isSlowMo = false;
     this.currentStroke = 0;
-    this.activeBallType = 'standard'; // 'standard' | 'curve' | 'cannon' | 'magic' | 'wing'
+    this.activeBallType = 'standard';
+    this.tubeCooldown = 0;
+    this.steamVentCooldown = 0; // 'standard' | 'curve' | 'cannon' | 'magic' | 'wing'
     this.openedChests = new Set();
     this.hiddenChests = new Set();
     this.wingCruiseY = BALL_RADIUS;
@@ -224,6 +285,10 @@ export class GolfPhysics {
     this.wasKnockedByOpponent = false;
     this.isHiddenOnTee = false;
     this.ballCollideCooldown = 0;
+    this.tubeCooldown = 0;
+    this.steamVentCooldown = 0;
+    this.wheelCooldowns = new Map();
+    this.wheelInside = new Set();
   }
 
   clearMechanismTracking() {
@@ -242,6 +307,10 @@ export class GolfPhysics {
     this.wasKnockedByOpponent = false;
     this.isHiddenOnTee = false;
     this.ballCollideCooldown = 0;
+    this.tubeCooldown = 0;
+    this.steamVentCooldown = 0;
+    this.wheelCooldowns = new Map();
+    this.wheelInside = new Set();
   }
 
   loadCourse(course, openedChestIndices = new Set()) {
@@ -264,6 +333,10 @@ export class GolfPhysics {
     this.isSlowMo = false;
     this.currentStroke = 0;
     this.activeBallType = 'standard';
+    this.tubeCooldown = 0;
+    this.steamVentCooldown = 0;
+    this.wheelCooldowns.clear();
+    this.wheelInside.clear();
     this.openedChests = new Set(openedChestIndices);
     this.hiddenChests = new Set();
     this.wingCruiseY = course.tee.y + BALL_RADIUS;
@@ -407,6 +480,8 @@ export class GolfPhysics {
     this.vel.set(0, 0, 0);
     this.spinY = 0;
     this.activeBallType = 'standard';
+    this.tubeCooldown = 0;
+    this.steamVentCooldown = 0;
     this.ballElement = null;
     this.fireStrokesRemaining = 0;
     this.grounded = true;
@@ -426,6 +501,8 @@ export class GolfPhysics {
     this.vel.set(0, 0, 0);
     this.spinY = 0;
     this.activeBallType = 'standard';
+    this.tubeCooldown = 0;
+    this.steamVentCooldown = 0;
     this.grounded = true;
     this.state = 'ready';
     this.restTimer = 0;
@@ -445,6 +522,8 @@ export class GolfPhysics {
     this.vel.set(0, 0, 0);
     this.spinY = 0;
     this.activeBallType = 'standard';
+    this.tubeCooldown = 0;
+    this.steamVentCooldown = 0;
     this.ballElement = null;
     this.fireStrokesRemaining = 0;
     this.grounded = true;
@@ -565,9 +644,17 @@ export class GolfPhysics {
     if (this.cupRattleCooldown > 0) this.cupRattleCooldown -= dt;
     if (this.crystalCooldown > 0) this.crystalCooldown -= dt;
     if (this.bellCooldown > 0) this.bellCooldown -= dt;
+    if (this.wheelCooldowns.size > 0) {
+      for (const [k, v] of this.wheelCooldowns.entries()) {
+        if (v - dt <= 0) this.wheelCooldowns.delete(k);
+        else this.wheelCooldowns.set(k, v - dt);
+      }
+    }
 
     if (this.state === 'ready') {
+      if (this.steamVentCooldown > 0) this.steamVentCooldown = Math.max(0, this.steamVentCooldown - dt);
       const moverInfo = this.resolveMovers(dt);
+      this.resolveSteamVents(dt);
       const wallHit = moverInfo.hitCount > 0 ? this.resolveWalls() : false;
       if (this.evaluateMechanismStuck(dt, moverInfo, wallHit, false)) return;
       return;
@@ -702,6 +789,8 @@ export class GolfPhysics {
           this.vel.set(0, 0, 0);
           this.spinY = 0;
           this.activeBallType = 'standard';
+    this.tubeCooldown = 0;
+    this.steamVentCooldown = 0;
           this.cb.onHoleSunk?.({ wasKnocked });
           return;
         }
@@ -800,6 +889,16 @@ export class GolfPhysics {
               const slopeProj = -(bx * ground.nx + bz * ground.nz) / Math.max(0.2, ground.ny);
               this.vel.y += Math.max(0, slopeProj) * force * 0.95 * dt;
             }
+          } else if (ground.surf.type === 'conveyor') {
+            friction = 0.42;
+            linearDrag = 0.12;
+            const [cx, cz] = ground.surf.conveyorDir || [0, -1];
+            const reversed = ground.surf.reversibleId && this.openGates.has(ground.surf.reversibleId);
+            const sign = reversed ? -1 : 1;
+            const spd = ground.surf.conveyorSpeed || 6.0;
+            this.vel.x += cx * sign * spd * 4.2 * dt;
+            this.vel.z += cz * sign * spd * 4.2 * dt;
+            this.restTimer = 0;
           } else if (rain > 0) {
             // Wet rainy turf is noticeably slipperier!
             friction *= 1 - rain * 0.44;
@@ -865,8 +964,14 @@ export class GolfPhysics {
       this.lastBarrierHitTime = this.courseTime;
     }
 
-    // 9. Animated mechanisms (gates, windmills, turnstiles, pendulums)
+    // 9. Animated mechanisms (gates, windmills, turnstiles, pendulums, gears, pistons)
     const moverInfo = this.resolveMovers(dt);
+
+    // 9a. Steampunk Steam Vent Geysers & Pneumatic Brass Tubes
+    if (this.tubeCooldown > 0) this.tubeCooldown = Math.max(0, this.tubeCooldown - dt);
+    if (this.steamVentCooldown > 0) this.steamVentCooldown = Math.max(0, this.steamVentCooldown - dt);
+    this.resolveSteamVents(dt);
+    this.resolveTubes();
 
     // 9b. Check if ball is pinched, wedged, or stuck oscillating in a mechanism!
     if (this.evaluateMechanismStuck(dt, moverInfo, hitWall, hitBumper)) {
@@ -910,6 +1015,8 @@ export class GolfPhysics {
         this.vel.set(0, 0, 0);
         this.spinY = 0;
         this.activeBallType = 'standard';
+    this.tubeCooldown = 0;
+    this.steamVentCooldown = 0;
         if (this.ballElement === 'fire') {
           if (this.fireStrokesRemaining <= 0) {
             this.ballElement = null;
@@ -1100,6 +1207,9 @@ export class GolfPhysics {
         anyHit = true;
         if (hit.impactSpeed > 0.05) {
           this.cb.onWallHit?.(hit.impactSpeed, Boolean(w.bouncy), this.pos.clone());
+          if (w.hidden) {
+            this.cb.onHiddenWallHit?.(i, this.pos.clone(), hit.impactSpeed);
+          }
         }
       }
     }
@@ -1198,10 +1308,36 @@ export class GolfPhysics {
       const nodePos = new THREE.Vector3(n.x, ny + 0.35, n.z);
 
       if (n.kind === 'floorSwitch') {
-        if (!this.activatedNodes.has(i) && dist < triggerDist) {
+        const switchCenterDist = Math.max(0.24, baseR * 0.48);
+        if (!this.activatedNodes.has(i) && dist < switchCenterDist) {
           this.activatedNodes.add(i);
           this.cb.onPuzzleNode?.(i, n, nodePos, { type: 'floorSwitch' });
-          this.checkGroupComplete(n.group, 'floorSwitch', n.action, nodePos);
+          if (n.group) {
+            this.checkGroupComplete(n.group, 'floorSwitch', n.action, nodePos);
+          } else if (n.action) {
+            this.triggerPuzzleAction(n.action, nodePos);
+          }
+        }
+      } else if (n.kind === 'clockWheel') {
+        const wheelCenterDist = Math.max(0.24, baseR * 0.44);
+        const wheelExitDist = Math.max(0.36, baseR * 0.66);
+        if (dist >= wheelExitDist) {
+          this.wheelInside.delete(i);
+        } else if (dist < wheelCenterDist && !this.wheelInside.has(i) && !this.wheelCooldowns.has(i)) {
+          this.wheelInside.add(i);
+          this.wheelCooldowns.set(i, 0.45);
+          const opened = [];
+          const closed = [];
+          for (const gid of n.toggleGateIds || []) {
+            if (this.openGates.has(gid)) {
+              this.openGates.delete(gid);
+              closed.push(gid);
+            } else {
+              this.openGates.add(gid);
+              opened.push(gid);
+            }
+          }
+          this.cb.onClockWheelTurn?.(i, n, nodePos, { opened, closed });
         }
       } else if (n.kind === 'fuseKeg') {
         if (this.activatedNodes.has(i)) continue;
@@ -1897,10 +2033,157 @@ export class GolfPhysics {
             this.cb.onWallHit?.(Math.abs(relVn), false, this.pos.clone());
           }
         }
+      } else if (m.kind === 'gear') {
+        // Rotating floor gear carries grounded ball strongly along its teeth + raised center hub deflects straight shots
+        if (Math.abs(this.pos.y - (m.y + BALL_RADIUS)) < 0.28) {
+          const gdx = this.pos.x - m.x;
+          const gdz = this.pos.z - m.z;
+          const gDist = Math.hypot(gdx, gdz);
+          const hubMin = 0.24 + BALL_RADIUS;
+          if (gDist < hubMin && gDist > 0.0001) {
+            const nx = gdx / gDist;
+            const nz = gdz / gDist;
+            this.pos.x = m.x + nx * hubMin;
+            this.pos.z = m.z + nz * hubMin;
+            const vn = this.vel.x * nx + this.vel.z * nz;
+            if (vn < 0) {
+              this.vel.x -= 1.85 * vn * nx;
+              this.vel.z -= 1.85 * vn * nz;
+              this.cb.onWallHit?.(Math.abs(vn), false, this.pos.clone());
+            }
+          } else if (gDist < (m.r ?? 1.45) && gDist >= hubMin) {
+            const omega = st.omega ?? 2.4;
+            // Tangential velocity for Y-axis rotation: vx = omega * dz, vz = -omega * dx
+            const targetVx = omega * gdz * 1.45;
+            const targetVz = -omega * gdx * 1.45;
+            const grip = 7.8 * dt;
+            this.vel.x += (targetVx - this.vel.x * 0.15) * grip;
+            this.vel.z += (targetVz - this.vel.z * 0.15) * grip;
+            if (Math.hypot(targetVx, targetVz) > 0.35) {
+              this.restTimer = 0;
+              if (this.state === 'ready') this.state = 'moving';
+            }
+          }
+        }
+      } else if (m.kind === 'piston') {
+        if (this.pos.y < m.y - 0.1 || this.pos.y > m.y + (m.h ?? 0.54) + BALL_RADIUS) continue;
+        const halfW = (m.w ?? 0.65) * 0.5;
+        const halfD = (m.d ?? 0.72) * 0.5;
+        const closestX = Math.max(st.cx - halfW, Math.min(this.pos.x, st.cx + halfW));
+        const closestZ = Math.max(st.cz - halfD, Math.min(this.pos.z, st.cz + halfD));
+        const dx = this.pos.x - closestX;
+        const dz = this.pos.z - closestZ;
+        const dist = Math.hypot(dx, dz);
+        if (dist < BALL_RADIUS) {
+          if (isCannon) {
+            this.destroyedMovers.add(i);
+            this.vel.x *= 0.95;
+            this.vel.z *= 0.95;
+            this.cb.onCannonSmash?.('piston', i, new THREE.Vector3(st.cx, m.y + 0.3, st.cz));
+            continue;
+          }
+          hitCount++;
+          if (dist < BALL_RADIUS * 0.35) {
+            deepPenetration = true;
+          }
+          let nx = m.dirX ?? 1;
+          let nz = m.dirZ ?? 0;
+          if (dist > 0.0001) {
+            nx = dx / dist;
+            nz = dz / dist;
+            this.pos.x = closestX + nx * BALL_RADIUS;
+            this.pos.z = closestZ + nz * BALL_RADIUS;
+          } else {
+            this.pos.x += nx * BALL_RADIUS;
+            this.pos.z += nz * BALL_RADIUS;
+          }
+          const relVn = (this.vel.x - st.vx) * nx + (this.vel.z - st.vz) * nz;
+          pushX += st.vx + nx * 3.0;
+          pushZ += st.vz + nz * 3.0;
+          if (relVn < 0 || st.punching) {
+            if (st.punching) {
+              const kick = m.kickForce ?? 11.5;
+              this.vel.x = (m.dirX ?? 1) * kick + this.vel.x * 0.25;
+              this.vel.z = (m.dirZ ?? 0) * kick + this.vel.z * 0.25;
+              this.pos.y = Math.max(this.pos.y, m.y + BALL_RADIUS + 0.06);
+              this.vel.y = Math.max(this.vel.y, 3.4);
+              this.grounded = false;
+            } else {
+              this.vel.x -= 1.9 * relVn * nx;
+              this.vel.z -= 1.9 * relVn * nz;
+            }
+            if (this.state === 'ready') {
+              this.state = 'moving';
+              this.unpromptedMoverBumps += 1;
+            }
+            this.cb.onWallHit?.(Math.max(Math.abs(relVn), st.punching ? 8.5 : 1.0), st.punching, this.pos.clone());
+          }
+        }
       }
     }
 
     return { hitCount, deepPenetration, pushX, pushZ };
+  }
+
+  resolveSteamVents(dt) {
+    const vents = this.course.steamVents;
+    if (!vents || vents.length === 0) return;
+    for (let i = 0; i < vents.length; i++) {
+      const v = vents[i];
+      if (v.offGateId && this.openGates.has(v.offGateId)) continue;
+      const st = evalSteamVentState(v, this.courseTime);
+      if (st.state !== 'erupting') continue;
+      if (this.pos.y < v.y - 0.2 || this.pos.y > v.y + 3.4) continue;
+      const d = Math.hypot(this.pos.x - v.x, this.pos.z - v.z);
+      if (d < (v.r ?? 1.15)) {
+        const power = 0.7 + 0.3 * st.intensity;
+        const liftTarget = (v.pushY ?? 10.8) * power;
+        // Pop cleanly above ground-snap threshold (0.025) so gravity arc visibly rises & drops!
+        if (this.pos.y <= v.y + BALL_RADIUS + 0.08) {
+          this.pos.y = v.y + BALL_RADIUS + 0.09;
+          this.vel.y = Math.max(this.vel.y, liftTarget);
+          this.vel.x += (v.pushX ?? 4.5) * 0.55 * power;
+          this.vel.z += (v.pushZ ?? 2.2) * 0.55 * power;
+        } else {
+          // Sustained updraft while rising through the steam column
+          this.vel.y += liftTarget * 1.45 * dt;
+          if (this.vel.y > liftTarget) this.vel.y = liftTarget;
+          this.vel.x += (v.pushX ?? 4.5) * 1.6 * power * dt;
+          this.vel.z += (v.pushZ ?? 2.2) * 1.6 * power * dt;
+        }
+        this.grounded = false;
+        this.restTimer = 0;
+        if (this.state === 'ready') {
+          this.state = 'moving';
+        }
+        if (this.steamVentCooldown <= 0) {
+          this.steamVentCooldown = 0.55;
+          this.cb.onSteamVentHit?.(i, this.pos.clone());
+        }
+      }
+    }
+  }
+
+  resolveTubes() {
+    const tubes = this.course.tubes;
+    if (!tubes || tubes.length === 0 || this.tubeCooldown > 0) return;
+    for (let i = 0; i < tubes.length; i++) {
+      const tb = tubes[i];
+      if (Math.abs(this.pos.y - (tb.inY + BALL_RADIUS)) > 0.45) continue;
+      const d = Math.hypot(this.pos.x - tb.inX, this.pos.z - tb.inZ);
+      if (d < (tb.r ?? 0.55)) {
+        const [ox, oz] = tb.outDir || [0, -1];
+        const spd = tb.launchSpeed ?? 5.6;
+        this.pos.set(tb.outX + ox * 0.42, tb.outY + BALL_RADIUS + 0.04, tb.outZ + oz * 0.42);
+        this.vel.set(ox * spd, 0.8, oz * spd);
+        this.spinY = 0;
+        this.grounded = false;
+        this.restTimer = 0;
+        this.tubeCooldown = 0.9;
+        this.cb.onTubeTransport?.(i, new THREE.Vector3(tb.inX, tb.inY + 0.25, tb.inZ), this.pos.clone(), tb.color || '#38bdf8');
+        break;
+      }
+    }
   }
 
   collideSegment2D(x1, z1, x2, z2, minDist, restitution, obsVx = 0, obsVz = 0) {

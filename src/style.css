@@ -404,21 +404,34 @@ body,
 /* Toast Notification */
 .toast {
   position: fixed;
-  top: 50%;
+  bottom: max(18px, calc(env(safe-area-inset-bottom) + 12px));
   left: 50%;
-  transform: translate(-50%, -50%);
-  padding: 12px 24px;
+  transform: translateX(-50%);
+  max-width: min(92vw, 420px);
+  padding: 10px 20px;
   border-radius: 999px;
-  background: rgba(217, 56, 30, 0.88);
+  background: rgba(217, 56, 30, 0.9);
   border: 1px solid rgba(255, 255, 255, 0.32);
   color: #fff;
-  font-size: 16px;
+  font-size: 14px;
   font-weight: 800;
-  letter-spacing: 0.04em;
+  letter-spacing: 0.03em;
+  text-align: center;
   box-shadow: var(--shadow);
   pointer-events: none;
   z-index: 30;
-  animation: popIn 0.22s ease;
+  animation: toastSlideUp 0.22s ease;
+}
+
+@keyframes toastSlideUp {
+  from {
+    opacity: 0;
+    transform: translate(-50%, 14px);
+  }
+  to {
+    opacity: 1;
+    transform: translate(-50%, 0);
+  }
 }
 
 /* Live Pull-Back Power Meter */
@@ -1507,6 +1520,11 @@ body,
   box-shadow: 0 0 24px rgba(125, 211, 252, 0.92);
 }
 
+.unlock-orb.light {
+  background: radial-gradient(circle at 30% 28%, #ffffff, #fef08a 48%, #f59e0b 100%);
+  box-shadow: 0 0 26px rgba(251, 191, 36, 0.95);
+}
+
 .unlock-title {
   margin-bottom: 8px;
   font-size: 30px;
@@ -1897,4 +1915,101 @@ body,
   .vs-turn-tag {
     font-size: 7px;
   }
+}
+
+/* ============================================================
+   REALM / COURSE SELECTOR (Title Screen)
+   ============================================================ */
+.realm-selector {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 10px;
+  width: 100%;
+  margin: 12px 0 14px;
+}
+
+.realm-card {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  padding: 10px 11px;
+  border-radius: 14px;
+  border: 1.5px solid rgba(255, 255, 255, 0.16);
+  background: rgba(15, 23, 42, 0.62);
+  color: #f8fafc;
+  text-align: left;
+  cursor: pointer;
+  transition: transform 0.16s ease, border-color 0.18s ease, background 0.18s ease, box-shadow 0.18s ease;
+}
+
+.realm-card:hover {
+  transform: translateY(-1px);
+  border-color: rgba(255, 255, 255, 0.35);
+}
+
+.realm-card.selected {
+  border-color: #38bdf8;
+  background: linear-gradient(135deg, rgba(14, 116, 144, 0.48), rgba(15, 23, 42, 0.85));
+  box-shadow: 0 0 0 2px rgba(56, 189, 248, 0.25), 0 8px 20px rgba(0, 0, 0, 0.28);
+}
+
+.realm-card.realm-steampunk.selected {
+  border-color: #f59e0b;
+  background: linear-gradient(135deg, rgba(180, 83, 9, 0.5), rgba(28, 25, 23, 0.88));
+  box-shadow: 0 0 0 2px rgba(245, 158, 11, 0.28), 0 8px 20px rgba(0, 0, 0, 0.32);
+}
+
+.realm-card-icon {
+  font-size: 22px;
+  line-height: 1;
+  flex-shrink: 0;
+}
+
+.realm-card-meta {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.realm-card-num {
+  font-size: 9px;
+  font-weight: 800;
+  letter-spacing: 0.12em;
+  color: rgba(226, 232, 240, 0.72);
+}
+
+.realm-card-name {
+  font-size: 13px;
+  font-weight: 800;
+  color: #ffffff;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.realm-card-sub {
+  font-size: 10px;
+  color: rgba(203, 213, 225, 0.78);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* ============================================================
+   LIGHT BALL INVENTORY & ORB STYLES
+   ============================================================ */
+.sp-orb-light {
+  background: radial-gradient(circle at 32% 30%, #ffffff 0%, #fef08a 38%, #f59e0b 78%, #b45309 100%);
+  box-shadow: 0 0 14px rgba(251, 191, 36, 0.9), inset 0 -2px 5px rgba(146, 64, 14, 0.55);
+}
+
+.inv-toggle-btn.armed-light {
+  border-color: rgba(251, 191, 36, 0.92);
+  background: linear-gradient(135deg, rgba(180, 83, 9, 0.86), rgba(30, 27, 22, 0.92));
+  box-shadow: 0 0 18px rgba(251, 191, 36, 0.45);
+}
+
+.inv-item.inv-light.armed {
+  border-color: rgba(251, 191, 36, 0.95);
+  background: linear-gradient(135deg, rgba(245, 158, 11, 0.28), rgba(30, 27, 22, 0.78));
 }

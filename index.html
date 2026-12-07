@@ -58,7 +58,7 @@
             <span id="vs-turn-tag" class="vs-turn-tag">YOUR TURN</span>
           </div>
           <div id="vs-side-pirate" class="vs-side vs-side-pirate">
-            <span class="vs-side-label">🏴‍☠️ CAPT</span>
+            <span id="vs-side-rival-label" class="vs-side-label">🏴‍☠️ CAPT</span>
             <span id="vs-pirate-hole" class="vs-side-strokes">0</span>
             <span id="vs-pirate-total" class="vs-side-total">TOT 0</span>
           </div>
@@ -185,6 +185,15 @@
           </span>
           <span id="status-ball-wing" class="inv-badge">LOCKED</span>
         </button>
+
+        <button id="btn-ball-light" class="inv-item inv-light hidden" type="button">
+          <span class="sp-orb sp-orb-light"></span>
+          <span class="inv-info">
+            <span class="sp-name">Light Ball</span>
+            <span class="inv-desc">Exposes all invisible walls</span>
+          </span>
+          <span id="status-ball-light" class="inv-badge">LOCKED</span>
+        </button>
       </div>
 
       <button id="btn-ball-inventory" class="inv-toggle-btn" type="button" aria-label="Open Special Ball Inventory">
@@ -206,9 +215,29 @@
     <section id="title-screen" class="overlay-screen">
       <div class="title-card">
         <img class="title-app-icon" src="./icon-192.png" alt="Golf Realms icon" width="76" height="76" />
-        <div class="title-eyebrow">REALM I · PIRATE COVE · 18 HOLES</div>
+        <div id="title-eyebrow" class="title-eyebrow">REALM I · PIRATE COVE · 18 HOLES</div>
         <h1 class="game-title">GOLF<br/><span>REALMS</span></h1>
         <div class="title-tagline">Mini Golf with a twist</div>
+
+        <div id="realm-selector" class="realm-selector" role="radiogroup" aria-label="Select Course">
+          <button id="btn-realm-pirate" class="realm-card selected" type="button" data-realm="pirate" aria-pressed="true">
+            <span class="realm-card-icon" aria-hidden="true">🏴‍☠️</span>
+            <span class="realm-card-meta">
+              <span class="realm-card-num">REALM I</span>
+              <span class="realm-card-name">Pirate Cove</span>
+              <span class="realm-card-sub">18 Holes · Islands</span>
+            </span>
+          </button>
+          <button id="btn-realm-steampunk" class="realm-card realm-steampunk" type="button" data-realm="steampunk" aria-pressed="false">
+            <span class="realm-card-icon" aria-hidden="true">⚙️</span>
+            <span class="realm-card-meta">
+              <span class="realm-card-num">REALM II</span>
+              <span class="realm-card-name">Steampunk Alley</span>
+              <span class="realm-card-sub">18 Holes · Gears &amp; Light</span>
+            </span>
+          </button>
+        </div>
+
         <div class="title-actions">
           <button id="btn-continue" class="primary-btn hidden">CONTINUE</button>
           <button id="btn-play" class="primary-btn">PLAY 18 HOLES</button>
@@ -261,13 +290,13 @@
     <!-- VS Mode Start Modal -->
     <section id="vs-mode-modal" class="overlay-screen hidden" role="dialog" aria-modal="true" aria-labelledby="vs-mode-title">
       <div class="modal-card vs-modal-card">
-        <div class="par-or-die-skull" aria-hidden="true">⚔️🏴‍☠️</div>
-        <div class="modal-kicker vs-modal-kicker">VS MODE · CAPT. BLACKPUTT</div>
+        <div id="vs-modal-skull" class="par-or-die-skull" aria-hidden="true">⚔️🏴‍☠️</div>
+        <div id="vs-modal-kicker" class="modal-kicker vs-modal-kicker">VS MODE · CAPT. BLACKPUTT</div>
         <h2 id="vs-mode-title" class="verdict-title vs-modal-title">PIRATE DUEL</h2>
         <div class="vs-rules-list">
           <div class="vs-rule-item vs-rule-highlight">
             <span class="vs-rule-icon" aria-hidden="true">💥</span>
-            <p><strong>You can hit the opponent's ball!</strong> Smash Capt. Blackputt off the course to send him back to the tee — and watch out, he'll try the same! Knock him into the cup and it counts for him.</p>
+            <p id="vs-modal-rule-hit"><strong>You can hit the opponent's ball!</strong> Smash Capt. Blackputt off the course to send him back to the tee — and watch out, he'll try the same! Knock him into the cup and it counts for him.</p>
           </div>
           <div class="vs-rule-item">
             <span class="vs-rule-icon" aria-hidden="true">🏆</span>
@@ -384,7 +413,7 @@
             <span id="complete-vs-cap" class="vs-stat-sub">CAP 6</span>
           </div>
           <div class="stat-box vs-stat-pirate">
-            <span class="stat-label">🏴‍☠️ CAPT</span>
+            <span id="complete-vs-rival-label" class="stat-label">🏴‍☠️ CAPT</span>
             <span id="complete-vs-pirate" class="stat-num">4</span>
             <span id="complete-vs-pirate-tot" class="vs-stat-sub">TOT 4</span>
           </div>
@@ -402,8 +431,8 @@
       <div class="modal-card modal-wide">
         <div class="modal-header">
           <div>
-            <div class="modal-kicker">18-HOLE PIRATE VOYAGE</div>
-            <h2 class="modal-title">Captain's Scorecard</h2>
+            <div id="holes-modal-kicker" class="modal-kicker">18-HOLE PIRATE VOYAGE</div>
+            <h2 id="holes-modal-title" class="modal-title">Captain's Scorecard</h2>
           </div>
           <button id="btn-close-holes" class="icon-btn" aria-label="Close">✕</button>
         </div>
@@ -423,7 +452,7 @@
         <h2 id="round-title" class="verdict-title">PIRATE KING!</h2>
         <div id="vs-unlock-banner" class="vs-unlock-banner hidden">
           <div class="vs-unlock-title">⚔️ VS MODE UNLOCKED!</div>
-          <p class="vs-unlock-copy">You conquered all 18 holes! Challenge <strong>Capt. Blackputt</strong> in a head-to-head duel where you can hit each other's balls.</p>
+          <p id="vs-unlock-copy" class="vs-unlock-copy">You conquered all 18 holes! Challenge <strong>Capt. Blackputt</strong> in a head-to-head duel where you can hit each other's balls.</p>
           <button id="btn-round-vs-mode" class="primary-btn vs-start-btn" type="button">PLAY VS MODE ⚔️</button>
         </div>
         <div class="stat-row">

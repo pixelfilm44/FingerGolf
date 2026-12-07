@@ -1571,4 +1571,53 @@ COURSES.forEach((c) => {
   c.pirates = HOLE_PIRATES[c.id] || [];
 });
 
+import { STEAMPUNK_COURSES, STEAMPUNK_TOTAL_PAR } from './steampunkCourses.js';
+
 export const TOTAL_PAR = COURSES.reduce((acc, c) => acc + c.par, 0);
+
+export const REALMS = {
+  pirate: {
+    id: 'pirate',
+    numeral: 'REALM I',
+    name: 'Pirate Cove',
+    eyebrow: 'REALM I · PIRATE COVE · 18 HOLES',
+    subtitle: 'Caribbean Islands & Treasure',
+    scorecardKicker: '18-HOLE PIRATE VOYAGE',
+    scorecardTitle: "Captain's Scorecard",
+    front9Label: "FRONT 9 · BUCCANEER'S HARBOR",
+    back9Label: "BACK 9 · SKULL REEF & FORTRESS",
+    resetBtnLabel: 'NEW VOYAGE',
+    completeKicker: '18-HOLE VOYAGE COMPLETE',
+    completeTitle: 'PIRATE KING!',
+    rivalName: 'Capt. Blackputt',
+    rivalShort: 'CAPT',
+    rivalIcon: '🏴‍☠️',
+    vsModalTitle: 'PIRATE DUEL',
+    vsStartLabel: 'CHALLENGE THE CAPTAIN',
+    storageKey: 'finger_golf_pirate_18_v1',
+    courses: COURSES,
+    totalPar: TOTAL_PAR,
+  },
+  steampunk: {
+    id: 'steampunk',
+    numeral: 'REALM II',
+    name: 'Steampunk Alley',
+    eyebrow: 'REALM II · STEAMPUNK ALLEY · 18 HOLES',
+    subtitle: 'Clockwork Gears & Hidden Walls',
+    scorecardKicker: '18-HOLE CLOCKWORK CIRCUIT',
+    scorecardTitle: "Artificer's Ledger",
+    front9Label: 'FRONT 9 · BRASSWORKS PROMENADE',
+    back9Label: 'BACK 9 · CLOCKWORK CITADEL',
+    resetBtnLabel: 'NEW CIRCUIT',
+    completeKicker: '18-HOLE CIRCUIT COMPLETE',
+    completeTitle: 'GRAND ARTIFICER!',
+    rivalName: 'Baron Gearputt',
+    rivalShort: 'BARON',
+    rivalIcon: '⚙️',
+    vsModalTitle: 'CLOCKWORK DUEL',
+    vsStartLabel: 'CHALLENGE THE BARON',
+    storageKey: 'finger_golf_steampunk_18_v1',
+    courses: STEAMPUNK_COURSES,
+    totalPar: STEAMPUNK_TOTAL_PAR,
+  },
+};

@@ -14,8 +14,14 @@ import {
   createHoleFlag,
   createCourseGem,
   createMiniPirate,
+  createGasLamp,
+  createSmokestack,
+  createSteamBoiler,
+  createGiantClockGear,
+  createCopperPipeArch,
+  createClockTower,
 } from './proceduralArt.js';
-import { evalMoverState } from './physics.js';
+import { evalMoverState, evalSteamVentState } from './physics.js';
 import { buildPuzzleVisuals } from './puzzleVisuals.js';
 
 /**
@@ -51,6 +57,8 @@ function buildGreenPad(surf, cup, mats) {
       ? mats.wood
       : surf.type === 'boost'
       ? mats.boost
+      : surf.type === 'conveyor'
+      ? mats.conveyor
       : mats.green;
 
   // Sloped ramp mesh
@@ -144,8 +152,8 @@ function buildGreenPad(surf, cup, mats) {
     return mesh;
   }
 
-  // Standard flat pad / sand / fast / wood / boost
-  const isOverlay = surf.type === 'sand' || surf.type === 'fast' || surf.type === 'boost';
+  // Standard flat pad / sand / fast / wood / boost / conveyor
+  const isOverlay = surf.type === 'sand' || surf.type === 'fast' || surf.type === 'boost' || surf.type === 'conveyor';
   const h = isOverlay ? 0.035 : thickness;
   const geo = new THREE.BoxGeometry(surf.w, h, surf.d);
   const clonedMat = mat.clone();
@@ -158,6 +166,12 @@ function buildGreenPad(surf, cup, mats) {
       clonedMat.map.repeat.set(1, Math.max(1, (horizontal ? surf.w : surf.d) / 1.5));
       clonedMat.map.center.set(0.5, 0.5);
       clonedMat.map.rotation = Math.atan2(bx, -bz);
+    } else if (surf.type === 'conveyor') {
+      const [cx, cz] = surf.conveyorDir || [0, -1];
+      const horizontal = Math.abs(cx) > Math.abs(cz);
+      clonedMat.map.repeat.set(1, Math.max(1, (horizontal ? surf.w : surf.d) / 1.5));
+      clonedMat.map.center.set(0.5, 0.5);
+      clonedMat.map.rotation = Math.atan2(cx, -cz);
     } else {
       clonedMat.map.repeat.set(surf.w / 3.4, surf.d / 3.4);
     }
@@ -265,8 +279,8 @@ function buildFloatingIslandBase(island, cup, mats, seed) {
   return group;
 }
 
-/** Build weathered pirate fort timber wall segment with mooring bollard end-posts */
-function buildWall(w, mats) {
+/** Build weathered pirate fort timber OR steampunk riveted copper wall segment (or invisible aether wall) */
+function buildWall(w, mats, isSteampunk = false) {
   const group = new THREE.Group();
   const dx = w.x2 - w.x1;
   const dz = w.z2 - w.z1;
@@ -275,8 +289,58 @@ function buildWall(w, mats) {
   const h = w.h ?? 0.48;
   const thick = w.thick ?? 0.22;
 
-  const bodyMat = w.bouncy ? mats.bumperBase : mats.wall;
-  const capMat = w.bouncy ? mats.bumperRing : mats.wallCap;
+  if (w.hidden) {
+    // Invisible aether wall — exposed by the Light Ball or briefly on impact!
+    const panelMat = new THREE.MeshStandardMaterial({
+      color: '#fde047',
+      emissive: '#f59e0b',
+      emissiveIntensity: 1.15,
+      transparent: true,
+      opacity: 0,
+      roughness: 0.15,
+      metalness: 0.35,
+      depthWrite: false,
+    });
+    const frameMat = new THREE.MeshStandardMaterial({
+      color: '#fef08a',
+      emissive: '#fbbf24',
+      emissiveIntensity: 1.6,
+      transparent: true,
+      opacity: 0,
+      roughness: 0.12,
+      metalness: 0.65,
+      depthWrite: false,
+    });
+
+    const body = new THREE.Mesh(new THREE.BoxGeometry(thick * 0.85, h, len), panelMat);
+    body.position.set((w.x1 + w.x2) * 0.5, w.y + h * 0.5, (w.z1 + w.z2) * 0.5);
+    body.rotation.y = angle;
+    group.add(body);
+
+    const topRail = new THREE.Mesh(new THREE.BoxGeometry(thick + 0.04, 0.06, len + 0.04), frameMat);
+    topRail.position.set((w.x1 + w.x2) * 0.5, w.y + h + 0.01, (w.z1 + w.z2) * 0.5);
+    topRail.rotation.y = angle;
+    group.add(topRail);
+
+    const botRail = new THREE.Mesh(new THREE.BoxGeometry(thick + 0.04, 0.05, len + 0.04), frameMat);
+    botRail.position.set((w.x1 + w.x2) * 0.5, w.y + 0.025, (w.z1 + w.z2) * 0.5);
+    botRail.rotation.y = angle;
+    group.add(botRail);
+
+    const postGeo = new THREE.CylinderGeometry(thick * 0.5, thick * 0.5, h + 0.06, 8);
+    for (const [px, pz] of [[w.x1, w.z1], [w.x2, w.z2]]) {
+      const post = new THREE.Mesh(postGeo, frameMat);
+      post.position.set(px, w.y + h * 0.5, pz);
+      group.add(post);
+    }
+
+    group.visible = false;
+    group.userData = { isHiddenWall: true, panelMat, frameMat, currentOpacity: 0, bumpFlash: 0 };
+    return group;
+  }
+
+  const bodyMat = w.bouncy ? mats.bumperBase : isSteampunk ? mats.steampunkWall : mats.wall;
+  const capMat = w.bouncy ? mats.bumperRing : isSteampunk ? mats.steampunkWallCap : mats.wallCap;
 
   const body = new THREE.Mesh(new THREE.BoxGeometry(thick, h, len), bodyMat);
   body.position.set((w.x1 + w.x2) * 0.5, w.y + h * 0.5, (w.z1 + w.z2) * 0.5);
@@ -295,7 +359,7 @@ function buildWall(w, mats) {
 
   // Corner mooring posts
   const postGeo = new THREE.CylinderGeometry(thick * 0.56, thick * 0.6, h + 0.08, 10);
-  const postMat = w.bouncy ? mats.bumperRing : mats.darkWood;
+  const postMat = w.bouncy ? mats.bumperRing : isSteampunk ? mats.brass : mats.darkWood;
   for (const [px, pz] of [
     [w.x1, w.z1],
     [w.x2, w.z2],
@@ -308,6 +372,202 @@ function buildWall(w, mats) {
   }
 
   return group;
+}
+
+/** Build flat rotating brass floor gear */
+function buildFloorGear(m, mats) {
+  const group = new THREE.Group();
+  const r = m.r ?? 1.4;
+  const rim = new THREE.Mesh(new THREE.CylinderGeometry(r * 0.92, r * 0.94, 0.045, 24), mats.brass);
+  rim.position.y = 0.022;
+  rim.receiveShadow = true;
+  group.add(rim);
+
+  const innerDisc = new THREE.Mesh(new THREE.CylinderGeometry(r * 0.72, r * 0.72, 0.052, 20), mats.castIron);
+  innerDisc.position.y = 0.026;
+  innerDisc.receiveShadow = true;
+  group.add(innerDisc);
+
+  const hub = new THREE.Mesh(new THREE.CylinderGeometry(r * 0.24, r * 0.26, 0.075, 14), mats.copper);
+  hub.position.y = 0.038;
+  hub.receiveShadow = true;
+  group.add(hub);
+
+  const teethCount = 14;
+  for (let i = 0; i < teethCount; i++) {
+    const a = (i / teethCount) * Math.PI * 2;
+    const tooth = new THREE.Mesh(new THREE.BoxGeometry(r * 0.17, 0.045, r * 0.22), mats.brass);
+    tooth.position.set(Math.sin(a) * r * 0.96, 0.022, Math.cos(a) * r * 0.96);
+    tooth.rotation.y = a;
+    tooth.receiveShadow = true;
+    group.add(tooth);
+  }
+
+  for (let i = 0; i < 6; i++) {
+    const a = (i / 6) * Math.PI * 2;
+    const spoke = new THREE.Mesh(new THREE.BoxGeometry(r * 0.1, 0.058, r * 1.44), mats.brass);
+    spoke.position.y = 0.029;
+    spoke.rotation.y = a;
+    group.add(spoke);
+  }
+
+  group.position.set(m.x, m.y + 0.002, m.z);
+  return group;
+}
+
+/** Build spring-loaded brass steam piston */
+function buildSteamPiston(m, mats) {
+  const group = new THREE.Group();
+  const h = m.h ?? 0.54;
+  const w = m.w ?? 0.65;
+  const d = m.d ?? 0.72;
+  const angle = Math.atan2(m.dirX ?? 1, m.dirZ ?? 0);
+
+  // Static housing mounted at base
+  const housing = new THREE.Mesh(new THREE.BoxGeometry(d * 0.9, h * 1.05, 0.45), mats.copper);
+  housing.position.set(m.x - (m.dirX ?? 1) * 0.2, m.y + h * 0.52, m.z - (m.dirZ ?? 0) * 0.2);
+  housing.rotation.y = angle;
+  housing.castShadow = true;
+  group.add(housing);
+
+  // Moving ram head
+  const ramGroup = new THREE.Group();
+  const head = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), mats.castIron);
+  head.position.y = h * 0.5;
+  head.castShadow = true;
+  head.receiveShadow = true;
+  ramGroup.add(head);
+
+  const brassPlate = new THREE.Mesh(new THREE.BoxGeometry(w + 0.05, h * 0.3, d + 0.05), mats.brass);
+  brassPlate.position.y = h * 0.78;
+  ramGroup.add(brassPlate);
+
+  // Telescoping chrome rod connecting ram back to base
+  const rodLen = (m.strokeLen ?? 2.0) + 0.3;
+  const rod = new THREE.Mesh(new THREE.CylinderGeometry(0.11, 0.11, rodLen, 10), mats.steampunkWallCap);
+  rod.rotation.x = Math.PI / 2;
+  rod.position.set(0, h * 0.48, -rodLen * 0.5);
+  const rodPivot = new THREE.Group();
+  rodPivot.rotation.y = angle;
+  rodPivot.add(rod);
+  ramGroup.add(rodPivot);
+
+  ramGroup.position.set(m.x, m.y, m.z);
+  group.add(ramGroup);
+
+  return { group, ramGroup };
+}
+
+/** Build timed floor steam vent geyser */
+function buildSteamVent(v, mats) {
+  const group = new THREE.Group();
+  const r = v.r ?? 0.85;
+
+  const rim = new THREE.Mesh(new THREE.TorusGeometry(r * 0.75, 0.08, 8, 20), mats.brass);
+  rim.rotation.x = Math.PI / 2;
+  rim.position.y = 0.04;
+  group.add(rim);
+
+  const grate = new THREE.Mesh(new THREE.CylinderGeometry(r * 0.72, r * 0.72, 0.035, 16), mats.castIron);
+  grate.position.y = 0.02;
+  group.add(grate);
+
+  const warnMat = new THREE.MeshStandardMaterial({
+    color: '#fb923c',
+    emissive: '#f97316',
+    emissiveIntensity: 0,
+    transparent: true,
+    opacity: 0.7,
+    roughness: 0.2,
+  });
+  const glowDisc = new THREE.Mesh(new THREE.CircleGeometry(r * 0.62, 16), warnMat);
+  glowDisc.rotation.x = -Math.PI / 2;
+  glowDisc.position.y = 0.045;
+  group.add(glowDisc);
+
+  // Rising steam rings
+  const rings = [];
+  for (let i = 0; i < 4; i++) {
+    const rMat = new THREE.MeshStandardMaterial({
+      color: '#f8fafc',
+      emissive: '#bae6fd',
+      emissiveIntensity: 0.35,
+      transparent: true,
+      opacity: 0,
+      roughness: 0.9,
+      depthWrite: false,
+    });
+    const puff = new THREE.Mesh(new THREE.TorusGeometry(r * 0.42, 0.14, 7, 14), rMat);
+    puff.rotation.x = Math.PI / 2;
+    group.add(puff);
+    rings.push({ mesh: puff, mat: rMat, offset: i * 0.25 });
+  }
+
+  group.position.set(v.x, v.y + 0.005, v.z);
+  return { group, def: v, warnMat, rings };
+}
+
+/** Build paired pneumatic brass intake & exhaust tubes */
+function buildPneumaticTube(tb, mats) {
+  const group = new THREE.Group();
+  const color = tb.color || '#38bdf8';
+  const ringMat = new THREE.MeshStandardMaterial({
+    color,
+    emissive: color,
+    emissiveIntensity: 0.95,
+    roughness: 0.18,
+    metalness: 0.35,
+  });
+
+  // Intake funnel (sucks ball in)
+  const inGroup = new THREE.Group();
+  const inBase = new THREE.Mesh(new THREE.CylinderGeometry(0.46, 0.56, 0.28, 16), mats.brass);
+  inBase.position.y = 0.14;
+  inBase.castShadow = true;
+  inGroup.add(inBase);
+
+  const inHollow = new THREE.Mesh(new THREE.CircleGeometry(0.38, 16), mats.cupInner);
+  inHollow.rotation.x = -Math.PI / 2;
+  inHollow.position.y = 0.285;
+  inGroup.add(inHollow);
+
+  const inCollar = new THREE.Mesh(new THREE.TorusGeometry(0.48, 0.065, 8, 18), ringMat);
+  inCollar.rotation.x = Math.PI / 2;
+  inCollar.position.y = 0.28;
+  inGroup.add(inCollar);
+
+  const inSpinRing = new THREE.Mesh(new THREE.TorusGeometry(0.32, 0.035, 6, 14), ringMat);
+  inSpinRing.rotation.x = Math.PI / 2;
+  inSpinRing.position.y = 0.34;
+  inGroup.add(inSpinRing);
+  inGroup.position.set(tb.inX, tb.inY, tb.inZ);
+  group.add(inGroup);
+
+  // Exhaust cannon-pipe (shoots ball out)
+  const outGroup = new THREE.Group();
+  const [ox, oz] = tb.outDir || [0, -1];
+  const outAngle = Math.atan2(ox, oz);
+
+  const outBase = new THREE.Mesh(new THREE.CylinderGeometry(0.42, 0.52, 0.45, 14), mats.copper);
+  outBase.position.y = 0.22;
+  outBase.castShadow = true;
+  outGroup.add(outBase);
+
+  const nozzle = new THREE.Mesh(new THREE.CylinderGeometry(0.32, 0.36, 0.65, 14), mats.brass);
+  nozzle.rotation.x = Math.PI / 2;
+  nozzle.position.set(0, 0.32, 0.32);
+  nozzle.castShadow = true;
+  outGroup.add(nozzle);
+
+  const outCollar = new THREE.Mesh(new THREE.TorusGeometry(0.35, 0.06, 8, 16), ringMat);
+  outCollar.position.set(0, 0.32, 0.64);
+  outGroup.add(outCollar);
+
+  outGroup.position.set(tb.outX, tb.outY, tb.outZ);
+  outGroup.rotation.y = outAngle;
+  group.add(outGroup);
+
+  return { group, inSpinRing };
 }
 
 /** Build bouncy Pirate Powder Keg / Rum Barrel bumper with glowing brass hoops */
@@ -758,7 +1018,15 @@ function buildFallingObstacleMesh(obs, mats) {
 /** Build entire 3D pirate island diorama group for a hole */
 export function buildCourseDiorama(course, mats, openedChestIndices = new Set()) {
   const root = new THREE.Group();
+  const isSteampunk = course.theme === 'steampunk';
   const boostMeshes = [];
+  const conveyorMeshes = [];
+  const hiddenWallRefs = new Map();
+  const steamVentRefs = [];
+  const tubeRefs = [];
+  const steampunkAnimProps = [];
+  const openGateIdSet = new Set();
+  let lightBallStrength = 0;
   const bumperMeshes = [];
   const moverRefs = [];
   const chestRefs = [];
@@ -811,6 +1079,9 @@ export function buildCourseDiorama(course, mats, openedChestIndices = new Set())
       if (surf.type === 'boost' && pad.material?.map) {
         boostMeshes.push(pad);
       }
+      if (surf.type === 'conveyor' && pad.material?.map) {
+        conveyorMeshes.push({ mesh: pad, def: surf });
+      }
     }
   }
 
@@ -848,7 +1119,7 @@ export function buildCourseDiorama(course, mats, openedChestIndices = new Set())
 
   const flagRevealGroup = new THREE.Group();
   flagRevealGroup.position.set(cup.x, cup.y, cup.z);
-  const flag = createHoleFlag(mats.jollyRogerTex);
+  const flag = createHoleFlag(isSteampunk ? mats.steampunkFlagTex : mats.jollyRogerTex);
   flagRevealGroup.add(flag);
   cupGroup.add(flagRevealGroup);
 
@@ -956,9 +1227,14 @@ export function buildCourseDiorama(course, mats, openedChestIndices = new Set())
   teeGroup.position.set(course.tee.x, course.tee.y + 0.002, course.tee.z);
   root.add(teeGroup);
 
-  // 4. Walls
-  for (const w of course.walls) {
-    root.add(buildWall(w, mats));
+  // 4. Walls (including invisible aether walls exposed by Light Ball)
+  for (let wi = 0; wi < course.walls.length; wi++) {
+    const w = course.walls[wi];
+    const wm = buildWall(w, mats, isSteampunk);
+    root.add(wm);
+    if (w.hidden) {
+      hiddenWallRefs.set(wi, wm);
+    }
   }
 
   // 5. Explosive Powder-Keg Bumpers
@@ -1124,12 +1400,41 @@ export function buildCourseDiorama(course, mats, openedChestIndices = new Set())
       const pend = buildPendulum(m, mats);
       root.add(pend.root);
       moverRefs.push({ def: m, mesh: pend.swingGroup, axis: pend.axis });
+    } else if (m.kind === 'gear') {
+      const gearMesh = buildFloorGear(m, mats);
+      root.add(gearMesh);
+      moverRefs.push({ def: m, mesh: gearMesh });
+    } else if (m.kind === 'piston') {
+      const pist = buildSteamPiston(m, mats);
+      root.add(pist.group);
+      moverRefs.push({ def: m, mesh: pist.ramGroup, fullGroup: pist.group });
     }
   }
 
-  // 7. Pirate Cove Scenery Props around the island
+  // 6b. Steampunk Steam Vent Geysers
+  if (course.steamVents && course.steamVents.length > 0) {
+    for (const v of course.steamVents) {
+      const sv = buildSteamVent(v, mats);
+      root.add(sv.group);
+      steamVentRefs.push(sv);
+    }
+  }
+
+  // 6c. Steampunk Pneumatic Brass Tubes
+  if (course.tubes && course.tubes.length > 0) {
+    for (const tb of course.tubes) {
+      const tr = buildPneumaticTube(tb, mats);
+      root.add(tr.group);
+      tubeRefs.push(tr);
+    }
+  }
+
+  // 7. Scenery Props around the island (Pirate Cove & Steampunk Alley)
   const isNight =
-    course.weather?.timeOfDay === 'moonlit' || course.weather?.timeOfDay === 'tempest';
+    course.weather?.timeOfDay === 'moonlit' ||
+    course.weather?.timeOfDay === 'tempest' ||
+    course.weather?.timeOfDay === 'gaslight' ||
+    course.weather?.timeOfDay === 'clockwork_night';
   let nightTorchLights = 0;
   let propSeed = course.id * 100;
   for (const s of course.scenery) {
@@ -1159,6 +1464,28 @@ export function buildCourseDiorama(course, mats, openedChestIndices = new Set())
       torchProps.push({ prop, phase: propSeed * 1.3 });
     } else if (s.type === 'anchor') {
       prop = createShipAnchor(s.scale ?? 1, s.rot ?? 0);
+    } else if (s.type === 'gaslamp') {
+      prop = createGasLamp(s.scale ?? 1);
+      if (isNight && nightTorchLights < 2) {
+        const pt = new THREE.PointLight('#fbbf24', 2.2, 11.0, 1.6);
+        pt.position.set(0, 2.85, 0);
+        prop.add(pt);
+        nightTorchLights++;
+      }
+      steampunkAnimProps.push(prop);
+    } else if (s.type === 'smokestack') {
+      prop = createSmokestack(s.scale ?? 1);
+      steampunkAnimProps.push(prop);
+    } else if (s.type === 'boiler') {
+      prop = createSteamBoiler(s.scale ?? 1, s.rot ?? 0);
+    } else if (s.type === 'giantGear') {
+      prop = createGiantClockGear(s.scale ?? 1, s.rot ?? 0);
+      steampunkAnimProps.push(prop);
+    } else if (s.type === 'pipeArch') {
+      prop = createCopperPipeArch(s.scale ?? 1);
+    } else if (s.type === 'clockTower') {
+      prop = createClockTower(s.scale ?? 1, s.rot ?? 0);
+      steampunkAnimProps.push(prop);
     } else {
       prop = createStylizedRock(s.scale ?? 1, propSeed);
     }
@@ -1171,6 +1498,74 @@ export function buildCourseDiorama(course, mats, openedChestIndices = new Set())
     mats.water.uniforms.uTime.value = realTime;
     for (const bm of boostMeshes) {
       bm.material.map.offset.y = -(realTime * 1.45) % 1;
+    }
+    for (const cm of conveyorMeshes) {
+      const reversed = Boolean(cm.def.reversibleId && openGateIdSet.has(cm.def.reversibleId));
+      const [cx, cz] = cm.def.conveyorDir || [0, -1];
+      const baseRot = Math.atan2(cx, -cz);
+      cm.mesh.material.map.rotation = reversed ? baseRot + Math.PI : baseRot;
+      const spd = (cm.def.conveyorSpeed || 4.2) * 0.32;
+      cm.mesh.material.map.offset.y = -(realTime * spd) % 1;
+      if (reversed) {
+        cm.mesh.material.emissive.set('#059669');
+        cm.mesh.material.emissiveIntensity = 0.45;
+      } else {
+        cm.mesh.material.emissive.set('#000000');
+        cm.mesh.material.emissiveIntensity = 0;
+      }
+    }
+
+    // Smoothly expose invisible aether walls when Light Ball is glowing (or flash on bump)
+    for (const [, hw] of hiddenWallRefs) {
+      const ud = hw.userData;
+      if (ud.bumpFlash > 0.001) {
+        ud.bumpFlash = Math.max(0, ud.bumpFlash - dt * 1.1);
+      }
+      const pulse = 0.88 + Math.sin(realTime * 4.2) * 0.12;
+      const targetVis = Math.max(lightBallStrength, ud.bumpFlash);
+      ud.currentOpacity += (targetVis - ud.currentOpacity) * Math.min(1, dt * 10);
+      if (ud.currentOpacity > 0.015) {
+        hw.visible = true;
+        ud.panelMat.opacity = ud.currentOpacity * 0.36 * pulse;
+        ud.frameMat.opacity = ud.currentOpacity * 0.92;
+      } else {
+        hw.visible = false;
+      }
+    }
+
+    // Animate Steampunk steam vents
+    for (const sv of steamVentRefs) {
+      const isOff = sv.def.offGateId && openGateIdSet.has(sv.def.offGateId);
+      if (isOff) {
+        sv.warnMat.emissiveIntensity = 0;
+        for (const r of sv.rings) r.mat.opacity = 0;
+        continue;
+      }
+      const st = evalSteamVentState(sv.def, courseTime);
+      if (st.state === 'warning') {
+        sv.warnMat.emissiveIntensity = 0.6 + st.intensity * 1.4;
+        for (const r of sv.rings) r.mat.opacity = 0;
+      } else if (st.state === 'erupting') {
+        sv.warnMat.emissiveIntensity = 2.0;
+        for (const r of sv.rings) {
+          const cycle = (realTime * 2.4 + r.offset) % 1;
+          r.mesh.position.y = 0.12 + cycle * 1.85;
+          r.mesh.scale.setScalar(0.55 + cycle * 1.25);
+          r.mat.opacity = (1 - cycle) * 0.65 * st.intensity;
+        }
+      } else {
+        sv.warnMat.emissiveIntensity = 0.12;
+        for (const r of sv.rings) r.mat.opacity = 0;
+      }
+    }
+
+    // Animate Steampunk pneumatic tube vortex rings & animated scenery
+    for (const tr of tubeRefs) {
+      tr.inSpinRing.position.y = 0.3 + Math.sin(realTime * 4.5) * 0.05;
+      tr.inSpinRing.scale.setScalar(0.92 + Math.sin(realTime * 4.5) * 0.1);
+    }
+    for (const sp of steampunkAnimProps) {
+      sp.userData.update?.(realTime);
     }
 
     // Sway haunted ship ghostly lanterns
@@ -1247,6 +1642,16 @@ export function buildCourseDiorama(course, mats, openedChestIndices = new Set())
         } else {
           const st = evalMoverState(mr.def, courseTime);
           mr.mesh.rotation.z = mr.axis === 'z' ? -st.theta : st.theta;
+        }
+      } else if (mr.def.kind === 'gear') {
+        if (!isFrozen) {
+          const st = evalMoverState(mr.def, courseTime);
+          mr.mesh.rotation.y = -st.angle;
+        }
+      } else if (mr.def.kind === 'piston') {
+        if (!isFrozen) {
+          const st = evalMoverState(mr.def, courseTime);
+          mr.mesh.position.set(st.cx, mr.def.y, st.cz);
         }
       }
     }
@@ -1389,6 +1794,29 @@ export function buildCourseDiorama(course, mats, openedChestIndices = new Set())
     }
   };
 
+  const setLightBallActive = (activeOrStrength) => {
+    lightBallStrength =
+      typeof activeOrStrength === 'number'
+        ? Math.max(0, Math.min(1, activeOrStrength))
+        : activeOrStrength
+        ? 1
+        : 0;
+  };
+
+  const flashHiddenWall = (wallIdx) => {
+    const hw = hiddenWallRefs.get(wallIdx);
+    if (hw && hw.userData) {
+      hw.userData.bumpFlash = 1.0;
+    }
+  };
+
+  const setOpenGates = (gateIds) => {
+    openGateIdSet.clear();
+    if (gateIds) {
+      for (const id of gateIds) openGateIdSet.add(id);
+    }
+  };
+
   const setCrystalState = (state) => {
     activeCrystalState = state;
     puzzleVis.setCrystalState(state);
@@ -1456,6 +1884,7 @@ export function buildCourseDiorama(course, mats, openedChestIndices = new Set())
       }
     }
     activeCrystalState = phys.crystalState || 'blue';
+    setOpenGates(phys.openGates);
     puzzleVis.syncFromPhysics(phys);
   };
 
@@ -1473,6 +1902,9 @@ export function buildCourseDiorama(course, mats, openedChestIndices = new Set())
     smashFallingObstacle,
     freezeMover,
     setCrystalState,
+    setLightBallActive,
+    flashHiddenWall,
+    setOpenGates,
     syncPirates,
     syncFromPhysics,
     puzzleVis,

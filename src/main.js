@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { COURSES, TOTAL_PAR } from './courses.js';
+import { REALMS } from './courses.js';
 import {
   createMaterialLibrary,
   createSkyDome,
@@ -31,7 +31,18 @@ import {
  * Finger Golf — Main Application & 3D Game Loop
  */
 
-const STORAGE_KEY = 'finger_golf_pirate_18_v1';
+const REALM_PREF_KEY = 'finger_golf_active_realm_v1';
+let activeRealmId = (() => {
+  try {
+    return localStorage.getItem(REALM_PREF_KEY) === 'steampunk' ? 'steampunk' : 'pirate';
+  } catch {
+    return 'pirate';
+  }
+})();
+let activeRealm = REALMS[activeRealmId];
+let COURSES = activeRealm.courses;
+let TOTAL_PAR = activeRealm.totalPar;
+let STORAGE_KEY = activeRealm.storageKey;
 const DEV_VS_UNLOCK = new URLSearchParams(window.location.search).get('vs') === '1';
 
 function loadSave() {
@@ -191,6 +202,22 @@ const btnBallMagic = document.getElementById('btn-ball-magic');
 const statusBallMagic = document.getElementById('status-ball-magic');
 const btnBallWing = document.getElementById('btn-ball-wing');
 const statusBallWing = document.getElementById('status-ball-wing');
+const btnBallLight = document.getElementById('btn-ball-light');
+const statusBallLight = document.getElementById('status-ball-light');
+
+const titleEyebrow = document.getElementById('title-eyebrow');
+const btnRealmPirate = document.getElementById('btn-realm-pirate');
+const btnRealmSteampunk = document.getElementById('btn-realm-steampunk');
+const vsModalSkull = document.getElementById('vs-modal-skull');
+const vsModalKicker = document.getElementById('vs-modal-kicker');
+const vsModeTitle = document.getElementById('vs-mode-title');
+const vsModalRuleHit = document.getElementById('vs-modal-rule-hit');
+const vsSideRivalLabel = document.getElementById('vs-side-rival-label');
+const completeVsRivalLabel = document.getElementById('complete-vs-rival-label');
+const holesModalKicker = document.getElementById('holes-modal-kicker');
+const holesModalTitle = document.getElementById('holes-modal-title');
+const btnResetRound = document.getElementById('btn-reset-round');
+const vsUnlockCopy = document.getElementById('vs-unlock-copy');
 
 const parOrDieModal = document.getElementById('par-or-die-modal');
 const btnParOrDieOk = document.getElementById('btn-par-or-die-ok');
@@ -304,6 +331,31 @@ magicRingB.rotation.x = Math.PI * 0.5;
 magicAuraGroup.add(magicRingA, magicRingB);
 magicAuraGroup.visible = false;
 scene.add(magicAuraGroup);
+
+// Radiant golden lantern aura & PointLight for the Light Ball (exposes invisible walls!)
+const lightBallAuraGroup = new THREE.Group();
+const lightBallHalo = new THREE.Mesh(
+  new THREE.SphereGeometry(BALL_RADIUS * 1.65, 16, 12),
+  new THREE.MeshBasicMaterial({
+    color: '#fef08a',
+    transparent: true,
+    opacity: 0.28,
+    depthWrite: false,
+  })
+);
+const lightBallRing = new THREE.Mesh(
+  new THREE.TorusGeometry(BALL_RADIUS * 1.48, 0.02, 8, 24),
+  new THREE.MeshBasicMaterial({
+    color: '#fbbf24',
+    transparent: true,
+    opacity: 0.85,
+  })
+);
+lightBallRing.rotation.x = Math.PI / 2;
+const lightBallPointLight = new THREE.PointLight('#fde047', 3.4, 14.0, 1.5);
+lightBallAuraGroup.add(lightBallHalo, lightBallRing, lightBallPointLight);
+lightBallAuraGroup.visible = false;
+scene.add(lightBallAuraGroup);
 
 // Fluttering 3D wings for the Wing Ball
 const wingBallGroup = new THREE.Group();
@@ -471,6 +523,7 @@ let pirateSpecialBalls = {
   cannon: 'locked',
   magic: 'locked',
   wing: 'locked',
+  light: 'locked',
 };
 let pirateOpenedChestsByHole = {};
 let piratePlan = null;
@@ -499,6 +552,7 @@ let specialBalls = {
   cannon: 'locked', // 'locked' | 'ready' | 'active' | 'used'
   magic: 'locked',  // 'locked' | 'ready' | 'active' | 'used'
   wing: 'locked',   // 'locked' | 'ready' | 'active' | 'used'
+  light: 'locked',  // 'locked' | 'ready' | 'active' | 'used'
 };
 let openedChestsByHole = {}; // holeId -> Set<number>
 let armedBall = null;        // null | 'curve' | 'cannon' | 'magic'
@@ -512,6 +566,9 @@ let deferHoleCompleteForUnlock = false;
 let activeUnlockItem = null;
 const LIGHTNING_INTRO_DURATION = 4.6;
 const LIGHTNING_INTRO_RETURN_TIME = 1.15;
+const LIGHT_BALL_DURATION = 60.0;
+let lightBallTimeRemaining = 0;
+let lightBallFadeToastShown = false;
 let lightningRestartPending = false;
 let lightningRestartTimer = null;
 let lightningIntroTimer = 0;
@@ -747,7 +804,7 @@ function consumePirateActiveSpecialBalls() {
 }
 
 function resetPirateVoyageLoot() {
-  pirateSpecialBalls = { curve: 'locked', cannon: 'locked', magic: 'locked', wing: 'locked' };
+  pirateSpecialBalls = { curve: 'locked', cannon: 'locked', magic: 'locked', wing: 'locked', light: 'locked' };
   pirateOpenedChestsByHole = {};
 }
 
@@ -773,7 +830,7 @@ function computeVsTotals() {
 }
 
 function resetVoyageLoot() {
-  specialBalls = { curve: 'locked', cannon: 'locked', magic: 'locked', wing: 'locked' };
+  specialBalls = { curve: 'locked', cannon: 'locked', magic: 'locked', wing: 'locked', light: 'locked' };
   openedChestsByHole = {};
   armedBall = null;
   isInventoryOpen = false;
@@ -781,6 +838,8 @@ function resetVoyageLoot() {
   isUnlockModalOpen = false;
   deferHoleCompleteForUnlock = false;
   activeUnlockItem = null;
+  lightBallTimeRemaining = 0;
+  lightBallFadeToastShown = false;
   swipe.ballMode = 'standard';
   swipe.curveSpinNormalized = 0.6;
   curveSlider.value = '60';
@@ -813,7 +872,7 @@ function isSpecialBallAvailable(type) {
 }
 
 function consumeActiveSpecialBalls() {
-  for (const key of ['curve', 'cannon', 'magic', 'wing']) {
+  for (const key of ['curve', 'cannon', 'magic', 'wing', 'light']) {
     if (specialBalls[key] === 'active') {
       specialBalls[key] = 'used';
       if (armedBall === key) {
@@ -835,6 +894,13 @@ function armSpecialBall(type, { silent = false } = {}) {
       curveSlider.value = '60';
     }
     updateCurveReadout();
+  }
+
+  if (armedBall === 'light' && specialBalls.light === 'ready') {
+    // Equipping the Light Ball immediately activates its 60-second glow for this hole
+    specialBalls.light = 'active';
+    lightBallTimeRemaining = LIGHT_BALL_DURATION;
+    lightBallFadeToastShown = false;
   }
 
   if (!silent) {
@@ -870,6 +936,7 @@ function updateSpecialHud() {
   btnBallInventory.classList.toggle('armed-cannon', armedBall === 'cannon');
   btnBallInventory.classList.toggle('armed-magic', armedBall === 'magic');
   btnBallInventory.classList.toggle('armed-wing', armedBall === 'wing');
+  btnBallInventory.classList.toggle('armed-light', armedBall === 'light');
 
   const armedSub = armedBall && specialBalls[armedBall] === 'active' ? 'THIS HOLE' : 'ARMED';
   if (armedBall === 'curve') {
@@ -888,6 +955,10 @@ function updateSpecialHud() {
     invToggleOrb.className = 'sp-orb sp-orb-wing';
     invToggleLabel.textContent = 'WING';
     invToggleSub.textContent = armedSub;
+  } else if (armedBall === 'light') {
+    invToggleOrb.className = 'sp-orb sp-orb-light';
+    invToggleLabel.textContent = 'LIGHT';
+    invToggleSub.textContent = armedSub;
   } else {
     invToggleOrb.className = 'sp-orb sp-orb-bag';
     invToggleLabel.textContent = 'BALLS';
@@ -900,6 +971,7 @@ function updateSpecialHud() {
     { key: 'cannon', btn: btnBallCannon, badge: statusBallCannon },
     { key: 'magic', btn: btnBallMagic, badge: statusBallMagic },
     { key: 'wing', btn: btnBallWing, badge: statusBallWing },
+    { key: 'light', btn: btnBallLight, badge: statusBallLight },
   ];
   let unlockedCount = 0;
   for (const { key, btn, badge } of rows) {
@@ -946,6 +1018,10 @@ function showUnlockModal(itemType, fromHoleSunk = false) {
     unlockTitle.textContent = 'WING BALL';
     unlockSummary.textContent =
       'Flies over water and gaps without falling in — and still drops cleanly into the cup.';
+  } else if (itemType === 'light') {
+    unlockTitle.textContent = 'LIGHT BALL';
+    unlockSummary.textContent =
+      'Illuminates all invisible aether walls across the entire hole as long as it is equipped!';
   } else {
     unlockTitle.textContent = 'CANNON BALL';
     unlockSummary.textContent =
@@ -1061,9 +1137,14 @@ const physics = new GolfPhysics({
     audio.playTreasureOpen();
     shakeIntensity = 0.16;
 
-    if (specialBalls[chest.item] === 'locked') {
+    if (specialBalls[chest.item] === 'locked' || specialBalls[chest.item] === 'used') {
+      const wasLocked = specialBalls[chest.item] === 'locked';
       specialBalls[chest.item] = 'ready';
-      pendingUnlockModal = chest.item;
+      if (wasLocked) {
+        pendingUnlockModal = chest.item;
+      } else if (chest.item === 'light') {
+        showToast('🔦 Light Ball recharged! Equip it to expose invisible walls.', 2400, 'info');
+      }
     }
     updateSpecialHud();
     saveRoundProgress(currentHoleIdx);
@@ -1123,6 +1204,31 @@ const physics = new GolfPhysics({
     audio.playCrystalToggle(state === 'red');
     particles.emitPuzzleBurst(pos, state === 'red' ? '#f43f5e' : '#38bdf8');
   },
+  onClockWheelTurn(index, node, pos, info) {
+    currentDiorama?.puzzleVis?.turnClockWheel(index);
+    currentDiorama?.setOpenGates(physics.openGates);
+    for (const gid of node.toggleGateIds || []) {
+      currentDiorama?.puzzleVis?.setGateOpen(gid, physics.openGates.has(gid));
+    }
+    audio.playSwitchClick();
+    particles.emitPuzzleBurst(pos, node.color || '#f59e0b');
+    shakeIntensity = Math.max(shakeIntensity, 0.16);
+    const labelMap = {};
+    for (const g of currentCourse.puzzleGates || []) {
+      labelMap[g.id] = g.label || g.id;
+    }
+    const parts = [];
+    if (info.opened.length) parts.push(`Opened ${info.opened.map((id) => labelMap[id]).join(' & ')}`);
+    if (info.closed.length) parts.push(`Closed ${info.closed.map((id) => labelMap[id]).join(' & ')}`);
+    const wheelLabel = node.label || 'Clock Wheel';
+    const allOpen = (currentCourse.puzzleGates || []).every((g) => physics.openGates.has(g.id));
+    if (allOpen) {
+      audio.playZeldaSecret();
+      showToast(`⚙️ ${wheelLabel} Turned! All Clockwork Doors Open!`, 2600, 'info');
+    } else if (parts.length) {
+      showToast(`⚙️ ${wheelLabel}: ${parts.join(' · ')}`, 2400, 'info');
+    }
+  },
   onBellRing(index, node, correct, progress, pos) {
     if (correct) {
       currentDiorama?.puzzleVis?.activateNode(index);
@@ -1145,7 +1251,11 @@ const physics = new GolfPhysics({
   onPuzzleSolved(action, pos) {
     audio.playZeldaSecret();
     currentDiorama?.puzzleVis?.markSolved();
+    if (action.message) {
+      showToast(action.message, 2600, 'info');
+    }
     if (action.openGateIds) {
+      currentDiorama?.setOpenGates(physics.openGates);
       for (const id of action.openGateIds) {
         currentDiorama?.puzzleVis?.openGate(id, Boolean(action.wallShatter));
       }
@@ -1187,6 +1297,24 @@ const physics = new GolfPhysics({
     audio.playCannonSmash();
     particles.emitCannonSmash(pos);
     shakeIntensity = 0.34;
+  },
+  onHiddenWallHit(wallIdx, pos) {
+    currentDiorama?.flashHiddenWall(wallIdx);
+    particles.emitPuzzleBurst(pos, '#fde047');
+    if (physics.activeBallType !== 'light' && armedBall !== 'light') {
+      showToast('✨ Invisible Wall! Equip the Light Ball to expose it!', 2200, 'info');
+    }
+  },
+  onSteamVentHit(ventIdx, pos) {
+    audio.playWindShift();
+    particles.emitPuzzleBurst(pos, '#e2e8f0');
+    shakeIntensity = Math.max(shakeIntensity, 0.14);
+  },
+  onTubeTransport(tubeIdx, inPos, outPos, color) {
+    audio.playZeldaSecret();
+    particles.emitPuzzleBurst(inPos, color || '#38bdf8');
+    particles.emitPuzzleBurst(outPos, color || '#38bdf8');
+    shakeIntensity = Math.max(shakeIntensity, 0.16);
   },
   onGroundBounce(strength01, surfType, pos) {
     if (surfType === 'sand') {
@@ -1239,7 +1367,7 @@ const physics = new GolfPhysics({
   onRecovered(info = {}) {
     ballTrailPts.length = 0;
     if (gameMode === 'vs' && info?.knockedToTee) {
-      showToast(`🏴‍☠️ ${getPirateTaunt('pirateKnockedPlayerOOB')}`, 2300, 'danger');
+      showToast(`${activeRealm.rivalIcon} ${getPirateTaunt('pirateKnockedPlayerOOB', null, activeRealmId)}`, 2300, 'danger');
     }
     if (!flushPendingUnlockModal()) {
       updateSpecialHud();
@@ -1290,7 +1418,7 @@ const physics = new GolfPhysics({
         isHoleInOne
       );
       if (info?.wasKnocked) {
-        showToast(`🏴‍☠️ ${getPirateTaunt('pirateSunkPlayer')}`, 2400, 'info');
+        showToast(`${activeRealm.rivalIcon} ${getPirateTaunt('pirateSunkPlayer', null, activeRealmId)}`, 2400, 'info');
       }
       updateHud();
       checkVsBothSettled();
@@ -1458,7 +1586,7 @@ const piratePhysics = new GolfPhysics({
   onRecovered(info = {}) {
     pirateTrailPts.length = 0;
     if (info?.knockedToTee) {
-      showToast(`💥 ${getPirateTaunt('playerKnockedPirateOOB')}`, 2300, 'info');
+      showToast(`💥 ${getPirateTaunt('playerKnockedPirateOOB', null, activeRealmId)}`, 2300, 'info');
     }
     checkVsBothSettled();
   },
@@ -1476,9 +1604,9 @@ const piratePhysics = new GolfPhysics({
       false
     );
     if (info?.wasKnocked) {
-      showToast(`🏴‍☠️ ${getPirateTaunt('playerSunkPirate')}`, 2500, 'danger');
+      showToast(`${activeRealm.rivalIcon} ${getPirateTaunt('playerSunkPirate', null, activeRealmId)}`, 2500, 'danger');
     } else if (vsPirateStrokesThisHole < currentCourse.par) {
-      showToast(`🏴‍☠️ ${getPirateTaunt('pirateBirdie')}`, 2100, 'danger');
+      showToast(`${activeRealm.rivalIcon} ${getPirateTaunt('pirateBirdie', null, activeRealmId)}`, 2100, 'danger');
     }
     updateHud();
     checkVsBothSettled();
@@ -1494,10 +1622,10 @@ function onVsBallCollide({ pos, impactSpeed, cannonBoost, striker }) {
     vsBallHitThisShot = true;
     if (striker === 'player') {
       const prefix = cannonBoost ? '💥 CANNON BROADSIDE! ' : '💥 BROADSIDE! ';
-      showToast(`${prefix}${getPirateTaunt('playerHitPirate')}`, 2200, 'info');
+      showToast(`${prefix}${getPirateTaunt('playerHitPirate', null, activeRealmId)}`, 2200, 'info');
     } else {
       const prefix = cannonBoost ? '💥 CANNON BROADSIDE! ' : '⚔️ BROADSIDE! ';
-      showToast(`${prefix}${getPirateTaunt('pirateHitPlayer')}`, 2200, 'danger');
+      showToast(`${prefix}${getPirateTaunt('pirateHitPlayer', null, activeRealmId)}`, 2200, 'danger');
     }
   }
 }
@@ -1537,7 +1665,7 @@ function checkVsBothSettled() {
     vsPirateDone = true;
     piratePhysics.state = 'sunk';
     piratePhysics.isHiddenOnTee = true;
-    showToast(`🏴‍☠️ ${getPirateTaunt('pirateCap')}`, 2100, 'info');
+    showToast(`${activeRealm.rivalIcon} ${getPirateTaunt('pirateCap', null, activeRealmId)}`, 2100, 'info');
   }
 
   // Both finished the hole!
@@ -1642,7 +1770,7 @@ function executePirateShot(plan) {
 
   if (ballType === 'curve' || ballType === 'cannon' || ballType === 'magic' || ballType === 'wing') {
     if (pirateSpecialBalls[ballType] === 'ready') {
-      showToast(`🏴‍☠️ ${getPirateTaunt('pirateSpecial', ballType)}`, 2000, 'danger');
+      showToast(`${activeRealm.rivalIcon} ${getPirateTaunt('pirateSpecial', ballType, activeRealmId)}`, 2000, 'danger');
     }
     pirateSpecialBalls[ballType] = 'active';
   }
@@ -1712,6 +1840,9 @@ const swipe = new SwipeController(canvas, camera, scene, {
     } else if (ballMode === 'wing') {
       tier = '🪽 WING SHOT';
       color = '#7dd3fc';
+    } else if (ballMode === 'light') {
+      tier = '🔦 LIGHT SHOT';
+      color = '#fde047';
     } else if (ballMode === 'curve') {
       const isExtreme = Math.abs(spinY) >= 5.5;
       tier =
@@ -1769,7 +1900,13 @@ const swipe = new SwipeController(canvas, camera, scene, {
     }
 
     // Persist special ball for the rest of this hole until the player sinks it
-    if (ballType === 'curve' || ballType === 'cannon' || ballType === 'magic' || ballType === 'wing') {
+    if (
+      ballType === 'curve' ||
+      ballType === 'cannon' ||
+      ballType === 'magic' ||
+      ballType === 'wing' ||
+      ballType === 'light'
+    ) {
       specialBalls[ballType] = 'active';
       isInventoryOpen = false;
     }
@@ -1917,7 +2054,7 @@ function saveRoundProgress(holeIdxOverride = null) {
   const savedSpecialBalls = { ...specialBalls };
   let savedArmedBall = armedBall;
   if (movingToAnotherHole) {
-    for (const key of ['curve', 'cannon', 'magic', 'wing']) {
+    for (const key of ['curve', 'cannon', 'magic', 'wing', 'light']) {
       if (savedSpecialBalls[key] === 'active') {
         savedSpecialBalls[key] = 'used';
         if (savedArmedBall === key) {
@@ -1955,6 +2092,7 @@ function restoreRoundProgress() {
     cannon: p.specialBalls?.cannon || 'locked',
     magic: p.specialBalls?.magic || 'locked',
     wing: p.specialBalls?.wing || 'locked',
+    light: p.specialBalls?.light || 'locked',
   };
   openedChestsByHole = {};
   if (p.openedChestsByHole && typeof p.openedChestsByHole === 'object') {
@@ -1970,6 +2108,60 @@ function restoreRoundProgress() {
   const savedIdx = Math.max(0, Math.min(COURSES.length - 1, Number(p.currentHoleIdx) || 0));
   currentHoleIdx = Math.min(savedIdx, getMaxUnlockedHoleIdx());
   return true;
+}
+
+function applyRealmUI() {
+  const r = activeRealm;
+  if (titleEyebrow) titleEyebrow.textContent = r.eyebrow;
+  if (btnRealmPirate) {
+    btnRealmPirate.classList.toggle('selected', activeRealmId === 'pirate');
+    btnRealmPirate.setAttribute('aria-pressed', activeRealmId === 'pirate' ? 'true' : 'false');
+  }
+  if (btnRealmSteampunk) {
+    btnRealmSteampunk.classList.toggle('selected', activeRealmId === 'steampunk');
+    btnRealmSteampunk.setAttribute('aria-pressed', activeRealmId === 'steampunk' ? 'true' : 'false');
+  }
+  if (vsModalSkull) vsModalSkull.textContent = `⚔️${r.rivalIcon}`;
+  if (vsModalKicker) vsModalKicker.textContent = `VS MODE · ${r.rivalName.toUpperCase()}`;
+  if (vsModeTitle) vsModeTitle.textContent = r.vsModalTitle;
+  if (vsModalRuleHit) {
+    vsModalRuleHit.innerHTML = `<strong>You can hit the opponent's ball!</strong> Smash ${r.rivalName} off the course to send him back to the tee — and watch out, he'll try the same! Knock him into the cup and it counts for him.`;
+  }
+  if (btnVsModeOk) btnVsModeOk.textContent = r.vsStartLabel;
+  if (vsSideRivalLabel) vsSideRivalLabel.textContent = `${r.rivalIcon} ${r.rivalShort}`;
+  if (completeVsRivalLabel) completeVsRivalLabel.textContent = `${r.rivalIcon} ${r.rivalShort}`;
+  if (holesModalKicker) holesModalKicker.textContent = r.scorecardKicker;
+  if (holesModalTitle) holesModalTitle.textContent = r.scorecardTitle;
+  if (btnResetRound) btnResetRound.textContent = r.resetBtnLabel;
+  if (vsUnlockCopy) {
+    vsUnlockCopy.innerHTML = `You conquered all 18 holes! Challenge <strong>${r.rivalName}</strong> in a head-to-head duel where you can hit each other's balls.`;
+  }
+}
+
+function selectRealm(realmId) {
+  if (!REALMS[realmId] || realmId === activeRealmId) return;
+  activeRealmId = realmId;
+  activeRealm = REALMS[activeRealmId];
+  COURSES = activeRealm.courses;
+  TOTAL_PAR = activeRealm.totalPar;
+  STORAGE_KEY = activeRealm.storageKey;
+  try {
+    localStorage.setItem(REALM_PREF_KEY, activeRealmId);
+  } catch {
+    // ignore
+  }
+  saveData = loadSave();
+  roundScores = new Array(COURSES.length).fill(null);
+  vsPlayerScores = new Array(COURSES.length).fill(null);
+  vsPirateScores = new Array(COURSES.length).fill(null);
+  resetVoyageLoot();
+  resetPirateVoyageLoot();
+  const restored = restoreRoundProgress();
+  currentHoleIdx = restored ? currentHoleIdx : 0;
+  applyRealmUI();
+  updateTitleButtons();
+  updateBestBanner();
+  loadHole(currentHoleIdx, true);
 }
 
 function updateTitleButtons() {
@@ -1988,13 +2180,14 @@ function updateTitleButtons() {
 
   if (btnVsMode) {
     const unlocked = isVsUnlocked();
+    const rivalUpper = activeRealm.rivalName.toUpperCase();
     btnVsMode.classList.toggle('locked', !unlocked);
     btnVsMode.setAttribute('aria-disabled', unlocked ? 'false' : 'true');
     if (unlocked) {
-      vsModeBtnTitle.textContent = '⚔️ VS CAPT. BLACKPUTT';
+      vsModeBtnTitle.textContent = `⚔️ VS ${rivalUpper}`;
       vsModeBtnSub.textContent = '18-hole duel · Hit each other’s balls!';
     } else {
-      vsModeBtnTitle.textContent = '🔒 VS CAPT. BLACKPUTT';
+      vsModeBtnTitle.textContent = `🔒 VS ${rivalUpper}`;
       vsModeBtnSub.textContent = 'Beat all 18 holes to unlock';
     }
   }
@@ -2003,7 +2196,7 @@ function updateTitleButtons() {
 function updateBestBanner() {
   if (saveData.bestRound !== null) {
     const diff = saveData.bestRound - TOTAL_PAR;
-    bestScoreBanner.textContent = `Personal Best 18-Hole Voyage: ${saveData.bestRound} (${formatVsPar(diff)})`;
+    bestScoreBanner.textContent = `Personal Best (${activeRealm.name}): ${saveData.bestRound} (${formatVsPar(diff)})`;
     bestScoreBanner.classList.remove('hidden');
   } else {
     bestScoreBanner.classList.add('hidden');
@@ -2029,6 +2222,8 @@ function loadHole(index, instantCam = false, { isReplay = false } = {}) {
   clearTimeout(vsHoleCompleteTimeout);
   pendingUnlockModal = null;
   deferHoleCompleteForUnlock = false;
+  lightBallTimeRemaining = 0;
+  lightBallFadeToastShown = false;
   lightningRestartPending = false;
   lightningIntroTimer = 0;
   lightningIntroReturning = false;
@@ -2373,6 +2568,8 @@ function returnToMainMenu() {
   isUnlockModalOpen = false;
   pendingUnlockModal = null;
   deferHoleCompleteForUnlock = false;
+  lightBallTimeRemaining = 0;
+  lightBallFadeToastShown = false;
   lightningRestartPending = false;
   lightningIntroTimer = 0;
   clearTimeout(lightningRestartTimer);
@@ -2649,9 +2846,9 @@ function openHolesModal() {
   };
 
   holeGrid.innerHTML =
-    `<div class="hole-section-label">FRONT 9 · BUCCANEER'S HARBOR</div>` +
+    `<div class="hole-section-label">${activeRealm.front9Label}</div>` +
     COURSES.slice(0, 9).map((c, i) => renderTile(c, i)).join('') +
-    `<div class="hole-section-label">BACK 9 · SKULL REEF &amp; FORTRESS</div>` +
+    `<div class="hole-section-label">${activeRealm.back9Label}</div>` +
     COURSES.slice(9).map((c, i) => renderTile(c, i + 9)).join('');
 
   holeGrid.querySelectorAll('.hole-tile:not(.locked)').forEach((btn) => {
@@ -2960,6 +3157,14 @@ btnBallWing.addEventListener('click', () => {
   armSpecialBall(armedBall === 'wing' ? null : 'wing');
 });
 
+btnBallLight.addEventListener('click', () => {
+  if (physics.state !== 'ready' || !isSpecialBallAvailable('light')) return;
+  armSpecialBall(armedBall === 'light' ? null : 'light');
+});
+
+btnRealmPirate?.addEventListener('click', () => selectRealm('pirate'));
+btnRealmSteampunk?.addEventListener('click', () => selectRealm('steampunk'));
+
 curveSlider.addEventListener('input', () => {
   updateCurveReadout();
 });
@@ -3110,6 +3315,7 @@ window.addEventListener('resize', () => {
 // MAIN RENDER & SIMULATION LOOP
 // ============================================================
 const hasSavedRound = restoreRoundProgress();
+applyRealmUI();
 loadHole(hasSavedRound ? currentHoleIdx : 0, true);
 initAnalytics({
   hasSavedRound,
@@ -3194,9 +3400,48 @@ function animate(now) {
       ? mats.magicBall
       : visualBallType === 'wing'
       ? mats.wingBall
+      : visualBallType === 'light'
+      ? mats.lightBall
       : mats.ball;
   if (ballMesh.material !== targetMat) {
     ballMesh.material = targetMat;
+  }
+
+  // Course-wide invisible wall illumination whenever the Light Ball is equipped (fades out after 60s!)
+  const isLightEquipped = visualBallType === 'light';
+  let lightStrength = 0;
+  if (isLightEquipped && specialBalls.light === 'active') {
+    if (mode === 'playing' && !isPaused && !isUnlockModalOpen && lightBallTimeRemaining > 0) {
+      lightBallTimeRemaining = Math.max(0, lightBallTimeRemaining - realDt);
+      if (lightBallTimeRemaining === 0 && !lightBallFadeToastShown) {
+        lightBallFadeToastShown = true;
+        showToast('🔦 Light Ball faded — remember where the walls are!', 2800, 'info');
+      }
+    }
+    if (lightBallTimeRemaining > 10) {
+      lightStrength = 1.0;
+    } else if (lightBallTimeRemaining > 0) {
+      const fade = lightBallTimeRemaining / 10;
+      const flicker = 0.78 + 0.22 * Math.sin(realTime * 18);
+      lightStrength = fade * flicker;
+    } else {
+      lightStrength = 0;
+    }
+    if (armedBall === 'light' && mode === 'playing') {
+      invToggleSub.textContent = lightBallTimeRemaining > 0 ? `${Math.ceil(lightBallTimeRemaining)}s` : 'FADED';
+    }
+  } else if (isLightEquipped) {
+    lightStrength = 1.0;
+  }
+
+  currentDiorama?.setLightBallActive(lightStrength);
+  lightBallAuraGroup.visible = ballMesh.visible && isLightEquipped && lightStrength > 0.02;
+  if (lightBallAuraGroup.visible) {
+    lightBallAuraGroup.position.copy(physics.pos);
+    const pulse = (0.92 + Math.sin(realTime * 5.2) * 0.1) * (0.4 + 0.6 * lightStrength);
+    lightBallHalo.scale.setScalar(pulse);
+    lightBallRing.rotation.z = realTime * 2.2;
+    lightBallPointLight.intensity = (3.2 + Math.sin(realTime * 6.5) * 0.45) * lightStrength;
   }
 
   cannonFuseGroup.visible = ballMesh.visible && visualBallType === 'cannon';
