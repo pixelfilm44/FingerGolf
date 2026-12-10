@@ -19,12 +19,44 @@ const CURVE_AIR_SPIN_DECAY = 0.35;
 const GRAVITY = 22.0;
 const SUBSTEP_DT = 1 / 240;
 
+/** Evaluate periodic mid-hole hydraulic elevator platform height & vertical velocity at time t */
+export function evalHydraulicPadState(lift, t) {
+  const period = Math.max(2.0, lift.period ?? 4.8);
+  const phase = lift.phase ?? 0;
+  const u = ((((t + phase) % period) + period) % period) / period; // 0..1
+  const lowY = lift.lowY ?? 0;
+  const highY = lift.highY ?? lowY + 0.9;
+  const span = highY - lowY;
+
+  if (u < 0.28) {
+    return { y: lowY, vy: 0, u };
+  }
+  if (u < 0.5) {
+    const p = (u - 0.28) / 0.22;
+    const s = p * p * (3 - 2 * p);
+    const ds = (6 * p * (1 - p)) / (0.22 * period);
+    return { y: lowY + span * s, vy: span * ds, u };
+  }
+  if (u < 0.78) {
+    return { y: highY, vy: 0, u };
+  }
+  const p = (u - 0.78) / 0.22;
+  const s = 1 - p * p * (3 - 2 * p);
+  const ds = -(6 * p * (1 - p)) / (0.22 * period);
+  return { y: lowY + span * s, vy: span * ds, u };
+}
+
 /** Evaluate exact surface height & unit normal for a rectangular surface pad */
-export function evalSurface(surf, x, z) {
+export function evalSurface(surf, x, z, courseTime = 0) {
   const halfW = surf.w * 0.5;
   const halfD = surf.d * 0.5;
   if (x < surf.x - halfW || x > surf.x + halfW || z < surf.z - halfD || z > surf.z + halfD) {
     return null;
+  }
+
+  if (surf.hydraulicLift) {
+    const st = evalHydraulicPadState(surf.hydraulicLift, courseTime);
+    return { y: st.y, nx: 0, ny: 1, nz: 0, surf, liftVy: st.vy };
   }
 
   let y = surf.y0;
@@ -52,13 +84,14 @@ export function evalSurface(surf, x, z) {
 }
 
 /** Find the supporting surface underneath (x, y, z) prioritizing special zones & bridges over water */
-export function queryGround(course, x, y, z, openGateIds = null) {
+export function queryGround(course, x, y, z, openGateIds = null, courseTime = 0) {
   let best = null;
   let bestPriority = -1;
 
-  const priorityOf = (type) => {
+  const priorityOf = (s) => {
+    const type = s.type;
     if (type === 'boost' || type === 'conveyor') return 4;
-    if (type === 'sand' || type === 'fast') return 3;
+    if (s.hydraulicLift || type === 'sand' || type === 'fast') return 3;
     if (type === 'wood' || type === 'green') return 2;
     if (type === 'water') return 1;
     return 0;
@@ -66,13 +99,13 @@ export function queryGround(course, x, y, z, openGateIds = null) {
 
   for (let i = 0; i < course.surfaces.length; i++) {
     const s = course.surfaces[i];
-    const hit = evalSurface(s, x, z);
+    const hit = evalSurface(s, x, z, courseTime);
     if (!hit) continue;
 
     // Must not snap up through a solid ceiling far above the ball
     if (hit.y > y + 0.36) continue;
 
-    const pri = priorityOf(s.type);
+    const pri = priorityOf(s);
     if (!best) {
       best = hit;
       bestPriority = pri;
@@ -132,6 +165,31 @@ export function evalMoverState(m, t) {
     const angle = t * m.omega + (m.phase || 0);
     return { angle, omega: m.omega };
   }
+  if (m.kind === 'escapement') {
+    // Stepping "Tick-Tock" horological anchor escapement: rapid snap -> crisp dead-still hold!
+    const beatPeriod = Math.max(0.45, m.beatPeriod ?? 1.25);
+    const maxAngle = m.maxAngle ?? 0.56;
+    const baseAngle = m.baseAngle ?? 0;
+    const rawT = Math.max(0, t + (m.phase || 0));
+    const stepCount = Math.floor(rawT / beatPeriod);
+    const inBeat = rawT - stepCount * beatPeriod;
+    const snapDur = Math.min(0.18, beatPeriod * 0.22);
+    const dir = stepCount % 2 === 0 ? 1 : -1;
+    const fromA = baseAngle - dir * maxAngle;
+    const toA = baseAngle + dir * maxAngle;
+    if (inBeat < snapDur) {
+      const p = inBeat / snapDur;
+      const s = p * p * (3 - 2 * p);
+      const ds = (6 * p * (1 - p)) / snapDur;
+      return {
+        angle: fromA + (toA - fromA) * s,
+        omega: (toA - fromA) * ds,
+        stepCount,
+        snapping: true,
+      };
+    }
+    return { angle: toA, omega: 0, stepCount, snapping: false };
+  }
   if (m.kind === 'windmill' || m.kind === 'shipWheel') {
     const angle = t * m.omega + (m.phase || 0);
     return { angle, omega: m.omega };
@@ -168,7 +226,7 @@ export function evalMoverState(m, t) {
     const angle = t * (m.omega ?? 1.2) + (m.phase || 0);
     return { angle, omega: m.omega ?? 1.2 };
   }
-  if (m.kind === 'piston' || m.kind === 'cannonCarriage') {
+  if (m.kind === 'piston' || m.kind === 'cannonCarriage' || m.kind === 'cuckooHammer') {
     // Periodic spring-loaded piston / recoiling broadside cannon: brief rest -> rapid punch out -> hold -> smooth retract
     const period = (Math.PI * 2) / Math.max(0.2, m.freq ?? 1.8);
     const raw = ((t + (m.phase || 0) / Math.max(0.2, m.freq ?? 1.8)) % period + period) % period;
@@ -515,6 +573,12 @@ export class GolfPhysics {
       this.lastSafePos.copy(this.pos);
     } else {
       this.pos.copy(this.lastSafePos);
+      if (this.course) {
+        const g = queryGround(this.course, this.pos.x, this.pos.y + 1.5, this.pos.z, this.openGates, this.courseTime);
+        if (g && g.surf.type !== 'water') {
+          this.pos.y = g.y + BALL_RADIUS;
+        }
+      }
     }
     this.wasKnockedByOpponent = false;
     this.vel.set(0, 0, 0);
@@ -694,6 +758,18 @@ export class GolfPhysics {
 
     if (this.state === 'ready') {
       if (this.steamVentCooldown > 0) this.steamVentCooldown = Math.max(0, this.steamVentCooldown - dt);
+      const readyGround = queryGround(
+        this.course,
+        this.pos.x,
+        this.pos.y - BALL_RADIUS + 0.14,
+        this.pos.z,
+        this.openGates,
+        this.courseTime
+      );
+      if (readyGround?.surf?.hydraulicLift) {
+        this.pos.y = readyGround.y + BALL_RADIUS;
+        this.restAnchor.y = this.pos.y;
+      }
       const moverInfo = this.resolveMovers(dt);
       this.resolveSteamVents(dt);
       const wallHit = moverInfo.hitCount > 0 ? this.resolveWalls() : false;
@@ -885,11 +961,19 @@ export class GolfPhysics {
       }
     }
 
-    // 5. Ground / Ramp / Water / Sand / Boost / Puzzle Bridge resolution
-    const ground = queryGround(course, this.pos.x, this.pos.y - BALL_RADIUS, this.pos.z, this.openGates);
+    // 5. Ground / Ramp / Water / Sand / Boost / Puzzle Bridge / Hydraulic Lift resolution
+    const ground = queryGround(
+      course,
+      this.pos.x,
+      this.pos.y - BALL_RADIUS,
+      this.pos.z,
+      this.openGates,
+      this.courseTime
+    );
 
     if (ground && !capturingCup) {
       const targetY = ground.y + BALL_RADIUS;
+      const snapMargin = ground.surf.hydraulicLift ? 0.065 : 0.025;
 
       if (ground.surf.type === 'water') {
         if (this.activeBallType === 'wing') {
@@ -908,11 +992,14 @@ export class GolfPhysics {
           this.triggerHazard('water');
           return;
         }
-      } else if (this.pos.y <= targetY + 0.025) {
+      } else if (this.pos.y <= targetY + snapMargin) {
         this.wingCruiseY = targetY;
         const vn = this.vel.x * ground.nx + this.vel.y * ground.ny + this.vel.z * ground.nz;
 
         this.pos.y = targetY;
+        if (ground.liftVy && ground.liftVy > 0 && this.vel.y < ground.liftVy) {
+          this.vel.y = ground.liftVy;
+        }
 
         if (vn < -1.8) {
           const restitution = ground.surf.type === 'sand' ? 0.12 : 0.34;
@@ -1315,6 +1402,37 @@ export class GolfPhysics {
         }
       }
     }
+
+    // Side-step collision against raised mid-hole hydraulic elevator platforms so lower shots don't clip underneath
+    for (let i = 0; i < this.course.surfaces.length; i++) {
+      const s = this.course.surfaces[i];
+      if (!s.hydraulicLift) continue;
+      const padY = evalHydraulicPadState(s.hydraulicLift, this.courseTime).y;
+      if (padY <= this.pos.y - BALL_RADIUS + 0.24) continue;
+      const halfW = s.w * 0.5;
+      const halfD = s.d * 0.5;
+      const cx = Math.max(s.x - halfW, Math.min(this.pos.x, s.x + halfW));
+      const cz = Math.max(s.z - halfD, Math.min(this.pos.z, s.z + halfD));
+      const dx = this.pos.x - cx;
+      const dz = this.pos.z - cz;
+      const dist = Math.hypot(dx, dz);
+      if (dist < BALL_RADIUS && dist > 1e-5) {
+        const nx = dx / dist;
+        const nz = dz / dist;
+        this.pos.x = cx + nx * BALL_RADIUS;
+        this.pos.z = cz + nz * BALL_RADIUS;
+        const vn = this.vel.x * nx + this.vel.z * nz;
+        if (vn < 0) {
+          this.vel.x -= 1.78 * vn * nx;
+          this.vel.z -= 1.78 * vn * nz;
+          anyHit = true;
+          if (-vn > 0.08) {
+            this.cb.onWallHit?.(-vn, false, this.pos.clone());
+          }
+        }
+      }
+    }
+
     return anyHit;
   }
 
@@ -1656,7 +1774,7 @@ export class GolfPhysics {
         if (!this.frozenMovers.has(idx)) {
           this.frozenMovers.add(idx);
           const m = this.course?.movers?.[idx];
-          if (m && m.kind === 'turnstile') {
+          if (m && (m.kind === 'turnstile' || m.kind === 'escapement')) {
             const curAngle = evalMoverState(m, this.courseTime).angle;
             // Lock a 4-arm capstan to the nearest 45° X-angle so side lanes stay passable while all arms remain solid
             const lockedAngle =
@@ -1902,12 +2020,12 @@ export class GolfPhysics {
       const m = movers[i];
       const isFrozen = this.frozenMovers.has(i);
       // Retracted gates & raised pendulums move out of the ball's path when frozen;
-      // halted turnstiles stay physically solid on the course!
-      if (isFrozen && m.kind !== 'turnstile') continue;
+      // halted turnstiles & escapements stay physically solid on the course!
+      if (isFrozen && m.kind !== 'turnstile' && m.kind !== 'escapement') continue;
       if (m.offGateId && this.openGates.has(m.offGateId)) continue;
       if (m.crystalColor && this.crystalState === m.crystalColor) continue;
       const st =
-        isFrozen && m.kind === 'turnstile'
+        isFrozen && (m.kind === 'turnstile' || m.kind === 'escapement')
           ? { angle: this.frozenMoverAngles.get(i) ?? Math.PI / 4, omega: 0 }
           : evalMoverState(m, this.courseTime);
 
@@ -1956,8 +2074,11 @@ export class GolfPhysics {
             this.cb.onWallHit?.(Math.abs(relVn), false, this.pos.clone());
           }
         }
-      } else if (m.kind === 'turnstile') {
-        if (this.pos.y < m.y - 0.1 || this.pos.y > m.y + m.h + BALL_RADIUS) continue;
+      } else if (m.kind === 'turnstile' || m.kind === 'escapement') {
+        const armH = m.h ?? 0.54;
+        const armLen = m.len ?? m.armLen ?? 1.6;
+        const armThick = m.thick ?? m.armThick ?? 0.24;
+        if (this.pos.y < m.y - 0.1 || this.pos.y > m.y + armH + BALL_RADIUS) continue;
 
         // Check central capstan hub collision first so ball can't wedge inside axle
         const hdx = this.pos.x - m.x;
@@ -1969,7 +2090,7 @@ export class GolfPhysics {
             this.destroyedMovers.add(i);
             this.vel.x *= 0.95;
             this.vel.z *= 0.95;
-            this.cb.onCannonSmash?.('turnstile', i, new THREE.Vector3(m.x, m.y + 0.4, m.z));
+            this.cb.onCannonSmash?.(m.kind, i, new THREE.Vector3(m.x, m.y + 0.4, m.z));
             continue;
           }
           if (!isFrozen) {
@@ -2000,10 +2121,10 @@ export class GolfPhysics {
           const ang = st.angle + (p * Math.PI) / 2;
           const cos = Math.cos(ang);
           const sin = Math.sin(ang);
-          const x1 = m.x - cos * m.len;
-          const z1 = m.z - sin * m.len;
-          const x2 = m.x + cos * m.len;
-          const z2 = m.z + sin * m.len;
+          const x1 = m.x - cos * armLen;
+          const z1 = m.z - sin * armLen;
+          const x2 = m.x + cos * armLen;
+          const z2 = m.z + sin * armLen;
 
           if (isCannon) {
             const sx = x2 - x1;
@@ -2012,11 +2133,11 @@ export class GolfPhysics {
             const t = lenSq > 1e-6 ? Math.max(0, Math.min(1, ((this.pos.x - x1) * sx + (this.pos.z - z1) * sz) / lenSq)) : 0;
             const cx = x1 + sx * t;
             const cz = z1 + sz * t;
-            if (Math.hypot(this.pos.x - cx, this.pos.z - cz) < BALL_RADIUS + m.thick * 0.5) {
+            if (Math.hypot(this.pos.x - cx, this.pos.z - cz) < BALL_RADIUS + armThick * 0.5) {
               this.destroyedMovers.add(i);
               this.vel.x *= 0.95;
               this.vel.z *= 0.95;
-              this.cb.onCannonSmash?.('turnstile', i, new THREE.Vector3(cx, m.y + 0.35, cz));
+              this.cb.onCannonSmash?.(m.kind, i, new THREE.Vector3(cx, m.y + 0.35, cz));
               smashedTurnstile = true;
               break;
             }
@@ -2030,7 +2151,7 @@ export class GolfPhysics {
 
           const hit = this.collideSegment2D(
             x1, z1, x2, z2,
-            BALL_RADIUS + m.thick * 0.5,
+            BALL_RADIUS + armThick * 0.5,
             0.85,
             barVx, barVz
           );
@@ -2055,11 +2176,13 @@ export class GolfPhysics {
         const planeZ = m.z + 0.35;
         if (Math.abs(this.pos.z - planeZ) > BALL_RADIUS + 0.18) continue;
 
-        const hubY = m.y + m.hubHeight;
+        const hubY = m.y + (m.hubHeight ?? 1.55);
+        const bladeLen = m.bladeLen ?? 1.5;
+        const bladeWidth = m.bladeWidth ?? m.bladeW ?? 0.34;
         for (let k = 0; k < 4; k++) {
           const a = st.angle + (k * Math.PI) / 2;
-          const bx = Math.cos(a) * m.bladeLen;
-          const by = Math.sin(a) * m.bladeLen;
+          const bx = Math.cos(a) * bladeLen;
+          const by = Math.sin(a) * bladeLen;
           const px = this.pos.x - m.x;
           const py = this.pos.y - hubY;
           const lenSq = bx * bx + by * by;
@@ -2067,7 +2190,7 @@ export class GolfPhysics {
           const cx = m.x + bx * t;
           const cy = hubY + by * t;
           const distXY = Math.hypot(this.pos.x - cx, this.pos.y - cy);
-          const minDist = BALL_RADIUS + m.bladeWidth * 0.55;
+          const minDist = BALL_RADIUS + bladeWidth * 0.55;
           if (distXY < minDist) {
             if (isCannon) {
               this.destroyedMovers.add(i);
@@ -2171,7 +2294,7 @@ export class GolfPhysics {
             }
           }
         }
-      } else if (m.kind === 'piston' || m.kind === 'cannonCarriage') {
+      } else if (m.kind === 'piston' || m.kind === 'cannonCarriage' || m.kind === 'cuckooHammer') {
         if (this.pos.y < m.y - 0.1 || this.pos.y > m.y + (m.h ?? 0.54) + BALL_RADIUS) continue;
         const halfW = (m.w ?? 0.65) * 0.5;
         const halfD = (m.d ?? 0.72) * 0.5;
@@ -2571,7 +2694,7 @@ export class GolfPhysics {
         ) {
           return null;
         }
-      } else if (m.kind === 'piston' || m.kind === 'cannonCarriage') {
+      } else if (m.kind === 'piston' || m.kind === 'cannonCarriage' || m.kind === 'cuckooHammer') {
         if (hit.y + 0.55 < m.y || hit.y > m.y + (m.h ?? 0.56) + 0.15) continue;
         if (aabbDist(st.cx, st.cz, (m.w ?? 0.7) * 0.5, (m.d ?? 0.78) * 0.5) < radius + 0.08) {
           return null;

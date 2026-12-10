@@ -1281,6 +1281,21 @@ export function createMaterialLibrary() {
       roughness: 0.42,
       metalness: 0.65,
     }),
+    steampunkGreen: new THREE.MeshStandardMaterial({
+      map: createSteampunkTurfTexture(),
+      roughness: 0.72,
+      metalness: 0.16,
+    }),
+    steampunkFast: new THREE.MeshStandardMaterial({
+      map: createSteampunkFastTexture(),
+      roughness: 0.34,
+      metalness: 0.72,
+    }),
+    steampunkSand: new THREE.MeshStandardMaterial({
+      map: createSteampunkSlagTexture(),
+      roughness: 0.92,
+      metalness: 0.22,
+    }),
     steampunkWallCap: new THREE.MeshStandardMaterial({
       color: '#e5b154',
       roughness: 0.28,
@@ -1399,6 +1414,172 @@ export function createConveyorTexture() {
   return tex;
 }
 
+
+/** Victorian patinated verdigris-emerald baize inlaid with riveted brass horological plates & etched gear arcs */
+export function createSteampunkTurfTexture() {
+  const size = 512;
+  const canvas = document.createElement('canvas');
+  canvas.width = size;
+  canvas.height = size;
+  const ctx = canvas.getContext('2d');
+
+  // Deep Victorian emerald-verdigris baize base
+  ctx.fillStyle = '#1b644e';
+  ctx.fillRect(0, 0, size, size);
+
+  // Tile into 4x4 horological movement baize panels with subtle bevel & brass inlay borders
+  const cells = 4;
+  const cw = size / cells;
+  for (let gx = 0; gx < cells; gx++) {
+    for (let gy = 0; gy < cells; gy++) {
+      const x0 = gx * cw;
+      const y0 = gy * cw;
+      ctx.fillStyle = (gx + gy) % 2 === 0 ? '#1f6d55' : '#185945';
+      ctx.fillRect(x0 + 3, y0 + 3, cw - 6, cw - 6);
+
+      // Subtle warm brass inlay hairline around each panel
+      ctx.strokeStyle = 'rgba(218, 168, 76, 0.34)';
+      ctx.lineWidth = 2;
+      ctx.strokeRect(x0 + 4, y0 + 4, cw - 8, cw - 8);
+
+      // Dark recessed iron seam groove
+      ctx.strokeStyle = 'rgba(12, 32, 24, 0.55)';
+      ctx.lineWidth = 2.5;
+      ctx.strokeRect(x0 + 1, y0 + 1, cw - 2, cw - 2);
+
+      // Brass corner rivets at panel junctions
+      for (const [rx, ry] of [
+        [x0 + 9, y0 + 9],
+        [x0 + cw - 9, y0 + 9],
+        [x0 + 9, y0 + cw - 9],
+        [x0 + cw - 9, y0 + cw - 9],
+      ]) {
+        ctx.fillStyle = 'rgba(229, 177, 84, 0.55)';
+        ctx.beginPath();
+        ctx.arc(rx, ry, 2.8, 0, Math.PI * 2);
+        ctx.fill();
+      }
+    }
+  }
+
+  // Faint engraved golden horological calibration ring & degree tick marks in the center of 2x2 quadrants
+  for (const [cx, cy] of [
+    [128, 128],
+    [384, 384],
+  ]) {
+    ctx.strokeStyle = 'rgba(235, 188, 94, 0.18)';
+    ctx.lineWidth = 1.8;
+    ctx.beginPath();
+    ctx.arc(cx, cy, 78, 0, Math.PI * 2);
+    ctx.stroke();
+
+    ctx.beginPath();
+    ctx.arc(cx, cy, 56, 0, Math.PI * 2);
+    ctx.stroke();
+
+    for (let t = 0; t < 12; t++) {
+      const a = (t / 12) * Math.PI * 2;
+      ctx.beginPath();
+      ctx.moveTo(cx + Math.cos(a) * 58, cy + Math.sin(a) * 58);
+      ctx.lineTo(cx + Math.cos(a) * 76, cy + Math.sin(a) * 76);
+      ctx.stroke();
+    }
+  }
+
+  // Fine woven baize felt grain
+  const rng = createRng(733);
+  for (let i = 0; i < 4200; i++) {
+    const x = rng() * size;
+    const y = rng() * size;
+    ctx.fillStyle = rng() > 0.5 ? 'rgba(180, 240, 215, 0.055)' : 'rgba(8, 28, 22, 0.075)';
+    ctx.fillRect(x, y, 2, 2);
+  }
+
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.wrapS = THREE.RepeatWrapping;
+  tex.wrapT = THREE.RepeatWrapping;
+  tex.anisotropy = 8;
+  return tex;
+}
+
+/** Burnished brushed-brass & copper riveted speed-runner plate for Steampunk 'fast' lanes */
+export function createSteampunkFastTexture() {
+  const size = 256;
+  const canvas = document.createElement('canvas');
+  canvas.width = size;
+  canvas.height = size;
+  const ctx = canvas.getContext('2d');
+
+  const grad = ctx.createLinearGradient(0, 0, size, 0);
+  grad.addColorStop(0, '#9a5b2c');
+  grad.addColorStop(0.18, '#cf9b42');
+  grad.addColorStop(0.5, '#e4b558');
+  grad.addColorStop(0.82, '#cf9b42');
+  grad.addColorStop(1, '#9a5b2c');
+  ctx.fillStyle = grad;
+  ctx.fillRect(0, 0, size, size);
+
+  // Machined longitudinal brass speed grooves
+  for (let x = 24; x < size - 16; x += 16) {
+    ctx.fillStyle = 'rgba(255, 245, 200, 0.16)';
+    ctx.fillRect(x, 0, 2, size);
+    ctx.fillStyle = 'rgba(55, 32, 12, 0.22)';
+    ctx.fillRect(x + 2, 0, 2, size);
+  }
+
+  // Transverse riveted boiler seams & copper rivets
+  for (let y = 0; y < size; y += 64) {
+    ctx.fillStyle = 'rgba(48, 26, 10, 0.42)';
+    ctx.fillRect(0, y, size, 3);
+    for (let rx = 14; rx < size; rx += 28) {
+      ctx.fillStyle = '#f8d07a';
+      ctx.beginPath();
+      ctx.arc(rx, y + 10, 3.2, 0, Math.PI * 2);
+      ctx.fill();
+    }
+  }
+
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.wrapS = THREE.RepeatWrapping;
+  tex.wrapT = THREE.RepeatWrapping;
+  tex.anisotropy = 8;
+  return tex;
+}
+
+/** Coarse coal-cinder & brass-filings foundry grit texture for Steampunk 'sand' traps */
+export function createSteampunkSlagTexture() {
+  const size = 256;
+  const canvas = document.createElement('canvas');
+  canvas.width = size;
+  canvas.height = size;
+  const ctx = canvas.getContext('2d');
+
+  ctx.fillStyle = '#2d2420';
+  ctx.fillRect(0, 0, size, size);
+
+  const rng = createRng(819);
+  for (let i = 0; i < 3600; i++) {
+    const x = rng() * size;
+    const y = rng() * size;
+    const r = rng();
+    ctx.fillStyle =
+      r > 0.86
+        ? 'rgba(228, 168, 72, 0.55)'
+        : r > 0.45
+        ? 'rgba(72, 56, 48, 0.65)'
+        : 'rgba(22, 16, 14, 0.75)';
+    ctx.fillRect(x, y, 3, 3);
+  }
+
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.wrapS = THREE.RepeatWrapping;
+  tex.wrapT = THREE.RepeatWrapping;
+  tex.anisotropy = 8;
+  return tex;
+}
 
 /** Riveted copper & brass steampunk boiler-plate wall texture */
 export function createSteampunkWallTexture() {

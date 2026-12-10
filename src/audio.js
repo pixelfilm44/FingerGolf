@@ -1242,4 +1242,83 @@ export class ProceduralAudio {
     pop.start(t + 0.24);
     pop.stop(t + 0.56);
   }
+
+  /** Pressurized steam hiss + ascending hydraulic cylinder whine for Grandfather Clock ball lifts */
+  playHydraulicLift(step = 0) {
+    this.vibrate(10);
+    if (this.muted) return;
+    this.unlock();
+    if (!this.ctx) return;
+    const t = this.ctx.currentTime;
+
+    // 1. Crisp pressurized steam burst
+    if (this.noiseBuffer) {
+      const hiss = this.ctx.createBufferSource();
+      hiss.buffer = this.noiseBuffer;
+      const filter = this.ctx.createBiquadFilter();
+      filter.type = 'bandpass';
+      filter.frequency.setValueAtTime(2400 + step * 550, t);
+      filter.Q.value = 1.8;
+      const hg = this.ctx.createGain();
+      hg.gain.setValueAtTime(0.11, t);
+      hg.gain.exponentialRampToValueAtTime(0.001, t + 0.16);
+      hiss.connect(filter);
+      filter.connect(hg);
+      hg.connect(this.ctx.destination);
+      hiss.start(t);
+      hiss.stop(t + 0.18);
+    }
+
+    // 2. Ascending brass hydraulic ram servo pitch
+    const osc = this.ctx.createOscillator();
+    osc.type = 'triangle';
+    const f0 = 230 + step * 115;
+    osc.frequency.setValueAtTime(f0, t);
+    osc.frequency.exponentialRampToValueAtTime(f0 * 1.48, t + 0.14);
+    const og = this.ctx.createGain();
+    og.gain.setValueAtTime(0.13, t);
+    og.gain.exponentialRampToValueAtTime(0.001, t + 0.15);
+    osc.connect(og);
+    og.connect(this.ctx.destination);
+    osc.start(t);
+    osc.stop(t + 0.16);
+  }
+
+  /** Redlined steam-whistle screech & pressure blowoff clank when Over Par ejects out the clock horn */
+  playSteamBlowoff() {
+    this.vibrate([18, 20, 30]);
+    if (this.muted) return;
+    this.unlock();
+    if (!this.ctx) return;
+    const t = this.ctx.currentTime;
+
+    // Valve clank
+    const clank = this.ctx.createOscillator();
+    clank.type = 'square';
+    clank.frequency.setValueAtTime(410, t);
+    clank.frequency.exponentialRampToValueAtTime(135, t + 0.1);
+    const cg = this.ctx.createGain();
+    cg.gain.setValueAtTime(0.15, t);
+    cg.gain.exponentialRampToValueAtTime(0.001, t + 0.11);
+    clank.connect(cg);
+    cg.connect(this.ctx.destination);
+    clank.start(t);
+    clank.stop(t + 0.12);
+
+    // Two-tone brass steam whistle + hiss 0.18s later
+    for (const ratio of [1.0, 1.24]) {
+      const w = this.ctx.createOscillator();
+      w.type = 'sawtooth';
+      w.frequency.setValueAtTime(680 * ratio, t + 0.18);
+      w.frequency.exponentialRampToValueAtTime(510 * ratio, t + 0.54);
+      const wg = this.ctx.createGain();
+      wg.gain.setValueAtTime(0.001, t);
+      wg.gain.setValueAtTime(0.09, t + 0.19);
+      wg.gain.exponentialRampToValueAtTime(0.001, t + 0.55);
+      w.connect(wg);
+      wg.connect(this.ctx.destination);
+      w.start(t + 0.18);
+      w.stop(t + 0.56);
+    }
+  }
 }

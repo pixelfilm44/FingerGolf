@@ -22,7 +22,7 @@ import {
   createClockTower,
   createClockFaceDialTexture,
 } from './proceduralArt.js';
-import { evalMoverState, evalSteamVentState } from './physics.js';
+import { evalMoverState, evalSteamVentState, evalHydraulicPadState } from './physics.js';
 import { buildPuzzleVisuals } from './puzzleVisuals.js';
 import {
   buildPirateShipEnvironment,
@@ -35,6 +35,15 @@ import {
   buildKrakenTentacleMover,
   buildBilgeGeyser,
 } from './pirateShipBuilder.js';
+import {
+  buildGrandfatherClockEnvironment,
+  buildCupHydraulicLiftAssembly,
+  buildArrivalHydraulicLiftAssembly,
+  buildEscapementMover,
+  buildCuckooHammerMover,
+  buildHydraulicPadVisual,
+  buildClockworkAutomaton,
+} from './grandfatherClockBuilder.js';
 
 /**
  * Procedural 3D Pirate Cove Diorama Course Builder
@@ -48,7 +57,7 @@ import {
 
 /** Build a flat or sloped pad with optional true recessed circular hole cutout */
 function buildGreenPad(surf, cup, mats, opts = {}) {
-  const { isPirateShip = false, shortcutCup = null } = opts;
+  const { isPirateShip = false, isSteampunk = false, shortcutCup = null } = opts;
   const halfW = surf.w * 0.5;
   const halfD = surf.d * 0.5;
   const canCutHole = surf.type === 'green' || surf.type === 'wood';
@@ -75,11 +84,15 @@ function buildGreenPad(surf, cup, mats, opts = {}) {
   const thickness = 0.34;
   const mat =
     surf.type === 'fast'
-      ? isPirateShip && mats.shipFast
+      ? isSteampunk && mats.steampunkFast
+        ? mats.steampunkFast
+        : isPirateShip && mats.shipFast
         ? mats.shipFast
         : mats.fastGreen
       : surf.type === 'sand'
-      ? isPirateShip && mats.shipSand
+      ? isSteampunk && mats.steampunkSand
+        ? mats.steampunkSand
+        : isPirateShip && mats.shipSand
         ? mats.shipSand
         : mats.sand
       : surf.type === 'wood'
@@ -88,6 +101,8 @@ function buildGreenPad(surf, cup, mats, opts = {}) {
       ? mats.boost
       : surf.type === 'conveyor'
       ? mats.conveyor
+      : isSteampunk && mats.steampunkGreen
+      ? mats.steampunkGreen
       : isPirateShip && mats.shipGreen
       ? mats.shipGreen
       : mats.green;
@@ -663,10 +678,67 @@ function buildPneumaticTube(tb, mats) {
   return { group, def: tb, inSpinRing, ringMat, hatchLid, isHidden, hiddenArcMat, hiddenArcMesh };
 }
 
-/** Build bouncy Pirate Powder Keg / Rum Barrel bumper with glowing brass hoops */
-function buildBumper(b, mats) {
+/** Build bouncy Pirate Powder Keg OR Steampunk Copper Aether-Coil Accumulator Bumper */
+function buildBumper(b, mats, isSteampunk = false) {
   const group = new THREE.Group();
   group.position.set(b.x, b.y, b.z);
+
+  if (isSteampunk) {
+    // Cast-iron bolted mounting flange
+    const flange = new THREE.Mesh(
+      new THREE.CylinderGeometry(b.r * 1.04, b.r * 1.1, 0.08, 16),
+      mats.castIron || mats.iron
+    );
+    flange.position.y = 0.04;
+    flange.receiveShadow = true;
+    group.add(flange);
+
+    // Ribbed copper pressure-coil cylinder
+    const body = new THREE.Mesh(
+      new THREE.CylinderGeometry(b.r * 0.84, b.r * 0.9, 0.44, 18),
+      mats.copper || mats.bumperBase
+    );
+    body.position.y = 0.25;
+    body.castShadow = true;
+    body.receiveShadow = true;
+    group.add(body);
+
+    // Three gleaming brass Tesla / steam cooling coils
+    for (const hy of [0.15, 0.27, 0.39]) {
+      const coil = new THREE.Mesh(
+        new THREE.TorusGeometry(b.r * 0.92, 0.048, 8, 22),
+        mats.brass || mats.bumperRing
+      );
+      coil.rotation.x = Math.PI / 2;
+      coil.position.y = hy;
+      coil.castShadow = true;
+      group.add(coil);
+    }
+
+    // Glowing amber-cyan aether vacuum-capacitor dome & brass terminal spike
+    const glassDome = new THREE.Mesh(
+      new THREE.SphereGeometry(b.r * 0.66, 16, 10, 0, Math.PI * 2, 0, Math.PI * 0.52),
+      new THREE.MeshStandardMaterial({
+        color: '#fde047',
+        emissive: '#f59e0b',
+        emissiveIntensity: 1.05,
+        roughness: 0.14,
+        metalness: 0.3,
+      })
+    );
+    glassDome.position.y = 0.45;
+    group.add(glassDome);
+
+    const terminal = new THREE.Mesh(
+      new THREE.SphereGeometry(b.r * 0.2, 10, 8),
+      mats.gold
+    );
+    terminal.position.y = 0.48 + b.r * 0.62;
+    group.add(terminal);
+
+    group.userData.pulse = 0;
+    return group;
+  }
 
   // Crimson powder keg body
   const base = new THREE.Mesh(
@@ -703,10 +775,111 @@ function buildBumper(b, mats) {
   return group;
 }
 
-/** Build Pirate Fort Windmill / Lighthouse with tattered ship sails */
-function buildWindmill(m, mats) {
+/** Build Pirate Fort Windmill OR Monumental Steampunk Brass Steam-Turbine Archway */
+function buildWindmill(m, mats, isSteampunk = false) {
   const root = new THREE.Group();
   root.position.set(m.x, m.y, m.z);
+  const hubHeight = m.hubHeight ?? 1.55;
+  const bladeLen = m.bladeLen ?? 1.5;
+  const bladeWidth = m.bladeWidth ?? m.bladeW ?? 0.34;
+
+  if (isSteampunk) {
+    const copperMat = mats.copper || mats.brass;
+    const brassMat = mats.brass || mats.gold;
+    const ironMat = mats.castIron || mats.iron;
+
+    // Twin riveted copper boiler columns flanking the fairway tunnel
+    for (const sx of [-1.22, 1.22]) {
+      const col = new THREE.Mesh(new THREE.CylinderGeometry(0.34, 0.38, 1.65, 14), copperMat);
+      col.position.set(sx, 0.825, 0);
+      col.castShadow = true;
+      col.receiveShadow = true;
+      root.add(col);
+
+      for (const by of [0.22, 0.85, 1.48]) {
+        const ring = new THREE.Mesh(new THREE.TorusGeometry(0.37, 0.05, 7, 16), brassMat);
+        ring.rotation.x = Math.PI / 2;
+        ring.position.set(sx, by, 0);
+        root.add(ring);
+      }
+    }
+
+    // Cast-iron steam header beam & copper crossover pipe arch
+    const header = new THREE.Mesh(new THREE.BoxGeometry(3.05, 0.42, 0.88), ironMat);
+    header.position.set(0, 1.72, 0);
+    header.castShadow = true;
+    root.add(header);
+
+    const steamDrum = new THREE.Mesh(new THREE.CylinderGeometry(0.76, 0.86, 1.35, 12), copperMat);
+    steamDrum.position.set(0, 2.52, 0);
+    steamDrum.castShadow = true;
+    root.add(steamDrum);
+
+    const brassDome = new THREE.Mesh(
+      new THREE.SphereGeometry(0.76, 14, 10, 0, Math.PI * 2, 0, Math.PI * 0.5),
+      brassMat
+    );
+    brassDome.position.set(0, 3.18, 0);
+    root.add(brassDome);
+
+    const whistle = new THREE.Mesh(new THREE.CylinderGeometry(0.12, 0.16, 0.52, 10), mats.gold);
+    whistle.position.set(0, 4.05, 0);
+    root.add(whistle);
+
+    // Glowing Brass Pressure Dial on the turbine housing
+    const dial = new THREE.Mesh(
+      new THREE.CircleGeometry(0.32, 16),
+      new THREE.MeshStandardMaterial({
+        color: '#fef3c7',
+        emissive: '#f59e0b',
+        emissiveIntensity: 0.75,
+        roughness: 0.2,
+      })
+    );
+    dial.position.set(0, 2.55, 0.84);
+    root.add(dial);
+
+    // 4-Bladed Perforated Brass & Copper Fan Turbine spinning across the tunnel
+    const hub = new THREE.Group();
+    hub.position.set(0, hubHeight, 0.35);
+
+    const boss = new THREE.Mesh(new THREE.CylinderGeometry(0.24, 0.24, 0.42, 14), brassMat);
+    boss.rotation.x = Math.PI / 2;
+    hub.add(boss);
+
+    const gearRing = new THREE.Mesh(new THREE.TorusGeometry(0.52, 0.06, 8, 20), ironMat);
+    gearRing.position.z = 0.05;
+    hub.add(gearRing);
+
+    for (let k = 0; k < 4; k++) {
+      const arm = new THREE.Group();
+      arm.rotation.z = (k * Math.PI) / 2;
+
+      const spar = new THREE.Mesh(new THREE.BoxGeometry(bladeLen, 0.1, 0.08), ironMat);
+      spar.position.x = bladeLen * 0.5;
+      spar.castShadow = true;
+      arm.add(spar);
+
+      const vane = new THREE.Mesh(
+        new THREE.BoxGeometry(bladeLen * 0.74, bladeWidth, 0.04),
+        brassMat
+      );
+      vane.position.set(bladeLen * 0.58, 0.05, 0.03);
+      vane.castShadow = true;
+      arm.add(vane);
+
+      const copperTip = new THREE.Mesh(
+        new THREE.BoxGeometry(bladeLen * 0.74, 0.08, 0.048),
+        copperMat
+      );
+      copperTip.position.set(bladeLen * 0.58, -0.08, 0.034);
+      arm.add(copperTip);
+
+      hub.add(arm);
+    }
+    root.add(hub);
+    return { root, hub };
+  }
 
   const stoneMat = new THREE.MeshStandardMaterial({ color: '#d8cbb3', roughness: 0.8, flatShading: true });
   const roofMat = new THREE.MeshStandardMaterial({ color: '#282c34', roughness: 0.62, flatShading: true });
@@ -756,7 +929,7 @@ function buildWindmill(m, mats) {
 
   // Rotating ship-sail windmill hub positioned in front of tunnel
   const hub = new THREE.Group();
-  hub.position.set(0, m.hubHeight, 0.35);
+  hub.position.set(0, hubHeight, 0.35);
 
   const axle = new THREE.Mesh(new THREE.CylinderGeometry(0.2, 0.2, 0.44, 12), mats.gold);
   axle.rotation.x = Math.PI / 2;
@@ -772,26 +945,26 @@ function buildWindmill(m, mats) {
     arm.rotation.z = (k * Math.PI) / 2;
 
     const spar = new THREE.Mesh(
-      new THREE.BoxGeometry(m.bladeLen, 0.095, 0.085),
+      new THREE.BoxGeometry(bladeLen, 0.095, 0.085),
       mats.darkWood
     );
-    spar.position.x = m.bladeLen * 0.5;
+    spar.position.x = bladeLen * 0.5;
     spar.castShadow = true;
     arm.add(spar);
 
     const sail = new THREE.Mesh(
-      new THREE.BoxGeometry(m.bladeLen * 0.76, m.bladeWidth, 0.03),
+      new THREE.BoxGeometry(bladeLen * 0.76, bladeWidth, 0.03),
       sailMat
     );
-    sail.position.set(m.bladeLen * 0.58, 0.08, 0.03);
+    sail.position.set(bladeLen * 0.58, 0.08, 0.03);
     sail.castShadow = true;
     arm.add(sail);
 
     const trim = new THREE.Mesh(
-      new THREE.BoxGeometry(m.bladeLen * 0.76, 0.08, 0.04),
+      new THREE.BoxGeometry(bladeLen * 0.76, 0.08, 0.04),
       redMat
     );
-    trim.position.set(m.bladeLen * 0.58, -0.06, 0.035);
+    trim.position.set(bladeLen * 0.58, -0.06, 0.035);
     arm.add(trim);
 
     hub.add(arm);
@@ -1430,8 +1603,10 @@ export function buildCourseDiorama(course, mats, openedChestIndices = new Set())
   const root = new THREE.Group();
   const isSteampunk = course.theme === 'steampunk';
   const isPirateShip = Boolean(course.pirateShip);
+  const isGrandfatherClock = Boolean(course.grandfatherClock);
   const boostMeshes = [];
   const conveyorMeshes = [];
+  const hydraulicPadRefs = [];
   const hiddenWallRefs = new Map();
   const steamVentRefs = [];
   const tubeRefs = [];
@@ -1449,6 +1624,7 @@ export function buildCourseDiorama(course, mats, openedChestIndices = new Set())
   let clockAnimGears = [];
   let clockBelfryBells = [];
   let pirateShipEnv = null;
+  let grandfatherClockEnv = null;
   let mainCupChute = null;
   let mainArrivalChute = null;
   let shortcutCupVis = null;
@@ -1456,10 +1632,20 @@ export function buildCourseDiorama(course, mats, openedChestIndices = new Set())
   let shortcutArrivalChute = null;
   let cupSurface = null;
 
-  // 1. Pirate Galleon 6-Zone Ship Architecture — OR Haunted Ghost Galleon — OR Grand Clocktower — OR Floating Island!
+  // 1. Pirate Galleon 6-Zone Ship Architecture — OR Grandfather Clock 6-Zone Interior — OR Haunted Ghost Galleon — OR Floating Island!
   if (isPirateShip) {
     pirateShipEnv = buildPirateShipEnvironment(course, mats);
     root.add(pirateShipEnv.group);
+  } else if (isGrandfatherClock) {
+    grandfatherClockEnv = buildGrandfatherClockEnvironment(course, mats);
+    root.add(grandfatherClockEnv.group);
+    if (course.grandClock) {
+      const clock = buildGrandClockStructure(course, mats);
+      root.add(clock.group);
+      ghostLanterns = clock.lanterns;
+      clockAnimGears = clock.animGears;
+      clockBelfryBells = clock.belfryBells;
+    }
   } else if (course.hauntedShip) {
     const ship = buildHauntedShipHull(mats);
     root.add(ship.group);
@@ -1486,16 +1672,21 @@ export function buildCourseDiorama(course, mats, openedChestIndices = new Set())
       const bed = new THREE.Mesh(
         new THREE.PlaneGeometry(surf.w + 0.1, surf.d + 0.1),
         new THREE.MeshStandardMaterial({
-          color: isPirateShip ? '#041b24' : '#073c54',
-          roughness: 0.9,
+          color: isSteampunk ? '#1f120b' : isPirateShip ? '#041b24' : '#073c54',
+          roughness: 0.88,
         })
       );
       bed.rotation.x = -Math.PI / 2;
       bed.position.set(surf.x, surf.y0 - 0.3, surf.z);
       root.add(bed);
+    } else if (surf.hydraulicLift) {
+      const hPad = buildHydraulicPadVisual(surf, evalHydraulicPadState, mats);
+      root.add(hPad.group);
+      hydraulicPadRefs.push(hPad);
     } else {
       const pad = buildGreenPad(surf, course.cup, mats, {
         isPirateShip,
+        isSteampunk,
         shortcutCup: course.shortcutCup || null,
       });
       root.add(pad);
@@ -1554,6 +1745,25 @@ export function buildCourseDiorama(course, mats, openedChestIndices = new Set())
       );
       root.add(mainArrivalChute.group);
     }
+  } else if (isGrandfatherClock) {
+    const hullEdgeX = (cup.x >= 0 ? 1 : -1) * ((course.island?.rx ?? 5.5) + 0.5);
+    mainCupChute = buildCupHydraulicLiftAssembly(
+      cup,
+      course.grandfatherClock.liftStyle || 'hydraulicRam',
+      { isShortcut: false, hullSideX: hullEdgeX },
+      mats
+    );
+    cupGroup.add(mainCupChute.group);
+
+    if (course.id > 1) {
+      mainArrivalChute = buildArrivalHydraulicLiftAssembly(
+        course.tee,
+        course.grandfatherClock.arrivalStyle || course.grandfatherClock.liftStyle || 'hydraulicRam',
+        { isShortcut: false },
+        mats
+      );
+      root.add(mainArrivalChute.group);
+    }
   } else {
     const cupFloor = new THREE.Mesh(
       new THREE.CircleGeometry(cup.radius, 24),
@@ -1564,26 +1774,40 @@ export function buildCourseDiorama(course, mats, openedChestIndices = new Set())
     cupGroup.add(cupFloor);
   }
 
-  // 3b. Secret Captain's Shortcut Cup & Forward Bonus Tee (Pirate Ship)
+  // 3b. Secret Captain's Shortcut Cup / Golden Overdrive Express Lift & Forward Bonus Tee
   if (course.shortcutCup) {
     shortcutCupVis = buildShortcutCupVisual(course.shortcutCup, mats);
     root.add(shortcutCupVis.group);
-    shortcutCupChute = buildCupChuteAssembly(
-      { ...course.shortcutCup, radius: course.shortcutCup.radius ?? 0.36 },
-      'speakingTube',
-      { isShortcut: true },
-      mats
-    );
+    shortcutCupChute = isGrandfatherClock
+      ? buildCupHydraulicLiftAssembly(
+          { ...course.shortcutCup, radius: course.shortcutCup.radius ?? 0.36 },
+          'sightGlass',
+          { isShortcut: true },
+          mats
+        )
+      : buildCupChuteAssembly(
+          { ...course.shortcutCup, radius: course.shortcutCup.radius ?? 0.36 },
+          'speakingTube',
+          { isShortcut: true },
+          mats
+        );
     root.add(shortcutCupChute.group);
   }
   if (course.shortcutTee) {
     root.add(buildShortcutTeeVisual(course.shortcutTee, mats));
-    shortcutArrivalChute = buildArrivalChuteAssembly(
-      course.shortcutTee,
-      'speakingTube',
-      { isShortcut: true },
-      mats
-    );
+    shortcutArrivalChute = isGrandfatherClock
+      ? buildArrivalHydraulicLiftAssembly(
+          course.shortcutTee,
+          'sightGlass',
+          { isShortcut: true },
+          mats
+        )
+      : buildArrivalChuteAssembly(
+          course.shortcutTee,
+          'speakingTube',
+          { isShortcut: true },
+          mats
+        );
     root.add(shortcutArrivalChute.group);
   }
 
@@ -1638,20 +1862,20 @@ export function buildCourseDiorama(course, mats, openedChestIndices = new Set())
   // Distinct rectangular mini-golf tee box (bright mat + twin side tee markers + start line)
   const teeGroup = new THREE.Group();
 
-  // Warm wooden outer frame (rectangular — unmistakably different from the circular cup)
+  // Warm wooden OR riveted copper outer frame (rectangular — unmistakably different from the circular cup)
   const teeFrame = new THREE.Mesh(
     new THREE.BoxGeometry(1.18, 0.022, 0.62),
-    mats.wood
+    isSteampunk ? mats.copper : mats.wood
   );
   teeFrame.position.y = 0.011;
   teeFrame.receiveShadow = true;
   teeGroup.add(teeFrame);
 
-  // Crisp bright turf tee mat inset
+  // Crisp bright turf OR patinated verdigris-baize tee mat inset
   const teeTurfMat = new THREE.MeshStandardMaterial({
-    color: '#2eb872',
-    roughness: 0.85,
-    metalness: 0.02,
+    color: isSteampunk ? '#1f7056' : '#2eb872',
+    roughness: 0.82,
+    metalness: isSteampunk ? 0.15 : 0.02,
   });
   const teePad = new THREE.Mesh(
     new THREE.BoxGeometry(1.04, 0.026, 0.48),
@@ -1661,12 +1885,14 @@ export function buildCourseDiorama(course, mats, openedChestIndices = new Set())
   teePad.receiveShadow = true;
   teeGroup.add(teePad);
 
-  // Crisp white painted tee stripe & small tee peg spot
-  const teeLineMat = new THREE.MeshStandardMaterial({
-    color: '#f8fafc',
-    roughness: 0.5,
-    metalness: 0.05,
-  });
+  // Crisp white painted OR brass-inlaid tee stripe & start chevron
+  const teeLineMat = isSteampunk
+    ? mats.gold
+    : new THREE.MeshStandardMaterial({
+        color: '#f8fafc',
+        roughness: 0.5,
+        metalness: 0.05,
+      });
   const teeStripe = new THREE.Mesh(
     new THREE.BoxGeometry(0.76, 0.006, 0.045),
     teeLineMat
@@ -1685,12 +1911,19 @@ export function buildCourseDiorama(course, mats, openedChestIndices = new Set())
   chevR.rotation.y = -Math.PI / 4;
   teeGroup.add(chevR);
 
-  // Twin classic red golf tee-box markers on left & right sides
-  const teeMarkerMat = new THREE.MeshStandardMaterial({
-    color: '#ef4444',
-    roughness: 0.35,
-    metalness: 0.1,
-  });
+  // Twin classic red golf tee-box markers OR glowing Steampunk amber filament vacuum-bulbs
+  const teeMarkerMat = isSteampunk
+    ? new THREE.MeshStandardMaterial({
+        color: '#fef08a',
+        emissive: '#f59e0b',
+        emissiveIntensity: 1.15,
+        roughness: 0.18,
+      })
+    : new THREE.MeshStandardMaterial({
+        color: '#ef4444',
+        roughness: 0.35,
+        metalness: 0.1,
+      });
   for (const side of [-1, 1]) {
     const markerBase = new THREE.Mesh(
       new THREE.CylinderGeometry(0.065, 0.08, 0.03, 12),
@@ -1721,9 +1954,9 @@ export function buildCourseDiorama(course, mats, openedChestIndices = new Set())
     }
   }
 
-  // 5. Explosive Powder-Keg Bumpers
+  // 5. Explosive Powder-Keg OR Steampunk Copper Aether-Coil Bumpers
   for (const b of course.bumpers) {
-    const bm = buildBumper(b, mats);
+    const bm = buildBumper(b, mats, isSteampunk);
     root.add(bm);
     bumperMeshes.push(bm);
   }
@@ -1755,10 +1988,10 @@ export function buildCourseDiorama(course, mats, openedChestIndices = new Set())
     });
   }
 
-  // 5b3. Cute Mini-Pirate Hole Guards (Hole 10+)
+  // 5b3. Cute Mini-Pirate Hole Guards OR Wind-Up Brass Tick-Bot Automatons (Hole 10+)
   if (course.pirates && course.pirates.length > 0) {
     course.pirates.forEach((p, idx) => {
-      const pirateMesh = createMiniPirate(idx);
+      const pirateMesh = isSteampunk ? buildClockworkAutomaton(idx) : createMiniPirate(idx);
       pirateMesh.position.set(p.x, p.y ?? 0, p.z);
       root.add(pirateMesh);
       pirateRefs.push(pirateMesh);
@@ -1788,17 +2021,17 @@ export function buildCourseDiorama(course, mats, openedChestIndices = new Set())
       const gateGroup = new THREE.Group();
       const block = new THREE.Mesh(
         new THREE.BoxGeometry(m.w, m.h, m.d),
-        mats.movingGate
+        isSteampunk ? mats.steampunkWall : mats.movingGate
       );
       block.position.y = m.h * 0.5;
       block.castShadow = true;
       block.receiveShadow = true;
       gateGroup.add(block);
 
-      // Iron vertical portcullis bands & gold warning bar
+      // Iron vertical portcullis bands / riveted brass steam-valve straps & gold warning bar
       const stripe = new THREE.Mesh(
         new THREE.BoxGeometry(m.w + 0.03, 0.1, m.d + 0.03),
-        mats.gold
+        isSteampunk ? mats.brass : mats.gold
       );
       stripe.position.y = m.h * 0.76;
       gateGroup.add(stripe);
@@ -1808,7 +2041,7 @@ export function buildCourseDiorama(course, mats, openedChestIndices = new Set())
         const bx = -m.w * 0.36 + (ironBarCount > 1 ? (bi / (ironBarCount - 1)) * (m.w * 0.72) : 0);
         const strap = new THREE.Mesh(
           new THREE.BoxGeometry(0.07, m.h + 0.04, m.d + 0.04),
-          mats.iron
+          isSteampunk ? mats.copper : mats.iron
         );
         strap.position.set(bx, m.h * 0.5, 0);
         gateGroup.add(strap);
@@ -1832,13 +2065,16 @@ export function buildCourseDiorama(course, mats, openedChestIndices = new Set())
       const pivot = new THREE.Group();
       pivot.position.set(m.x, m.y, m.z);
       const isClockHands = m.style === 'clockHands' || isSteampunk;
+      const armH = m.h ?? 0.54;
+      const armLen = m.len ?? m.armLen ?? 1.6;
+      const armThick = m.thick ?? m.armThick ?? 0.24;
 
       // Central hub (gilded clockwork spindle for steampunk vs wooden ship capstan)
       const hubPost = new THREE.Mesh(
-        new THREE.CylinderGeometry(0.26, 0.34, m.h + 0.26, 16),
+        new THREE.CylinderGeometry(0.26, 0.34, armH + 0.26, 16),
         isClockHands ? mats.castIron : mats.darkWood
       );
-      hubPost.position.y = (m.h + 0.26) * 0.5;
+      hubPost.position.y = (armH + 0.26) * 0.5;
       hubPost.castShadow = true;
       pivot.add(hubPost);
 
@@ -1846,7 +2082,7 @@ export function buildCourseDiorama(course, mats, openedChestIndices = new Set())
         new THREE.CylinderGeometry(0.32, 0.32, 0.12, 16),
         isClockHands ? mats.brass : mats.gold
       );
-      capRing.position.y = m.h + 0.26;
+      capRing.position.y = armH + 0.26;
       pivot.add(capRing);
 
       if (isClockHands) {
@@ -1859,7 +2095,7 @@ export function buildCourseDiorama(course, mats, openedChestIndices = new Set())
             roughness: 0.15,
           })
         );
-        jewel.position.y = m.h + 0.44;
+        jewel.position.y = armH + 0.44;
         pivot.add(jewel);
       }
 
@@ -1869,20 +2105,20 @@ export function buildCourseDiorama(course, mats, openedChestIndices = new Set())
         barGroup.rotation.y = (p * Math.PI) / 2;
 
         const bar = new THREE.Mesh(
-          new THREE.BoxGeometry(m.len * 2, m.h * 0.72, m.thick),
+          new THREE.BoxGeometry(armLen * 2, armH * 0.72, armThick),
           isClockHands ? mats.castIron : mats.movingGate
         );
-        bar.position.y = m.h * 0.45;
+        bar.position.y = armH * 0.45;
         bar.castShadow = true;
         bar.receiveShadow = true;
         barGroup.add(bar);
 
         if (isClockHands) {
           const goldSpine = new THREE.Mesh(
-            new THREE.BoxGeometry(m.len * 1.92, m.h * 0.26, m.thick + 0.05),
+            new THREE.BoxGeometry(armLen * 1.92, armH * 0.26, armThick + 0.05),
             mats.gold
           );
-          goldSpine.position.y = m.h * 0.66;
+          goldSpine.position.y = armH * 0.66;
           barGroup.add(goldSpine);
         }
 
@@ -1890,11 +2126,11 @@ export function buildCourseDiorama(course, mats, openedChestIndices = new Set())
         for (const endSign of [-1, 1]) {
           const tip = new THREE.Mesh(
             isClockHands
-              ? new THREE.OctahedronGeometry(m.thick * 0.85, 0)
-              : new THREE.BoxGeometry(0.16, m.h * 0.78, m.thick + 0.04),
+              ? new THREE.OctahedronGeometry(armThick * 0.85, 0)
+              : new THREE.BoxGeometry(0.16, armH * 0.78, armThick + 0.04),
             mats.gold
           );
-          tip.position.set(endSign * (m.len - 0.08), m.h * 0.45, 0);
+          tip.position.set(endSign * (armLen - 0.08), armH * 0.45, 0);
           if (isClockHands) tip.scale.set(1.4, 1.15, 0.85);
           barGroup.add(tip);
         }
@@ -1903,8 +2139,12 @@ export function buildCourseDiorama(course, mats, openedChestIndices = new Set())
 
       root.add(pivot);
       moverRefs.push({ def: m, mesh: pivot });
+    } else if (m.kind === 'escapement') {
+      const esc = buildEscapementMover(m, mats);
+      root.add(esc.root);
+      moverRefs.push({ def: m, mesh: esc.root, updateEscapement: esc.updateEscapement });
     } else if (m.kind === 'windmill') {
-      const wm = buildWindmill(m, mats);
+      const wm = buildWindmill(m, mats, isSteampunk);
       root.add(wm.root);
       moverRefs.push({ def: m, mesh: wm.hub });
     } else if (m.kind === 'shipWheel') {
@@ -1936,6 +2176,15 @@ export function buildCourseDiorama(course, mats, openedChestIndices = new Set())
       const kt = buildKrakenTentacleMover(m, mats);
       root.add(kt.root);
       moverRefs.push({ def: m, mesh: kt.root, updateTentacle: kt.updateTentacle });
+    } else if (m.kind === 'cuckooHammer') {
+      const ch = buildCuckooHammerMover(m, mats);
+      root.add(ch.group);
+      moverRefs.push({
+        def: m,
+        mesh: ch.ramGroup,
+        fullGroup: ch.group,
+        updateCannonFx: ch.updateCuckooFx,
+      });
     }
   }
 
@@ -2132,10 +2381,16 @@ export function buildCourseDiorama(course, mats, openedChestIndices = new Set())
       bb.pivot.rotation.z = Math.sin(realTime * 1.6 + bb.phase) * 0.11;
     }
 
-    // Sway haunted ship ghostly lanterns & pirate galleon environment
+    // Sway haunted ship ghostly lanterns, pirate galleon & grandfather clock environments
     pirateShipEnv?.update(realTime);
+    grandfatherClockEnv?.update(realTime);
+    for (const hp of hydraulicPadRefs) {
+      hp.update(courseTime);
+    }
     mainCupChute?.update(realTime, dt);
     shortcutCupChute?.update(realTime, dt);
+    mainArrivalChute?.update?.(realTime, dt);
+    shortcutArrivalChute?.update?.(realTime, dt);
     if (shortcutCupVis && course.shortcutCup) {
       const scUnlocked =
         !course.shortcutCup.requiresGateId || openGateIdSet.has(course.shortcutCup.requiresGateId);
@@ -2186,7 +2441,7 @@ export function buildCourseDiorama(course, mats, openedChestIndices = new Set())
       if (mr.smashed) continue;
       const isOffByGate = Boolean(mr.def.offGateId && openGateIdSet.has(mr.def.offGateId));
       const isFrozen = frozenMoverSet.has(mi) || isOffByGate;
-      if (isOffByGate && (mr.def.kind === 'piston' || mr.def.kind === 'cannonCarriage')) {
+      if (isOffByGate && (mr.def.kind === 'piston' || mr.def.kind === 'cannonCarriage' || mr.def.kind === 'cuckooHammer')) {
         mr.mesh.position.set(mr.def.x, mr.def.y, mr.def.z);
         mr.updateCannonFx?.(0, false, realTime);
         continue;
@@ -2206,6 +2461,11 @@ export function buildCourseDiorama(course, mats, openedChestIndices = new Set())
           const targetY = -frozenMoverTargetAngles.get(mi);
           mr.mesh.rotation.y += (targetY - mr.mesh.rotation.y) * Math.min(1, dt * 10);
         }
+      } else if (mr.def.kind === 'escapement') {
+        const st = isFrozen
+          ? { angle: frozenMoverTargetAngles.get(mi) ?? 0, stepCount: 0 }
+          : evalMoverState(mr.def, courseTime);
+        mr.updateEscapement?.(st, isFrozen);
       } else if (mr.def.kind === 'windmill' || mr.def.kind === 'shipWheel') {
         if (!isFrozen) {
           const st = evalMoverState(mr.def, courseTime);
@@ -2226,7 +2486,7 @@ export function buildCourseDiorama(course, mats, openedChestIndices = new Set())
           const st = evalMoverState(mr.def, courseTime);
           mr.mesh.rotation.y = -st.angle;
         }
-      } else if (mr.def.kind === 'piston' || mr.def.kind === 'cannonCarriage') {
+      } else if (mr.def.kind === 'piston' || mr.def.kind === 'cannonCarriage' || mr.def.kind === 'cuckooHammer') {
         if (!isFrozen) {
           const st = evalMoverState(mr.def, courseTime);
           mr.mesh.position.set(st.cx, mr.def.y, st.cz);
@@ -2504,9 +2764,11 @@ export function buildCourseDiorama(course, mats, openedChestIndices = new Set())
 
   const getArrivalChuteCurve = ({ viaShortcut = false } = {}) => {
     if (viaShortcut && shortcutArrivalChute) {
+      shortcutArrivalChute.triggerArrival?.();
       return shortcutArrivalChute.arrivalCurve;
     }
     if (mainArrivalChute) {
+      mainArrivalChute.triggerArrival?.();
       return mainArrivalChute.arrivalCurve;
     }
     return null;
