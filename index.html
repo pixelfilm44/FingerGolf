@@ -6,13 +6,17 @@
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
   <meta name="apple-mobile-web-app-title" content="Golf Realms" />
-  <meta name="theme-color" content="#165a96" />
+  <meta name="theme-color" content="#004534" />
   <title>Golf Realms — Mini Golf with a twist</title>
   <link rel="icon" type="image/png" sizes="64x64" href="./favicon.png" />
   <link rel="apple-touch-icon" sizes="180x180" href="./apple-touch-icon.png" />
   <link rel="manifest" href="./manifest.json" />
-  <script type="module" crossorigin src="./assets/index-Dz-F38E8.js"></script>
-  <link rel="stylesheet" crossorigin href="./assets/index-C-kezS6n.css">
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=TikTok+Sans:opsz,wght@12..36,300..900&display=swap" rel="stylesheet" />
+  <link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:opsz,wght,FILL,GRAD@20..48,400..600,0..1,0&display=block" rel="stylesheet" />
+  <script type="module" crossorigin src="./assets/index-D2KeU23V.js"></script>
+  <link rel="stylesheet" crossorigin href="./assets/index-C-kQmpWu.css">
 </head>
 <body>
   <div id="app">
@@ -212,268 +216,568 @@
       <div id="hint-text">Pull back to shoot • 2 fingers to pan &amp; zoom</div>
     </div>
 
-    <!-- Title Screen Overlay (over live 3D rotating pirate diorama) -->
+    <!-- Title Screen Overlay (Organic Parchment Scroll over live 3D rotating diorama) -->
     <section id="title-screen" class="overlay-screen">
-      <div class="title-card">
-        <img class="title-app-icon" src="./icon-192.png" alt="Golf Realms icon" width="76" height="76" />
-        <div id="title-eyebrow" class="title-eyebrow">REALM I · PIRATE GALLEON · 18 DECKS</div>
-        <h1 class="game-title">GOLF<br/><span>REALMS</span></h1>
-        <div class="title-tagline">Mini Golf with a twist</div>
-
-        <div id="realm-selector" class="realm-selector" role="radiogroup" aria-label="Select Course">
-          <button id="btn-realm-pirate" class="realm-card selected" type="button" data-realm="pirate" aria-pressed="true">
-            <span class="realm-card-icon" aria-hidden="true">🏴‍☠️</span>
-            <span class="realm-card-meta">
-              <span class="realm-card-num">REALM I</span>
-              <span class="realm-card-name">Pirate Galleon</span>
-              <span class="realm-card-sub">18 Decks · Crow's Nest to Bilge</span>
-            </span>
-          </button>
-          <button id="btn-realm-steampunk" class="realm-card realm-steampunk" type="button" data-realm="steampunk" aria-pressed="false">
-            <span class="realm-card-icon" aria-hidden="true">🕰️</span>
-            <span class="realm-card-meta">
-              <span class="realm-card-num">REALM II</span>
-              <span class="realm-card-name">Grandfather Clock</span>
-              <span class="realm-card-sub">18 Levels · Plinth to Finial</span>
-            </span>
-          </button>
+      <div class="scroll-shell title-scroll-shell">
+        <div class="scroll-roller scroll-roller-top" aria-hidden="true">
+          <span class="roller-cap roller-cap-left"></span>
+          <span class="roller-spindle"></span>
+          <div class="roller-bar"><div class="roller-highlight"></div></div>
+          <span class="roller-spindle"></span>
+          <span class="roller-cap roller-cap-right"></span>
         </div>
 
-        <div class="title-actions">
-          <button id="btn-continue" class="primary-btn hidden">CONTINUE</button>
-          <button id="btn-play" class="primary-btn">PLAY 18 HOLES</button>
-          <button id="btn-title-holes" class="secondary-btn">SELECT HOLE</button>
-          <button id="btn-vs-mode" class="vs-mode-btn locked" type="button">
-            <span id="vs-mode-btn-title" class="vs-btn-main">🔒 VS CAPT. BLACKPUTT</span>
-            <span id="vs-mode-btn-sub" class="vs-btn-sub">Beat all 18 holes to unlock</span>
+        <article class="title-card">
+          <!-- Organic Deckled Vellum Sheet, Paper Fibers, Unroll Creases & Cartographer Frame -->
+          <div class="parchment-backdrop" aria-hidden="true">
+            <svg class="parchment-svg" viewBox="0 0 400 680" preserveAspectRatio="none">
+              <defs>
+                <clipPath id="title-scroll-deckle">
+                  <path d="M 4,2 L 396,2 C 397,22 394,44 392,68 C 390,94 393,112 390,138 C 388,166 391,188 389,218 C 387,248 390,274 388,306 C 387,338 390,362 388,394 C 387,426 390,454 389,484 C 388,514 391,542 390,572 C 391,602 393,632 396,678 L 4,678 C 6,634 9,604 10,574 C 9,544 12,516 10,486 C 9,456 12,426 11,396 C 10,364 13,336 11,304 C 10,272 13,246 11,214 C 9,184 12,158 10,130 C 8,102 10,76 8,48 C 6,24 4,10 4,2 Z" />
+                </clipPath>
+
+                <radialGradient id="vellum-core" cx="50%" cy="48%" r="68%" fx="48%" fy="44%">
+                  <stop offset="0%" stop-color="#fffaf0" />
+                  <stop offset="52%" stop-color="#faf0dc" />
+                  <stop offset="82%" stop-color="#eedab8" />
+                  <stop offset="100%" stop-color="#d7b480" />
+                </radialGradient>
+
+                <linearGradient id="vellum-edge-left" x1="0%" y1="0%" x2="100%" y2="0%">
+                  <stop offset="0%" stop-color="#9c6b2e" stop-opacity="0.34" />
+                  <stop offset="35%" stop-color="#c49555" stop-opacity="0.12" />
+                  <stop offset="100%" stop-color="#c49555" stop-opacity="0" />
+                </linearGradient>
+
+                <linearGradient id="vellum-edge-right" x1="100%" y1="0%" x2="0%" y2="0%">
+                  <stop offset="0%" stop-color="#8f6026" stop-opacity="0.36" />
+                  <stop offset="35%" stop-color="#c49555" stop-opacity="0.12" />
+                  <stop offset="100%" stop-color="#c49555" stop-opacity="0" />
+                </linearGradient>
+
+                <linearGradient id="roll-curl-top" x1="0%" y1="0%" x2="0%" y2="100%">
+                  <stop offset="0%" stop-color="#2b1805" stop-opacity="0.46" />
+                  <stop offset="24%" stop-color="#6e4617" stop-opacity="0.2" />
+                  <stop offset="56%" stop-color="#b8894a" stop-opacity="0.04" />
+                  <stop offset="82%" stop-color="#fffdf7" stop-opacity="0.45" />
+                  <stop offset="100%" stop-color="#fffdf7" stop-opacity="0" />
+                </linearGradient>
+
+                <linearGradient id="roll-curl-bottom" x1="0%" y1="100%" x2="0%" y2="0%">
+                  <stop offset="0%" stop-color="#2b1805" stop-opacity="0.48" />
+                  <stop offset="24%" stop-color="#6e4617" stop-opacity="0.22" />
+                  <stop offset="56%" stop-color="#b8894a" stop-opacity="0.04" />
+                  <stop offset="82%" stop-color="#fffdf7" stop-opacity="0.42" />
+                  <stop offset="100%" stop-color="#fffdf7" stop-opacity="0" />
+                </linearGradient>
+
+                <filter id="vellum-fiber" x="0%" y="0%" width="100%" height="100%">
+                  <feTurbulence type="fractalNoise" baseFrequency="0.022 0.035" numOctaves="3" seed="11" result="mottle" />
+                  <feColorMatrix
+                    in="mottle"
+                    type="matrix"
+                    values="0 0 0 0 0.58
+                            0 0 0 0 0.40
+                            0 0 0 0 0.16
+                            0 0 0 0.11 0"
+                    result="mottleTint"
+                  />
+                  <feTurbulence type="fractalNoise" baseFrequency="0.55 0.75" numOctaves="2" seed="7" result="grain" />
+                  <feColorMatrix
+                    in="grain"
+                    type="matrix"
+                    values="0 0 0 0 0.42
+                            0 0 0 0 0.28
+                            0 0 0 0 0.10
+                            0 0 0 0.06 0"
+                    result="grainTint"
+                  />
+                  <feMerge>
+                    <feMergeNode in="mottleTint" />
+                    <feMergeNode in="grainTint" />
+                  </feMerge>
+                </filter>
+              </defs>
+
+              <g clip-path="url(#title-scroll-deckle)">
+                <!-- Base sun-warmed aged vellum -->
+                <rect x="0" y="0" width="400" height="680" fill="url(#vellum-core)" />
+
+                <!-- Organic corner patina & sea-weathering clouds -->
+                <ellipse cx="38" cy="74" rx="88" ry="66" fill="#c79a5b" opacity="0.14" />
+                <ellipse cx="368" cy="148" rx="74" ry="96" fill="#be8e4c" opacity="0.13" />
+                <ellipse cx="32" cy="542" rx="82" ry="110" fill="#c29250" opacity="0.14" />
+                <ellipse cx="364" cy="608" rx="96" ry="74" fill="#b58340" opacity="0.16" />
+
+                <!-- Fibrous cotton/vellum grain & mottled patina -->
+                <rect x="0" y="0" width="400" height="680" filter="url(#vellum-fiber)" />
+
+                <!-- Left & right toasted deckle-edge burn -->
+                <rect x="0" y="0" width="38" height="680" fill="url(#vellum-edge-left)" />
+                <rect x="362" y="0" width="38" height="680" fill="url(#vellum-edge-right)" />
+
+                <!-- Subtle horizontal scroll-unroll memory creases -->
+                <path d="M 12,174 Q 200,170 388,175" fill="none" stroke="#7d531d" stroke-opacity="0.1" stroke-width="1.2" />
+                <path d="M 12,175.6 Q 200,171.6 388,176.6" fill="none" stroke="#fffdf7" stroke-opacity="0.55" stroke-width="1.2" />
+
+                <path d="M 12,346 Q 200,350 388,345" fill="none" stroke="#7d531d" stroke-opacity="0.09" stroke-width="1.3" />
+                <path d="M 12,347.6 Q 200,351.6 388,346.6" fill="none" stroke="#fffdf7" stroke-opacity="0.5" stroke-width="1.2" />
+
+                <path d="M 12,518 Q 200,514 388,519" fill="none" stroke="#7d531d" stroke-opacity="0.1" stroke-width="1.2" />
+                <path d="M 12,519.6 Q 200,515.6 388,520.6" fill="none" stroke="#fffdf7" stroke-opacity="0.52" stroke-width="1.2" />
+
+                <!-- Vintage cartographer's double-ink frame following the scroll taper -->
+                <path
+                  d="M 28,22 L 372,22 M 378,28 C 375,180 374,500 378,652 M 372,658 L 28,658 M 22,652 C 26,500 25,180 22,28"
+                  fill="none"
+                  stroke="#7d5700"
+                  stroke-opacity="0.3"
+                  stroke-width="1.1"
+                />
+                <path
+                  d="M 32,26 L 368,26 M 374,32 C 371,180 370,500 374,648 M 368,654 L 32,654 M 26,648 C 30,500 29,180 26,32"
+                  fill="none"
+                  stroke="#7d5700"
+                  stroke-opacity="0.16"
+                  stroke-width="0.8"
+                />
+                <!-- Corner ink flourishes -->
+                <path d="M 20,28 L 28,28 L 28,20 M 372,20 L 372,28 L 380,28 M 20,652 L 28,652 L 28,660 M 372,660 L 372,652 L 380,652" fill="none" stroke="#7d5700" stroke-opacity="0.42" stroke-width="1.2" />
+
+                <!-- 3D cylindrical curl shadow & outward paper bow under top/bottom rollers -->
+                <rect x="0" y="0" width="400" height="54" fill="url(#roll-curl-top)" />
+                <rect x="0" y="626" width="400" height="54" fill="url(#roll-curl-bottom)" />
+              </g>
+
+              <!-- Hand-cut deckled burnt-sepia outer rim -->
+              <path
+                d="M 4,2 L 396,2 C 397,22 394,44 392,68 C 390,94 393,112 390,138 C 388,166 391,188 389,218 C 387,248 390,274 388,306 C 387,338 390,362 388,394 C 387,426 390,454 389,484 C 388,514 391,542 390,572 C 391,602 393,632 396,678 L 4,678 C 6,634 9,604 10,574 C 9,544 12,516 10,486 C 9,456 12,426 11,396 C 10,364 13,336 11,304 C 10,272 13,246 11,214 C 9,184 12,158 10,130 C 8,102 10,76 8,48 C 6,24 4,10 4,2 Z"
+                fill="none"
+                stroke="#7a511d"
+                stroke-opacity="0.58"
+                stroke-width="1.6"
+              />
+            </svg>
+          </div>
+
+          <header class="title-header">
+            <div class="title-emblem-wrap">
+              <div class="title-emblem-ring">
+                <div class="title-emblem-inner">
+                  <img class="title-app-icon" src="./icon-192.png" alt="Golf Realms floating island emblem" width="76" height="76" />
+                </div>
+              </div>
+              <span class="title-crest-pip" aria-hidden="true">
+                <span class="material-symbols-outlined">sports_golf</span>
+              </span>
+            </div>
+
+            <div class="title-identity">
+              <div id="title-eyebrow" class="title-eyebrow">REALM I · PIRATE GALLEON · 18 DECKS</div>
+              <h1 class="game-title">
+                <span class="game-title-top">GOLF</span>
+                <span class="game-title-accent">REALMS</span>
+              </h1>
+              <p class="title-tagline">Mini Golf with a twist</p>
+            </div>
+
+            <div class="ink-divider" aria-hidden="true">
+              <div class="ink-divider-line"></div>
+              <svg class="ink-divider-gem" viewBox="0 0 24 24" fill="currentColor">
+                <path d="M12 2L20 12L12 22L4 12L12 2Z"></path>
+              </svg>
+              <div class="ink-divider-line"></div>
+            </div>
+          </header>
+
+          <div id="realm-selector" class="realm-selector" role="radiogroup" aria-label="Select Course">
+            <button id="btn-realm-pirate" class="realm-card selected" type="button" data-realm="pirate" aria-pressed="true">
+              <span class="realm-card-icon" aria-hidden="true">🏴‍☠️</span>
+              <span class="realm-card-meta">
+                <span class="realm-card-num">REALM I</span>
+                <span class="realm-card-name">Pirate Galleon</span>
+                <span class="realm-card-sub">18 Decks · Crow's Nest to Bilge</span>
+              </span>
+            </button>
+            <button id="btn-realm-steampunk" class="realm-card realm-steampunk" type="button" data-realm="steampunk" aria-pressed="false">
+              <span class="realm-card-icon" aria-hidden="true">🕰️</span>
+              <span class="realm-card-meta">
+                <span class="realm-card-num">REALM II</span>
+                <span class="realm-card-name">Grandfather Clock</span>
+                <span class="realm-card-sub">18 Levels · Plinth to Finial</span>
+              </span>
+            </button>
+          </div>
+
+          <nav aria-label="Round actions" class="title-actions">
+            <button id="btn-continue" class="primary-btn nav-action-btn hidden" type="button">
+              <span class="material-symbols-outlined btn-icon-lead" aria-hidden="true">play_arrow</span>
+              <span id="btn-continue-label" class="btn-label">CONTINUE</span>
+              <span class="material-symbols-outlined btn-icon-trail" aria-hidden="true">arrow_forward</span>
+            </button>
+
+            <button id="btn-play" class="primary-btn nav-action-btn" type="button">
+              <span id="btn-play-icon-lead" class="material-symbols-outlined btn-icon-lead" aria-hidden="true">play_arrow</span>
+              <span id="btn-play-label" class="btn-label">PLAY 18 HOLES</span>
+              <span id="btn-play-icon-trail" class="material-symbols-outlined btn-icon-trail" aria-hidden="true">arrow_forward</span>
+            </button>
+
+            <button id="btn-title-holes" class="secondary-btn nav-action-btn" type="button">
+              <span class="material-symbols-outlined btn-icon-lead icon-brass" aria-hidden="true">flag</span>
+              <span class="btn-label">SELECT HOLE</span>
+              <span class="material-symbols-outlined btn-icon-trail icon-brass" aria-hidden="true">chevron_right</span>
+            </button>
+
+            <button id="btn-vs-mode" class="vs-mode-btn locked" type="button">
+              <span id="vs-mode-btn-title" class="vs-btn-main">🔒 VS CAPT. BLACKPUTT</span>
+              <span id="vs-mode-btn-sub" class="vs-btn-sub">Beat all 18 holes to unlock</span>
+            </button>
+          </nav>
+
+          <div id="best-score-banner" class="best-banner hidden">
+            <span class="material-symbols-outlined best-banner-icon" aria-hidden="true">emoji_events</span>
+            <span id="best-score-text"></span>
+          </div>
+
+          <button id="btn-download-app" class="download-app-btn" type="button">
+            <span class="material-symbols-outlined download-btn-icon" aria-hidden="true">download</span>
+            <span>DOWNLOAD APP</span>
           </button>
+        </article>
+
+        <div class="scroll-roller scroll-roller-bottom" aria-hidden="true">
+          <span class="roller-cap roller-cap-left"></span>
+          <span class="roller-spindle"></span>
+          <div class="roller-bar"><div class="roller-highlight"></div></div>
+          <span class="roller-spindle"></span>
+          <span class="roller-cap roller-cap-right"></span>
         </div>
-        <div id="best-score-banner" class="best-banner hidden"></div>
-        <button id="btn-download-app" class="download-app-btn" type="button">
-          <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-            <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/>
-            <polyline points="7 10 12 15 17 10"/>
-            <line x1="12" y1="15" x2="12" y2="3"/>
-          </svg>
-          <span>DOWNLOAD APP</span>
-        </button>
       </div>
     </section>
 
     <!-- Download / Install Web App Modal -->
     <section id="download-modal" class="overlay-screen hidden" role="dialog" aria-modal="true" aria-labelledby="download-modal-title">
-      <div class="modal-card download-card">
-        <div id="download-modal-kicker" class="modal-kicker">ADD TO HOME SCREEN</div>
-        <h2 id="download-modal-title" class="verdict-title download-title">DOWNLOAD APP</h2>
-        <ol id="download-steps" class="download-steps"></ol>
-        <div class="modal-actions">
-          <button id="btn-download-install" class="primary-btn hidden" type="button">INSTALL NOW</button>
-          <button id="btn-download-close" class="secondary-btn" type="button">GOT IT</button>
+      <div class="scroll-shell">
+        <div class="scroll-roller scroll-roller-top" aria-hidden="true">
+          <span class="roller-cap"></span>
+          <div class="roller-bar"><div class="roller-highlight"></div></div>
+          <span class="roller-cap"></span>
+        </div>
+        <div class="modal-card download-card">
+          <div id="download-modal-kicker" class="modal-kicker">ADD TO HOME SCREEN</div>
+          <h2 id="download-modal-title" class="verdict-title download-title">DOWNLOAD APP</h2>
+          <ol id="download-steps" class="download-steps"></ol>
+          <div class="modal-actions">
+            <button id="btn-download-install" class="primary-btn hidden" type="button">INSTALL NOW</button>
+            <button id="btn-download-close" class="secondary-btn" type="button">GOT IT</button>
+          </div>
+        </div>
+        <div class="scroll-roller scroll-roller-bottom" aria-hidden="true">
+          <span class="roller-cap"></span>
+          <div class="roller-bar"><div class="roller-highlight"></div></div>
+          <span class="roller-cap"></span>
         </div>
       </div>
     </section>
 
     <!-- Par or Die Start Modal -->
     <section id="par-or-die-modal" class="overlay-screen hidden" role="dialog" aria-modal="true" aria-labelledby="par-or-die-title">
-      <div class="modal-card par-or-die-card">
-        <div class="par-or-die-skull" aria-hidden="true">☠️</div>
-        <div class="modal-kicker par-or-die-kicker">PIRATE'S CODE</div>
-        <h2 id="par-or-die-title" class="verdict-title par-or-die-title">PAR OR DIE</h2>
-        <p class="par-or-die-copy">
-          Make <strong>par or better</strong> on every hole to survive, keep any treasure balls won, and advance. Score over par and you lose that hole's treasure ball and must replay!
-        </p>
-        <div class="modal-actions">
-          <button id="btn-par-or-die-ok" class="primary-btn par-or-die-btn">LET'S PLAY</button>
+      <div class="scroll-shell">
+        <div class="scroll-roller scroll-roller-top" aria-hidden="true">
+          <span class="roller-cap"></span>
+          <div class="roller-bar"><div class="roller-highlight"></div></div>
+          <span class="roller-cap"></span>
+        </div>
+        <div class="modal-card par-or-die-card">
+          <div class="par-or-die-skull" aria-hidden="true">☠️</div>
+          <div class="modal-kicker par-or-die-kicker">PIRATE'S CODE</div>
+          <h2 id="par-or-die-title" class="verdict-title par-or-die-title">PAR OR DIE</h2>
+          <p class="par-or-die-copy">
+            Make <strong>par or better</strong> on every hole to survive, keep any treasure balls won, and advance. Score over par and you lose that hole's treasure ball and must replay!
+          </p>
+          <div class="modal-actions">
+            <button id="btn-par-or-die-ok" class="primary-btn par-or-die-btn">LET'S PLAY</button>
+          </div>
+        </div>
+        <div class="scroll-roller scroll-roller-bottom" aria-hidden="true">
+          <span class="roller-cap"></span>
+          <div class="roller-bar"><div class="roller-highlight"></div></div>
+          <span class="roller-cap"></span>
         </div>
       </div>
     </section>
 
     <!-- VS Mode Start Modal -->
     <section id="vs-mode-modal" class="overlay-screen hidden" role="dialog" aria-modal="true" aria-labelledby="vs-mode-title">
-      <div class="modal-card vs-modal-card">
-        <div id="vs-modal-skull" class="par-or-die-skull" aria-hidden="true">⚔️🏴‍☠️</div>
-        <div id="vs-modal-kicker" class="modal-kicker vs-modal-kicker">VS MODE · CAPT. BLACKPUTT</div>
-        <h2 id="vs-mode-title" class="verdict-title vs-modal-title">PIRATE DUEL</h2>
-        <div class="vs-rules-list">
-          <div class="vs-rule-item vs-rule-highlight">
-            <span class="vs-rule-icon" aria-hidden="true">💥</span>
-            <p id="vs-modal-rule-hit"><strong>You can hit the opponent's ball!</strong> Smash Capt. Blackputt off the course to send him back to the tee — and watch out, he'll try the same! Knock him into the cup and it counts for him.</p>
+      <div class="scroll-shell">
+        <div class="scroll-roller scroll-roller-top" aria-hidden="true">
+          <span class="roller-cap"></span>
+          <div class="roller-bar"><div class="roller-highlight"></div></div>
+          <span class="roller-cap"></span>
+        </div>
+        <div class="modal-card vs-modal-card">
+          <div id="vs-modal-skull" class="par-or-die-skull" aria-hidden="true">⚔️🏴‍☠️</div>
+          <div id="vs-modal-kicker" class="modal-kicker vs-modal-kicker">VS MODE · CAPT. BLACKPUTT</div>
+          <h2 id="vs-mode-title" class="verdict-title vs-modal-title">PIRATE DUEL</h2>
+          <div class="vs-rules-list">
+            <div class="vs-rule-item vs-rule-highlight">
+              <span class="vs-rule-icon" aria-hidden="true">💥</span>
+              <p id="vs-modal-rule-hit"><strong>You can hit the opponent's ball!</strong> Smash Capt. Blackputt off the course to send him back to the tee — and watch out, he'll try the same! Knock him into the cup and it counts for him.</p>
+            </div>
+            <div class="vs-rule-item">
+              <span class="vs-rule-icon" aria-hidden="true">🏆</span>
+              <p><strong>Lowest total strokes wins</strong> across all 18 holes — no Par or Die! Furthest ball from the cup shoots next, with a <strong>+3 over par</strong> stroke cap per hole.</p>
+            </div>
           </div>
-          <div class="vs-rule-item">
-            <span class="vs-rule-icon" aria-hidden="true">🏆</span>
-            <p><strong>Lowest total strokes wins</strong> across all 18 holes — no Par or Die! Furthest ball from the cup shoots next, with a <strong>+3 over par</strong> stroke cap per hole.</p>
+          <div class="modal-actions">
+            <button id="btn-vs-mode-ok" class="primary-btn vs-start-btn">CHALLENGE THE CAPTAIN</button>
           </div>
         </div>
-        <div class="modal-actions">
-          <button id="btn-vs-mode-ok" class="primary-btn vs-start-btn">CHALLENGE THE CAPTAIN</button>
+        <div class="scroll-roller scroll-roller-bottom" aria-hidden="true">
+          <span class="roller-cap"></span>
+          <div class="roller-bar"><div class="roller-highlight"></div></div>
+          <span class="roller-cap"></span>
         </div>
       </div>
     </section>
 
     <!-- First-Time Play Instructions Modal -->
     <section id="instructions-modal" class="overlay-screen hidden" role="dialog" aria-modal="true" aria-labelledby="instructions-title">
-      <div class="modal-card instructions-card">
-        <div class="modal-kicker">HOW TO PLAY</div>
-        <h2 id="instructions-title" class="verdict-title instructions-title">CONTROLS</h2>
-        <div class="instructions-list">
-          <div class="instruction-row">
-            <div class="instruction-icon" aria-hidden="true">
-              <svg viewBox="0 0 40 40" width="32" height="32" fill="none">
-                <circle cx="20" cy="12" r="4.5" fill="#ffffff" stroke="#63e6be" stroke-width="2"/>
-                <line x1="20" y1="18.5" x2="20" y2="31" stroke="#ffd166" stroke-width="2.6" stroke-linecap="round" stroke-dasharray="3.5 3.5"/>
-                <path d="M14.5 27.5L20 33L25.5 27.5" stroke="#ffd166" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/>
-                <path d="M15.5 7.5L20 3L24.5 7.5" stroke="#63e6be" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/>
-              </svg>
+      <div class="scroll-shell">
+        <div class="scroll-roller scroll-roller-top" aria-hidden="true">
+          <span class="roller-cap"></span>
+          <div class="roller-bar"><div class="roller-highlight"></div></div>
+          <span class="roller-cap"></span>
+        </div>
+        <div class="modal-card instructions-card">
+          <div class="modal-kicker">HOW TO PLAY</div>
+          <h2 id="instructions-title" class="verdict-title instructions-title">CONTROLS</h2>
+          <div class="instructions-list">
+            <div class="instruction-row">
+              <div class="instruction-icon" aria-hidden="true">
+                <svg viewBox="0 0 40 40" width="32" height="32" fill="none">
+                  <circle cx="20" cy="12" r="4.5" fill="#ffffff" stroke="#004534" stroke-width="2.2"/>
+                  <line x1="20" y1="18.5" x2="20" y2="31" stroke="#7D5700" stroke-width="2.6" stroke-linecap="round" stroke-dasharray="3.5 3.5"/>
+                  <path d="M14.5 27.5L20 33L25.5 27.5" stroke="#7D5700" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/>
+                  <path d="M15.5 7.5L20 3L24.5 7.5" stroke="#004534" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/>
+                </svg>
+              </div>
+              <div class="instruction-copy">
+                <div class="instruction-heading">Shoot the Ball</div>
+                <p class="instruction-desc">Touch anywhere and <strong>pull back</strong> to aim and set power, then <strong>release</strong> to shoot. Drag back to the start to cancel.</p>
+              </div>
             </div>
-            <div class="instruction-copy">
-              <div class="instruction-heading">Shoot the Ball</div>
-              <p class="instruction-desc">Touch anywhere and <strong>pull back</strong> to aim and set power, then <strong>release</strong> to shoot. Drag back to the start to cancel.</p>
+            <div class="instruction-row">
+              <div class="instruction-icon" aria-hidden="true">
+                <svg viewBox="0 0 40 40" width="32" height="32" fill="none">
+                  <circle cx="15" cy="22" r="4.5" stroke="#004534" stroke-width="2.2" fill="rgba(0,69,52,0.14)"/>
+                  <circle cx="25" cy="19" r="4.5" stroke="#004534" stroke-width="2.2" fill="rgba(0,69,52,0.14)"/>
+                  <path d="M7 20L3.5 20M3.5 20L6.5 17M3.5 20L6.5 23" stroke="#7D5700" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/>
+                  <path d="M33 20L36.5 20M36.5 20L33.5 17M36.5 20L33.5 23" stroke="#7D5700" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/>
+                  <path d="M20 9.5V6M20 6L17.2 8.8M20 6L22.8 8.8" stroke="#7D5700" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/>
+                  <path d="M20 30.5V34M20 34L17.2 31.2M20 34L22.8 31.2" stroke="#7D5700" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/>
+                </svg>
+              </div>
+              <div class="instruction-copy">
+                <div class="instruction-heading">2-Finger Pan &amp; Zoom</div>
+                <p class="instruction-desc">Place <strong>2 fingers</strong> on the screen and drag to pan around the course, or pinch to zoom in and out.</p>
+              </div>
             </div>
           </div>
-          <div class="instruction-row">
-            <div class="instruction-icon" aria-hidden="true">
-              <svg viewBox="0 0 40 40" width="32" height="32" fill="none">
-                <circle cx="15" cy="22" r="4.5" stroke="#4de0c8" stroke-width="2.2" fill="rgba(77,224,200,0.18)"/>
-                <circle cx="25" cy="19" r="4.5" stroke="#4de0c8" stroke-width="2.2" fill="rgba(77,224,200,0.18)"/>
-                <path d="M7 20L3.5 20M3.5 20L6.5 17M3.5 20L6.5 23" stroke="#ffd166" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/>
-                <path d="M33 20L36.5 20M36.5 20L33.5 17M36.5 20L33.5 23" stroke="#ffd166" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/>
-                <path d="M20 9.5V6M20 6L17.2 8.8M20 6L22.8 8.8" stroke="#ffd166" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/>
-                <path d="M20 30.5V34M20 34L17.2 31.2M20 34L22.8 31.2" stroke="#ffd166" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/>
-              </svg>
-            </div>
-            <div class="instruction-copy">
-              <div class="instruction-heading">2-Finger Pan &amp; Zoom</div>
-              <p class="instruction-desc">Place <strong>2 fingers</strong> on the screen and drag to pan around the course, or pinch to zoom in and out.</p>
-            </div>
+          <div class="modal-actions">
+            <button id="btn-instructions-ok" class="primary-btn">GOT IT, LET'S PLAY</button>
           </div>
         </div>
-        <div class="modal-actions">
-          <button id="btn-instructions-ok" class="primary-btn">GOT IT, LET'S PLAY</button>
+        <div class="scroll-roller scroll-roller-bottom" aria-hidden="true">
+          <span class="roller-cap"></span>
+          <div class="roller-bar"><div class="roller-highlight"></div></div>
+          <span class="roller-cap"></span>
         </div>
       </div>
     </section>
 
     <!-- Special Ball Unlock & Explainer Modal -->
     <section id="unlock-modal" class="overlay-screen hidden">
-      <div class="modal-card unlock-card">
-        <div id="unlock-badge" class="unlock-badge">
-          <div id="unlock-orb" class="unlock-orb"></div>
+      <div class="scroll-shell">
+        <div class="scroll-roller scroll-roller-top" aria-hidden="true">
+          <span class="roller-cap"></span>
+          <div class="roller-bar"><div class="roller-highlight"></div></div>
+          <span class="roller-cap"></span>
         </div>
-        <div class="modal-kicker">TREASURE FOUND</div>
-        <h2 id="unlock-title" class="verdict-title unlock-title">CURVE BALL</h2>
-        <div class="unlock-tag">LASTS 1 HOLE</div>
-        <p id="unlock-summary" class="unlock-summary"></p>
-        <div class="modal-actions">
-          <button id="btn-unlock-equip" class="primary-btn">EQUIP</button>
-          <button id="btn-unlock-save" class="secondary-btn">SAVE FOR LATER</button>
+        <div class="modal-card unlock-card">
+          <div id="unlock-badge" class="unlock-badge">
+            <div id="unlock-orb" class="unlock-orb"></div>
+          </div>
+          <div class="modal-kicker">TREASURE FOUND</div>
+          <h2 id="unlock-title" class="verdict-title unlock-title">CURVE BALL</h2>
+          <div class="unlock-tag">LASTS 1 HOLE</div>
+          <p id="unlock-summary" class="unlock-summary"></p>
+          <div class="modal-actions">
+            <button id="btn-unlock-equip" class="primary-btn">EQUIP</button>
+            <button id="btn-unlock-save" class="secondary-btn">SAVE FOR LATER</button>
+          </div>
+        </div>
+        <div class="scroll-roller scroll-roller-bottom" aria-hidden="true">
+          <span class="roller-cap"></span>
+          <div class="roller-bar"><div class="roller-highlight"></div></div>
+          <span class="roller-cap"></span>
         </div>
       </div>
     </section>
 
     <!-- Pause Modal -->
     <section id="pause-modal" class="overlay-screen hidden">
-      <div class="modal-card">
-        <h2 class="verdict-title">PAUSED</h2>
-        <div class="modal-actions">
-          <button id="btn-resume" class="primary-btn">RESUME</button>
-          <button id="btn-reset-ball" class="secondary-btn">RESET BALL</button>
-          <button id="btn-main-menu" class="secondary-btn">MAIN MENU</button>
+      <div class="scroll-shell">
+        <div class="scroll-roller scroll-roller-top" aria-hidden="true">
+          <span class="roller-cap"></span>
+          <div class="roller-bar"><div class="roller-highlight"></div></div>
+          <span class="roller-cap"></span>
+        </div>
+        <div class="modal-card">
+          <div class="modal-kicker">GAME PAUSED</div>
+          <h2 class="verdict-title">PAUSED</h2>
+          <div class="modal-actions">
+            <button id="btn-resume" class="primary-btn">RESUME</button>
+            <button id="btn-reset-ball" class="secondary-btn">RESET BALL</button>
+            <button id="btn-main-menu" class="secondary-btn">MAIN MENU</button>
+          </div>
+        </div>
+        <div class="scroll-roller scroll-roller-bottom" aria-hidden="true">
+          <span class="roller-cap"></span>
+          <div class="roller-bar"><div class="roller-highlight"></div></div>
+          <span class="roller-cap"></span>
         </div>
       </div>
     </section>
 
     <!-- Hole Complete Modal -->
     <section id="hole-complete" class="overlay-screen hidden">
-      <div id="hole-complete-card" class="modal-card">
-        <div id="complete-kicker" class="modal-kicker">HOLE 1 COMPLETE</div>
-        <h2 id="complete-verdict" class="verdict-title">BIRDIE!</h2>
-        <p id="complete-subcopy" class="complete-subcopy hidden"></p>
-        <div id="complete-solo-stats" class="stat-row">
-          <div class="stat-box">
-            <span class="stat-label">STROKES</span>
-            <span id="complete-strokes" class="stat-num">2</span>
+      <div class="scroll-shell">
+        <div class="scroll-roller scroll-roller-top" aria-hidden="true">
+          <span class="roller-cap"></span>
+          <div class="roller-bar"><div class="roller-highlight"></div></div>
+          <span class="roller-cap"></span>
+        </div>
+        <div id="hole-complete-card" class="modal-card">
+          <div id="complete-kicker" class="modal-kicker">HOLE 1 COMPLETE</div>
+          <h2 id="complete-verdict" class="verdict-title">BIRDIE!</h2>
+          <p id="complete-subcopy" class="complete-subcopy hidden"></p>
+          <div id="complete-solo-stats" class="stat-row">
+            <div class="stat-box">
+              <span class="stat-label">STROKES</span>
+              <span id="complete-strokes" class="stat-num">2</span>
+            </div>
+            <div class="stat-box">
+              <span class="stat-label">PAR</span>
+              <span id="complete-par" class="stat-num">3</span>
+            </div>
+            <div class="stat-box">
+              <span class="stat-label">TOTAL</span>
+              <span id="complete-total" class="stat-num">-1</span>
+            </div>
           </div>
-          <div class="stat-box">
-            <span class="stat-label">PAR</span>
-            <span id="complete-par" class="stat-num">3</span>
+          <div id="complete-vs-stats" class="stat-row vs-complete-row hidden">
+            <div class="stat-box vs-stat-you">
+              <span class="stat-label">YOU</span>
+              <span id="complete-vs-you" class="stat-num">3</span>
+              <span id="complete-vs-you-tot" class="vs-stat-sub">TOT 3</span>
+            </div>
+            <div class="stat-box">
+              <span class="stat-label">PAR</span>
+              <span id="complete-vs-par" class="stat-num">3</span>
+              <span id="complete-vs-cap" class="vs-stat-sub">CAP 6</span>
+            </div>
+            <div class="stat-box vs-stat-pirate">
+              <span id="complete-vs-rival-label" class="stat-label">🏴‍☠️ CAPT</span>
+              <span id="complete-vs-pirate" class="stat-num">4</span>
+              <span id="complete-vs-pirate-tot" class="vs-stat-sub">TOT 4</span>
+            </div>
           </div>
-          <div class="stat-box">
-            <span class="stat-label">TOTAL</span>
-            <span id="complete-total" class="stat-num">-1</span>
+          <div class="modal-actions">
+            <button id="btn-next-hole" class="primary-btn">NEXT HOLE →</button>
+            <button id="btn-replay-hole" class="secondary-btn">REPLAY</button>
+            <button id="btn-share-hole" class="share-text-link" type="button">Share Game</button>
           </div>
         </div>
-        <div id="complete-vs-stats" class="stat-row vs-complete-row hidden">
-          <div class="stat-box vs-stat-you">
-            <span class="stat-label">YOU</span>
-            <span id="complete-vs-you" class="stat-num">3</span>
-            <span id="complete-vs-you-tot" class="vs-stat-sub">TOT 3</span>
-          </div>
-          <div class="stat-box">
-            <span class="stat-label">PAR</span>
-            <span id="complete-vs-par" class="stat-num">3</span>
-            <span id="complete-vs-cap" class="vs-stat-sub">CAP 6</span>
-          </div>
-          <div class="stat-box vs-stat-pirate">
-            <span id="complete-vs-rival-label" class="stat-label">🏴‍☠️ CAPT</span>
-            <span id="complete-vs-pirate" class="stat-num">4</span>
-            <span id="complete-vs-pirate-tot" class="vs-stat-sub">TOT 4</span>
-          </div>
-        </div>
-        <div class="modal-actions">
-          <button id="btn-next-hole" class="primary-btn">NEXT HOLE →</button>
-          <button id="btn-replay-hole" class="secondary-btn">REPLAY</button>
-          <button id="btn-share-hole" class="share-text-link" type="button">Share Game</button>
+        <div class="scroll-roller scroll-roller-bottom" aria-hidden="true">
+          <span class="roller-cap"></span>
+          <div class="roller-bar"><div class="roller-highlight"></div></div>
+          <span class="roller-cap"></span>
         </div>
       </div>
     </section>
 
     <!-- Hole Selector / Scorecard Drawer -->
     <section id="holes-modal" class="overlay-screen hidden">
-      <div class="modal-card modal-wide">
-        <div class="modal-header">
-          <div>
-            <div id="holes-modal-kicker" class="modal-kicker">18-HOLE PIRATE VOYAGE</div>
-            <h2 id="holes-modal-title" class="modal-title">Captain's Scorecard</h2>
-          </div>
-          <button id="btn-close-holes" class="icon-btn" aria-label="Close">✕</button>
+      <div class="scroll-shell scroll-wide">
+        <div class="scroll-roller scroll-roller-top" aria-hidden="true">
+          <span class="roller-cap"></span>
+          <div class="roller-bar"><div class="roller-highlight"></div></div>
+          <span class="roller-cap"></span>
         </div>
-        <div id="hole-grid" class="hole-grid"></div>
-        <div class="scorecard-footer">
-          <div>Course Par: <strong id="sc-par">77</strong></div>
-          <div>Your Score: <strong id="sc-total">E</strong></div>
-          <button id="btn-reset-round" class="secondary-btn small-btn">NEW VOYAGE</button>
+        <div class="modal-card modal-wide">
+          <div class="modal-header">
+            <div>
+              <div id="holes-modal-kicker" class="modal-kicker">18-HOLE PIRATE VOYAGE</div>
+              <h2 id="holes-modal-title" class="modal-title">Captain's Scorecard</h2>
+            </div>
+            <button id="btn-close-holes" class="icon-btn modal-close-btn" aria-label="Close">✕</button>
+          </div>
+          <div id="hole-grid" class="hole-grid"></div>
+          <div class="scorecard-footer">
+            <div>Course Par: <strong id="sc-par">77</strong></div>
+            <div>Your Score: <strong id="sc-total">E</strong></div>
+            <button id="btn-reset-round" class="secondary-btn small-btn">NEW VOYAGE</button>
+          </div>
+        </div>
+        <div class="scroll-roller scroll-roller-bottom" aria-hidden="true">
+          <span class="roller-cap"></span>
+          <div class="roller-bar"><div class="roller-highlight"></div></div>
+          <span class="roller-cap"></span>
         </div>
       </div>
     </section>
 
     <!-- Final 18-Hole Round Summary -->
     <section id="round-complete" class="overlay-screen hidden">
-      <div class="modal-card modal-wide">
-        <div id="round-kicker" class="modal-kicker">18-HOLE VOYAGE COMPLETE</div>
-        <h2 id="round-title" class="verdict-title">PIRATE KING!</h2>
-        <div id="vs-unlock-banner" class="vs-unlock-banner hidden">
-          <div class="vs-unlock-title">⚔️ VS MODE UNLOCKED!</div>
-          <p id="vs-unlock-copy" class="vs-unlock-copy">You conquered all 18 holes! Challenge <strong>Capt. Blackputt</strong> in a head-to-head duel where you can hit each other's balls.</p>
-          <button id="btn-round-vs-mode" class="primary-btn vs-start-btn" type="button">PLAY VS MODE ⚔️</button>
+      <div class="scroll-shell scroll-wide">
+        <div class="scroll-roller scroll-roller-top" aria-hidden="true">
+          <span class="roller-cap"></span>
+          <div class="roller-bar"><div class="roller-highlight"></div></div>
+          <span class="roller-cap"></span>
         </div>
-        <div class="stat-row">
-          <div class="stat-box">
-            <span id="round-stat-1-label" class="stat-label">STROKES</span>
-            <span id="round-strokes" class="stat-num">24</span>
+        <div class="modal-card modal-wide">
+          <div id="round-kicker" class="modal-kicker">18-HOLE VOYAGE COMPLETE</div>
+          <h2 id="round-title" class="verdict-title">PIRATE KING!</h2>
+          <div id="vs-unlock-banner" class="vs-unlock-banner hidden">
+            <div class="vs-unlock-title">⚔️ VS MODE UNLOCKED!</div>
+            <p id="vs-unlock-copy" class="vs-unlock-copy">You conquered all 18 holes! Challenge <strong>Capt. Blackputt</strong> in a head-to-head duel where you can hit each other's balls.</p>
+            <button id="btn-round-vs-mode" class="primary-btn vs-start-btn" type="button">PLAY VS MODE ⚔️</button>
           </div>
-          <div class="stat-box">
-            <span id="round-stat-2-label" class="stat-label">VS PAR</span>
-            <span id="round-vspar" class="stat-num">-3</span>
+          <div class="stat-row">
+            <div class="stat-box">
+              <span id="round-stat-1-label" class="stat-label">STROKES</span>
+              <span id="round-strokes" class="stat-num">24</span>
+            </div>
+            <div class="stat-box">
+              <span id="round-stat-2-label" class="stat-label">VS PAR</span>
+              <span id="round-vspar" class="stat-num">-3</span>
+            </div>
+            <div class="stat-box">
+              <span id="round-stat-3-label" class="stat-label">BEST</span>
+              <span id="round-best" class="stat-num">24</span>
+            </div>
           </div>
-          <div class="stat-box">
-            <span id="round-stat-3-label" class="stat-label">BEST</span>
-            <span id="round-best" class="stat-num">24</span>
+          <div id="round-breakdown" class="round-breakdown"></div>
+          <div class="modal-actions">
+            <button id="btn-play-again" class="primary-btn">PLAY AGAIN</button>
+            <button id="btn-round-menu" class="secondary-btn">MAIN MENU</button>
           </div>
         </div>
-        <div id="round-breakdown" class="round-breakdown"></div>
-        <div class="modal-actions">
-          <button id="btn-play-again" class="primary-btn">PLAY AGAIN</button>
-          <button id="btn-round-menu" class="secondary-btn">MAIN MENU</button>
+        <div class="scroll-roller scroll-roller-bottom" aria-hidden="true">
+          <span class="roller-cap"></span>
+          <div class="roller-bar"><div class="roller-highlight"></div></div>
+          <span class="roller-cap"></span>
         </div>
       </div>
     </section>
