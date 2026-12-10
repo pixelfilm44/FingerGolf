@@ -1182,4 +1182,64 @@ export class ProceduralAudio {
       boom.stop(t + 0.28);
     }
   }
+
+  /** Hollow metallic/timber chute clatter as the ball spirals down a ship tube */
+  playTubeRattle(stepIdx = 0) {
+    this.vibrate(6);
+    if (this.muted) return;
+    this.unlock();
+    if (!this.ctx) return;
+    const t = this.ctx.currentTime;
+
+    const base = Math.max(240, 740 - stepIdx * 95);
+    const osc = this.ctx.createOscillator();
+    osc.type = 'triangle';
+    osc.frequency.setValueAtTime(base * 1.35, t);
+    osc.frequency.exponentialRampToValueAtTime(base * 0.65, t + 0.085);
+
+    const g = this.ctx.createGain();
+    g.gain.setValueAtTime(0.16, t);
+    g.gain.exponentialRampToValueAtTime(0.001, t + 0.095);
+    osc.connect(g);
+    g.connect(this.ctx.destination);
+    osc.start(t);
+    osc.stop(t + 0.1);
+  }
+
+  /** Comical brass scupper clank & "ptooey!" pop when Over Par spits the ball overboard */
+  playScupperSpit() {
+    this.vibrate([16, 22, 28]);
+    if (this.muted) return;
+    this.unlock();
+    if (!this.ctx) return;
+    const t = this.ctx.currentTime;
+
+    // Clank slam
+    const clank = this.ctx.createOscillator();
+    clank.type = 'square';
+    clank.frequency.setValueAtTime(320, t);
+    clank.frequency.exponentialRampToValueAtTime(110, t + 0.11);
+    const cg = this.ctx.createGain();
+    cg.gain.setValueAtTime(0.16, t);
+    cg.gain.exponentialRampToValueAtTime(0.001, t + 0.12);
+    clank.connect(cg);
+    cg.connect(this.ctx.destination);
+    clank.start(t);
+    clank.stop(t + 0.13);
+
+    // Cartoon brass horn "ptooey" spit 0.24s later
+    const pop = this.ctx.createOscillator();
+    pop.type = 'sawtooth';
+    pop.frequency.setValueAtTime(190, t + 0.24);
+    pop.frequency.exponentialRampToValueAtTime(520, t + 0.34);
+    pop.frequency.exponentialRampToValueAtTime(145, t + 0.52);
+    const pg = this.ctx.createGain();
+    pg.gain.setValueAtTime(0.001, t);
+    pg.gain.setValueAtTime(0.2, t + 0.24);
+    pg.gain.exponentialRampToValueAtTime(0.001, t + 0.54);
+    pop.connect(pg);
+    pg.connect(this.ctx.destination);
+    pop.start(t + 0.24);
+    pop.stop(t + 0.56);
+  }
 }

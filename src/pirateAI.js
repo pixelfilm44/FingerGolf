@@ -158,7 +158,7 @@ function pickPrimaryTarget(course, piratePhysics) {
     for (let i = 0; i < course.puzzleNodes.length; i++) {
       const n = course.puzzleNodes[i];
       if (n.kind === 'crystalSwitch') continue;
-      if (n.kind === 'clockWheel') {
+      if (n.kind === 'clockWheel' || n.kind === 'helmWheel') {
         // Only target a clock wheel if at least one of its gates is currently closed
         const opensClosed = (n.toggleGateIds || []).some((gid) => !piratePhysics.openGates.has(gid));
         if (!opensClosed) continue;

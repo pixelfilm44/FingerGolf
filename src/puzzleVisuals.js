@@ -138,6 +138,75 @@ function buildClockWheel(n, mats) {
   return { group, wheelPivot, gemMat, ringMat, curAngle: 0, targetAngle: 0, pulse: 0 };
 }
 
+function buildHelmWheel(n, mats) {
+  const group = new THREE.Group();
+  group.position.set(n.x, n.y ?? 0, n.z);
+  const r = n.r ?? 0.62;
+  const color = n.color || '#38bdf8';
+
+  const woodMat = mats.darkWood || new THREE.MeshStandardMaterial({ color: '#5c361d', roughness: 0.75 });
+  const brassMat = mats.brass || mats.gold || new THREE.MeshStandardMaterial({ color: '#d4a246', roughness: 0.28, metalness: 0.82 });
+
+  // Oak binnacle pedestal base
+  const ped = new THREE.Mesh(new THREE.CylinderGeometry(0.2, 0.28, 0.48, 10), woodMat);
+  ped.position.y = 0.24;
+  ped.castShadow = true;
+  group.add(ped);
+
+  const collar = new THREE.Mesh(new THREE.CylinderGeometry(0.24, 0.24, 0.08, 12), brassMat);
+  collar.position.y = 0.48;
+  group.add(collar);
+
+  // Upright spinning Ship's Helm Wheel mounted on binnacle
+  const wheelPivot = new THREE.Group();
+  wheelPivot.position.set(0, 0.76, 0);
+
+  const rim = new THREE.Mesh(new THREE.TorusGeometry(0.36, 0.048, 8, 20), woodMat);
+  rim.castShadow = true;
+  wheelPivot.add(rim);
+
+  const innerBrass = new THREE.Mesh(new THREE.TorusGeometry(0.16, 0.025, 6, 16), brassMat);
+  wheelPivot.add(innerBrass);
+
+  for (let i = 0; i < 8; i++) {
+    const a = (i / 8) * Math.PI * 2;
+    const spoke = new THREE.Mesh(new THREE.CylinderGeometry(0.022, 0.026, 1.02, 7), woodMat);
+    spoke.rotation.z = a;
+    spoke.castShadow = true;
+    wheelPivot.add(spoke);
+
+    const tip = new THREE.Mesh(new THREE.SphereGeometry(0.038, 8, 8), brassMat);
+    tip.position.set(-Math.sin(a) * 0.52, Math.cos(a) * 0.52, 0);
+    wheelPivot.add(tip);
+  }
+
+  const gemMat = new THREE.MeshStandardMaterial({
+    color,
+    emissive: color,
+    emissiveIntensity: 1.1,
+    roughness: 0.18,
+    metalness: 0.4,
+  });
+  const hubGem = new THREE.Mesh(new THREE.CylinderGeometry(0.11, 0.11, 0.14, 12), gemMat);
+  hubGem.rotation.x = Math.PI / 2;
+  wheelPivot.add(hubGem);
+  group.add(wheelPivot);
+
+  const ringMat = new THREE.MeshBasicMaterial({
+    color,
+    transparent: true,
+    opacity: 0.7,
+    side: THREE.DoubleSide,
+    depthWrite: false,
+  });
+  const ring = new THREE.Mesh(new THREE.RingGeometry(r * 0.92, r * 1.1, 24), ringMat);
+  ring.rotation.x = -Math.PI / 2;
+  ring.position.y = 0.018;
+  group.add(ring);
+
+  return { group, wheelPivot, gemMat, ringMat, curAngle: 0, targetAngle: 0, pulse: 0 };
+}
+
 function buildFuseKeg(n, mats) {
   const group = new THREE.Group();
   group.position.set(n.x, n.y ?? 0, n.z);
@@ -808,6 +877,7 @@ export function buildPuzzleVisuals(course, mats) {
       let ref = null;
       if (n.kind === 'floorSwitch') ref = buildFloorSwitch(n);
       else if (n.kind === 'clockWheel') ref = buildClockWheel(n, mats);
+      else if (n.kind === 'helmWheel') ref = buildHelmWheel(n, mats);
       else if (n.kind === 'fuseKeg') ref = buildFuseKeg(n, mats);
       else if (n.kind === 'crystalSwitch') ref = buildCrystalSwitch(n, mats);
       else if (n.kind === 'brazier') ref = buildBrazier(n, mats);
@@ -922,8 +992,8 @@ export function buildPuzzleVisuals(course, mats) {
 
   const turnClockWheel = (index) => {
     const ref = nodeRefs[index];
-    if (!ref || ref.kind !== 'clockWheel') return;
-    ref.targetAngle += Math.PI * 0.5;
+    if (!ref || (ref.kind !== 'clockWheel' && ref.kind !== 'helmWheel')) return;
+    ref.targetAngle += ref.kind === 'helmWheel' ? Math.PI : Math.PI * 0.5;
     ref.pulse = 1.0;
   };
 
@@ -989,9 +1059,13 @@ export function buildPuzzleVisuals(course, mats) {
         ref.crystal.rotation.y = realTime * 2.4 + i;
         ref.crystal.position.y = 0.55 + Math.sin(realTime * 3.2 + i) * 0.08;
         ref.halo.rotation.z = realTime * 1.8;
-      } else if (ref.kind === 'clockWheel') {
+      } else if (ref.kind === 'clockWheel' || ref.kind === 'helmWheel') {
         ref.curAngle += (ref.targetAngle - ref.curAngle) * Math.min(1, dt * 8.5);
-        ref.wheelPivot.rotation.y = ref.curAngle;
+        if (ref.kind === 'helmWheel') {
+          ref.wheelPivot.rotation.z = ref.curAngle;
+        } else {
+          ref.wheelPivot.rotation.y = ref.curAngle;
+        }
         if (ref.pulse > 0.01) {
           ref.pulse = Math.max(0, ref.pulse - dt * 2.4);
         }

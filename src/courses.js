@@ -1,77 +1,86 @@
 /**
- * 18 Hand-Crafted Pirate Cove 3D Diorama Mini-Golf Holes
- * Front 9: Buccaneer's Harbor (Holes 1–9)
- * Back 9: Skull Reef & Blackbeard's Fortress (Holes 10–18)
- * Shared source of truth for both procedural 3D mesh generation and deterministic physics.
+ * 18 Hand-Crafted Pirate Galleon 3D Cutaway Mini-Golf Holes ("The Cursed Galleon")
+ * A continuous top-to-bottom vertical descent aboard an ancient pirate ship:
+ *   - Holes 1–3:   High Rigging & Masts (Crow's Nest -> Topsail Yardarm -> Ratline Catwalk)
+ *   - Holes 4–7:   Open Weather Decks (Quarterdeck -> Ship's Wheel -> Mainmast Capstan -> Forecastle & Bowsprit)
+ *   - Holes 8–10:  Cabins & Galley (Captain's Great Cabin -> Ship's Galley -> Officers' Wardroom)
+ *   - Holes 11–13: Gun Deck & Armory (Starboard Gun Deck -> Powder Magazine -> Anchor Chain Locker)
+ *   - Holes 14–16: Cargo Hold & Iron Brig (Smuggler's Hold -> The Iron Brig -> The Rum Cellar)
+ *   - Holes 17–18: Bowels of the Ship (The Flooded Bilge -> Davy Jones' Keel)
+ *
+ * Sinking the ball drops it down an evolving cutaway ship chute to the hole below!
  */
 
 export const COURSES = [
   // =========================================================================
-  // HOLE 1: Smuggler's Cove (Par 2) — Sunlit pirate straightaway with funnel
+  // HOLE 1: The Crow's Nest (Par 2) — +38m Aloft atop the Mainmast!
   // =========================================================================
   {
     id: 1,
-    name: "Smuggler's Cove",
+    name: "The Crow's Nest",
     par: 2,
-    hint: 'Pull back to set power • Slide left/right to aim • Release to shoot',
+    hint: "Tee off in the Crow's Nest and putt out along the main-royal yardarm into the mast chute!",
+    pirateShip: {
+      zone: 'rigging',
+      deckLabel: '+38m · Mainmast Peak',
+      chuteStyle: 'mastChute',
+      crowsNest: true,
+    },
     tee: { x: 0, y: 0, z: 4.1 },
     cup: { x: 0, y: 0, z: -4.0, radius: 0.36 },
-    camera: { yaw: 0.22, pitch: 0.72, distance: 13.8, target: [0, 0.2, 0.0] },
-    island: { cx: 0, cz: 0, rx: 4.6, rz: 7.5, baseY: -0.22 },
+    camera: { yaw: 0.24, pitch: 0.72, distance: 14.2, target: [0, 0.15, 0.0] },
+    island: { cx: 0, cz: 0, rx: 4.4, rz: 7.4, baseY: -0.22 },
     surfaces: [
-      {
-        type: 'green',
-        x: 0,
-        z: 0,
-        w: 4.4,
-        d: 11.2,
-        y0: 0,
-        y1: 0,
-        poly: [
-          [-2.2, 5.6],
-          [2.2, 5.6],
-          [2.2, -2.6],
-          [1.35, -5.6],
-          [-1.35, -5.6],
-          [-2.2, -2.6],
-        ],
-      },
+      { type: 'wood', x: 0, z: 3.9, w: 4.4, d: 3.4, y0: 0, y1: 0 },
+      { type: 'wood', x: 0, z: 0.2, w: 2.8, d: 4.0, y0: 0, y1: 0 },
+      { type: 'green', x: 0, z: -3.7, w: 2.8, d: 3.8, y0: 0, y1: 0 },
     ],
     walls: [
-      { x1: -2.2, z1: 5.6, x2: -2.2, z2: -2.6, y: 0 },
-      { x1: 2.2, z1: 5.6, x2: 2.2, z2: -2.6, y: 0 },
       { x1: -2.2, z1: 5.6, x2: 2.2, z2: 5.6, y: 0 },
-      { x1: -2.2, z1: -2.6, x2: -1.35, z2: -5.6, y: 0 },
-      { x1: 2.2, z1: -2.6, x2: 1.35, z2: -5.6, y: 0 },
-      { x1: -1.35, z1: -5.6, x2: 1.35, z2: -5.6, y: 0 },
+      { x1: -2.2, z1: 5.6, x2: -2.2, z2: 2.2, y: 0 },
+      { x1: 2.2, z1: 5.6, x2: 2.2, z2: 2.2, y: 0 },
+      { x1: -2.2, z1: 2.2, x2: -1.4, z2: 2.2, y: 0 },
+      { x1: 2.2, z1: 2.2, x2: 1.4, z2: 2.2, y: 0 },
+      // Open-air middle yardarm ledges (z: 1.2 -> -0.6 left open to the sky drop!)
+      { x1: -1.4, z1: 2.2, x2: -1.4, z2: 1.2, y: 0, h: 0.36 },
+      { x1: 1.4, z1: 2.2, x2: 1.4, z2: 1.2, y: 0, h: 0.36 },
+      { x1: -1.4, z1: -0.6, x2: -1.4, z2: -5.6, y: 0 },
+      { x1: 1.4, z1: -0.6, x2: 1.4, z2: -5.6, y: 0 },
+      { x1: -1.4, z1: -5.6, x2: 1.4, z2: -5.6, y: 0 },
     ],
     bumpers: [],
     movers: [],
     scenery: [
-      { type: 'palm', x: -3.5, y: -0.1, z: -4.1, scale: 1.15, variant: 0 },
-      { type: 'palm', x: 3.4, y: -0.1, z: -3.2, scale: 1.0, variant: 1 },
-      { type: 'barrel', x: -3.1, y: -0.12, z: 3.4, scale: 1.05 },
-      { type: 'torch', x: -2.6, y: -0.1, z: -4.9, scale: 0.95 },
-      { type: 'torch', x: 2.6, y: -0.1, z: 4.5, scale: 0.95 },
-      { type: 'bush', x: 3.3, y: -0.1, z: 2.4, scale: 1.05 },
-      { type: 'anchor', x: -3.2, y: -0.12, z: -0.4, scale: 0.95, rot: 0.8 },
+      { type: 'torch', x: -2.35, y: 0.0, z: 5.2, scale: 0.9 },
+      { type: 'torch', x: 2.35, y: 0.0, z: 5.2, scale: 0.9 },
+      { type: 'barrel', x: -1.65, y: 0.0, z: 4.9, scale: 0.85 },
     ],
   },
 
   // =========================================================================
-  // HOLE 2: Cutlass Bend (Par 3) — Dogleg right with powder-keg corner bank
+  // HOLE 2: Topsail Yardarm (Par 3) — +31m Rigging dogleg + Curve Ball Chest!
   // =========================================================================
   {
     id: 2,
-    name: 'Cutlass Bend',
+    name: 'Topsail Yardarm',
     par: 3,
-    hint: 'Hit the glowing chest for a Curve Ball — or bank off the powder wall!',
+    hint: 'Bank off the bouncy rigging corner (or loot the Curve Ball chest) to curve down the topsail yardarm!',
+    pirateShip: {
+      zone: 'rigging',
+      deckLabel: '+31m · Topsail Spars',
+      chuteStyle: 'mastChute',
+      arrivalStyle: 'mastChute',
+      masts: [
+        { x: -3.2, z: 4.8, topY: -0.1, r: 0.65 },
+        { x: 4.5, z: -2.6, topY: -0.1, r: 0.58 },
+      ],
+    },
     tee: { x: -3.2, y: 0, z: 4.5 },
     cup: { x: 4.5, y: 0, z: -2.6, radius: 0.36 },
-    camera: { yaw: 0.32, pitch: 0.74, distance: 15.8, target: [0.3, 0.2, 0.5] },
-    island: { cx: 0.4, cz: 0.6, rx: 7.5, rz: 7.4, baseY: -0.22 },
+    camera: { yaw: 0.34, pitch: 0.74, distance: 16.4, target: [0.2, 0.15, 0.2] },
+    island: { cx: 0.4, cz: 0.2, rx: 7.5, rz: 7.4, baseY: -0.22 },
     surfaces: [
-      { type: 'green', x: -3.2, z: 2.2, w: 3.6, d: 7.6, y0: 0, y1: 0 },
+      { type: 'wood', x: -3.2, z: 2.2, w: 3.6, d: 7.6, y0: 0, y1: 0 },
       { type: 'green', x: 0.6, z: -2.6, w: 11.2, d: 3.6, y0: 0, y1: 0 },
     ],
     walls: [
@@ -84,37 +93,44 @@ export const COURSES = [
       { x1: -1.4, z1: -0.8, x2: -1.4, z2: 6.0, y: 0 },
     ],
     bumpers: [
-      { x: -2.9, y: 0, z: -2.6, r: 0.42, bounce: 1.15 },
+      { x: -2.5, y: 0, z: -2.4, r: 0.42, bounce: 1.18 },
     ],
     chests: [
       { x: -4.05, y: 0, z: 0.4, r: 0.52, item: 'curve', rot: 0.5 },
     ],
     movers: [],
     scenery: [
-      { type: 'palm', x: 1.8, y: -0.1, z: 2.6, scale: 1.2, variant: 1 },
-      { type: 'cannon', x: 3.6, y: -0.12, z: 2.2, scale: 1.1, rot: -2.5 },
-      { type: 'shipwreck', x: -6.2, y: -0.2, z: -3.6, scale: 0.95, rot: 0.4 },
-      { type: 'barrel', x: 0.5, y: -0.12, z: 1.0, scale: 1.0 },
-      { type: 'skullRock', x: -6.0, y: -0.15, z: 3.2, scale: 0.95, rot: 0.9 },
-      { type: 'bush', x: 2.6, y: -0.1, z: 4.2, scale: 1.0 },
+      { type: 'torch', x: -4.7, y: 0.0, z: 5.6, scale: 0.9 },
+      { type: 'torch', x: 5.8, y: 0.0, z: -4.1, scale: 0.9 },
+      { type: 'barrel', x: 5.6, y: 0.0, z: -1.3, scale: 0.85 },
     ],
   },
 
   // =========================================================================
-  // HOLE 3: Twin Sandbars (Par 4) — Uphill dune ramp & Caribbean sand traps
+  // HOLE 3: Ratline Catwalk (Par 4) — +23m Shrouds & Pulley Switches!
   // =========================================================================
   {
     id: 3,
-    name: 'Twin Sandbars',
+    name: 'Ratline Catwalk',
     par: 4,
-    hint: 'Roll over both Sun Switches in the sandbars to lower the stone barrier!',
+    hint: 'Climb the spar ramp and roll over both Pulley Switches in the coiled-rope traps to lower the rigging gate!',
+    pirateShip: {
+      zone: 'rigging',
+      deckLabel: '+23m · Foremast Shrouds',
+      chuteStyle: 'mastChute',
+      arrivalStyle: 'mastChute',
+      masts: [
+        { x: 0, z: 4.8, topY: -0.1, r: 0.68 },
+        { x: 0, z: -4.9, topY: 0.8, r: 0.62 },
+      ],
+    },
     tee: { x: 0, y: 0, z: 4.7 },
     cup: { x: 0, y: 0.9, z: -4.9, radius: 0.36 },
-    camera: { yaw: 0.24, pitch: 0.72, distance: 15.6, target: [0, 0.45, -0.3] },
-    island: { cx: 0, cz: -0.3, rx: 5.6, rz: 8.3, baseY: -0.22 },
+    camera: { yaw: 0.24, pitch: 0.72, distance: 15.8, target: [0, 0.45, -0.3] },
+    island: { cx: 0, cz: -0.3, rx: 5.4, rz: 8.3, baseY: -0.22 },
     surfaces: [
-      { type: 'green', x: 0, z: 4.4, w: 5.2, d: 3.2, y0: 0, y1: 0 },
-      { type: 'green', x: 0, z: 1.4, w: 5.2, d: 2.8, y0: 0.9, y1: 0, slopeAxis: 'z' },
+      { type: 'wood', x: 0, z: 4.4, w: 5.2, d: 3.2, y0: 0, y1: 0 },
+      { type: 'wood', x: 0, z: 1.4, w: 5.2, d: 2.8, y0: 0.9, y1: 0, slopeAxis: 'z' },
       { type: 'green', x: 0, z: -3.2, w: 6.4, d: 6.4, y0: 0.9, y1: 0.9 },
       { type: 'sand', x: -2.05, z: -2.1, w: 2.0, d: 2.7, y0: 0.9, y1: 0.9 },
       { type: 'sand', x: 2.05, z: -2.1, w: 2.0, d: 2.7, y0: 0.9, y1: 0.9 },
@@ -143,7 +159,7 @@ export const COURSES = [
         z: -2.1,
         r: 0.6,
         group: 'h3_sun',
-        action: { openGateIds: ['h3_barrier'], message: '☀️ Sun Seals Activated! Stone Gate Lowered!' },
+        action: { openGateIds: ['h3_barrier'], message: '⚓ Rigging Pulleys Latched! Mast Gate Lowered!' },
       },
       {
         kind: 'floorSwitch',
@@ -152,7 +168,7 @@ export const COURSES = [
         z: -2.1,
         r: 0.6,
         group: 'h3_sun',
-        action: { openGateIds: ['h3_barrier'], message: '☀️ Sun Seals Activated! Stone Gate Lowered!' },
+        action: { openGateIds: ['h3_barrier'], message: '⚓ Rigging Pulleys Latched! Mast Gate Lowered!' },
       },
     ],
     runeLines: [
@@ -162,25 +178,28 @@ export const COURSES = [
     bumpers: [],
     movers: [],
     scenery: [
-      { type: 'palm', x: -4.2, y: 0.4, z: -5.4, scale: 1.2, variant: 2 },
-      { type: 'palm', x: 4.3, y: 0.4, z: -4.5, scale: 1.05, variant: 0 },
-      { type: 'palm', x: 3.8, y: -0.05, z: 3.9, scale: 0.95, variant: 1 },
-      { type: 'skullRock', x: -4.2, y: 0.25, z: -1.4, scale: 1.0, rot: 0.8 },
-      { type: 'barrel', x: 4.1, y: 0.25, z: -0.8, scale: 1.0 },
-      { type: 'torch', x: -3.6, y: 0.45, z: -6.1, scale: 0.9 },
-      { type: 'torch', x: 3.6, y: 0.45, z: -6.1, scale: 0.9 },
+      { type: 'torch', x: -2.9, y: 0.9, z: -6.1, scale: 0.9 },
+      { type: 'torch', x: 2.9, y: 0.9, z: -6.1, scale: 0.9 },
+      { type: 'anchor', x: -2.2, y: 0.0, z: 5.5, scale: 0.85, rot: 0.5 },
     ],
   },
 
   // =========================================================================
-  // HOLE 4: Walk the Plank (Par 4) — Ship gangplank + 6-gem hidden cup island
+  // HOLE 4: Quarterdeck Skylight (Par 4) — +12m Stern Deck & 6 Doubloon Gems!
   // =========================================================================
   {
     id: 4,
-    name: 'Walk the Plank',
+    name: 'Quarterdeck Skylight',
     par: 4,
-    hint: 'Cross the ship plank and collect all 6 gems to reveal the hidden cup!',
+    hint: 'Cross the cargo-hatch gangplank and collect all 6 Cursed Gems to pop open the brass speaking-tube!',
     hiddenCup: true,
+    pirateShip: {
+      zone: 'weatherDeck',
+      deckLabel: '+12m · Stern Quarterdeck',
+      chuteStyle: 'speakingTube',
+      arrivalStyle: 'mastChute',
+      sternCastle: true,
+    },
     tee: { x: 0, y: 0, z: 5.1 },
     cup: { x: 0, y: 0, z: -5.2, radius: 0.36 },
     gems: [
@@ -192,9 +211,9 @@ export const COURSES = [
       { x: 1.4, y: 0, z: -6.3, r: 0.34, color: '#ff9f1c' },
     ],
     camera: { yaw: 0.28, pitch: 0.72, distance: 16.5, target: [0, 0.1, -0.2] },
-    island: { cx: 0, cz: -0.2, rx: 6.3, rz: 9.1, baseY: -0.78 },
+    island: { cx: 0, cz: -0.2, rx: 5.8, rz: 8.8, baseY: -0.24 },
     surfaces: [
-      { type: 'water', x: 0, z: 0.2, w: 9.6, d: 6.2, y0: -0.52, y1: -0.52 },
+      { type: 'water', x: 0, z: 0.2, w: 6.4, d: 5.8, y0: -0.52, y1: -0.52 },
       { type: 'green', x: 0, z: 4.8, w: 4.8, d: 3.4, y0: 0, y1: 0 },
       { type: 'wood', x: 0, z: 0.2, w: 2.2, d: 6.0, y0: 0, y1: 0 },
       { type: 'boost', x: 0, z: 1.7, w: 1.4, d: 1.7, y0: 0, y1: 0, boostDir: [0, -1], boostForce: 9.5 },
@@ -219,30 +238,35 @@ export const COURSES = [
     bumpers: [],
     movers: [],
     scenery: [
-      { type: 'palm', x: -4.1, y: -0.1, z: -5.8, scale: 1.15, variant: 0 },
-      { type: 'palm', x: 4.1, y: -0.1, z: -4.4, scale: 1.0, variant: 2 },
-      { type: 'shipwreck', x: -3.7, y: -0.55, z: 0.3, scale: 1.0, rot: 0.6 },
-      { type: 'skullRock', x: 3.6, y: -0.48, z: -0.5, scale: 1.1, rot: -0.8 },
-      { type: 'cannon', x: -3.7, y: -0.12, z: 4.9, scale: 1.0, rot: 0.5 },
-      { type: 'barrel', x: 3.5, y: -0.12, z: 5.1, scale: 1.0 },
+      { type: 'cannon', x: -3.9, y: -0.05, z: 4.6, scale: 1.0, rot: 1.55 },
+      { type: 'cannon', x: 3.9, y: -0.05, z: 4.6, scale: 1.0, rot: -1.55 },
+      { type: 'barrel', x: 3.8, y: -0.05, z: -5.4, scale: 1.0 },
+      { type: 'anchor', x: -3.9, y: -0.05, z: -5.0, scale: 0.95, rot: 0.4 },
     ],
   },
 
   // =========================================================================
-  // HOLE 5: Galleon Mill (Par 3) — Pirate Fort Windmill straddling the ramp
+  // HOLE 5: The Ship's Wheel (Par 3) — +10m Giant Helm Wheel & Cannon Chest!
   // =========================================================================
   {
     id: 5,
-    name: 'Galleon Mill',
+    name: "The Ship's Wheel",
     par: 3,
-    hint: 'Hit the glowing chest for a Cannon Ball — or time the spinning mill sails!',
+    hint: "Loot the Cannon Ball chest and time your putt cleanly through the spinning Ship's Wheel!",
+    pirateShip: {
+      zone: 'weatherDeck',
+      deckLabel: '+10m · Helm Binnacle',
+      chuteStyle: 'speakingTube',
+      arrivalStyle: 'speakingTube',
+      sternCastle: true,
+    },
     tee: { x: 0, y: 0, z: 4.9 },
     cup: { x: 0, y: 0.75, z: -4.6, radius: 0.36 },
-    camera: { yaw: 0.28, pitch: 0.68, distance: 15.8, target: [0, 0.55, -0.3] },
-    island: { cx: 0, cz: -0.2, rx: 5.4, rz: 8.3, baseY: -0.22 },
+    camera: { yaw: 0.28, pitch: 0.68, distance: 16.0, target: [0.0, 0.55, -0.3] },
+    island: { cx: 0.0, cz: -0.2, rx: 5.2, rz: 8.3, baseY: -0.22 },
     surfaces: [
       { type: 'green', x: 0, z: 4.2, w: 4.8, d: 4.4, y0: 0, y1: 0 },
-      { type: 'green', x: 0, z: 0.5, w: 4.8, d: 3.0, y0: 0.75, y1: 0, slopeAxis: 'z' },
+      { type: 'wood', x: 0, z: 0.5, w: 4.8, d: 3.0, y0: 0.75, y1: 0, slopeAxis: 'z' },
       { type: 'green', x: 0, z: -3.6, w: 5.2, d: 5.2, y0: 0.75, y1: 0.75 },
     ],
     walls: [
@@ -263,7 +287,7 @@ export const COURSES = [
     ],
     movers: [
       {
-        kind: 'windmill',
+        kind: 'shipWheel',
         x: 0,
         y: 0.75,
         z: -0.85,
@@ -274,27 +298,32 @@ export const COURSES = [
       },
     ],
     scenery: [
-      { type: 'palm', x: -4.0, y: 0.3, z: -4.2, scale: 1.2, variant: 1 },
-      { type: 'palm', x: 4.0, y: 0.3, z: -5.0, scale: 1.1, variant: 0 },
-      { type: 'cannon', x: -3.6, y: -0.05, z: 3.8, scale: 1.0, rot: 0.6 },
-      { type: 'barrel', x: 3.6, y: -0.05, z: 4.4, scale: 1.05 },
-      { type: 'torch', x: -3.2, y: 0.55, z: -1.3, scale: 0.95 },
-      { type: 'torch', x: 3.2, y: 0.55, z: -1.3, scale: 0.95 },
+      { type: 'cannon', x: -3.9, y: -0.05, z: 3.8, scale: 1.0, rot: 1.55 },
+      { type: 'barrel', x: 3.9, y: -0.05, z: 4.4, scale: 1.0 },
+      { type: 'torch', x: -3.3, y: 0.55, z: -1.3, scale: 0.95 },
+      { type: 'torch', x: 3.3, y: 0.55, z: -1.3, scale: 0.95 },
     ],
   },
 
   // =========================================================================
-  // HOLE 6: Powder Keg Alley (Par 3) — Bouncy rum-barrel bumpers & fort walls
+  // HOLE 6: Mainmast Capstan (Par 3) — +7m Main Weather Deck & Fuse Keg Blast!
   // =========================================================================
   {
     id: 6,
-    name: 'Powder Keg Alley',
+    name: 'Mainmast Capstan',
     par: 3,
-    hint: 'Hit a glowing Fuse Keg (or use a Cannon Ball) to blast open the Cracked Wall!',
+    hint: 'Detonate a glowing Fuse Keg (or blast with the Cannon Ball) to shatter the cracked cargo bulkhead!',
+    pirateShip: {
+      zone: 'weatherDeck',
+      deckLabel: '+7m · Main Weather Deck',
+      chuteStyle: 'speakingTube',
+      arrivalStyle: 'speakingTube',
+      mastPillars: [{ x: -4.4, y: 0, z: 0 }],
+    },
     tee: { x: 0, y: 0, z: 4.5 },
     cup: { x: 0, y: 0, z: -4.4, radius: 0.36 },
     camera: { yaw: 0.18, pitch: 0.76, distance: 16.0, target: [0, 0.2, 0] },
-    island: { cx: 0, cz: 0, rx: 5.9, rz: 7.9, baseY: -0.22 },
+    island: { cx: 0, cz: 0, rx: 5.8, rz: 7.9, baseY: -0.22 },
     surfaces: [
       {
         type: 'green',
@@ -342,7 +371,7 @@ export const COURSES = [
         y: 0,
         z: -2.2,
         r: 0.48,
-        action: { openGateIds: ['h6_cracked'], wallShatter: true, message: '💥 Fuse Keg Detonated! Cracked Wall Shattered!' },
+        action: { openGateIds: ['h6_cracked'], wallShatter: true, message: '💥 Fuse Keg Detonated! Cargo Bulkhead Shattered!' },
       },
       {
         kind: 'fuseKeg',
@@ -350,7 +379,7 @@ export const COURSES = [
         y: 0,
         z: -2.2,
         r: 0.48,
-        action: { openGateIds: ['h6_cracked'], wallShatter: true, message: '💥 Fuse Keg Detonated! Cracked Wall Shattered!' },
+        action: { openGateIds: ['h6_cracked'], wallShatter: true, message: '💥 Fuse Keg Detonated! Cargo Bulkhead Shattered!' },
       },
     ],
     runeLines: [
@@ -359,52 +388,100 @@ export const COURSES = [
     ],
     movers: [],
     scenery: [
-      { type: 'palm', x: -4.6, y: -0.1, z: -4.6, scale: 1.15, variant: 0 },
-      { type: 'palm', x: 4.6, y: -0.1, z: -4.4, scale: 1.05, variant: 2 },
-      { type: 'cannon', x: -4.7, y: -0.1, z: 0.0, scale: 1.05, rot: 1.5 },
-      { type: 'cannon', x: 4.7, y: -0.1, z: 0.0, scale: 1.05, rot: -1.5 },
-      { type: 'barrel', x: -4.5, y: -0.1, z: 4.3, scale: 1.05 },
+      { type: 'cannon', x: -4.8, y: -0.05, z: 2.4, scale: 1.05, rot: 1.55 },
+      { type: 'cannon', x: 4.8, y: -0.05, z: 0.0, scale: 1.05, rot: -1.55 },
+      { type: 'barrel', x: 4.5, y: -0.05, z: 4.3, scale: 1.0 },
     ],
   },
 
   // =========================================================================
-  // HOLE 7: Portcullis Passage (Par 3) — S-curve canyon with twin iron gates
+  // HOLE 7: Forecastle & Bowsprit (Par 3) — +8m Rolling Seas, Helm Wheel & Crystal Gates!
   // =========================================================================
   {
     id: 7,
-    name: 'Portcullis Passage',
+    name: 'Forecastle & Bowsprit',
     par: 3,
-    hint: 'Strike the Crystal Switches to flip the Blue & Red Portcullis Gates!',
+    hint: 'Spin the Forecastle Helm Wheel to extend the Boom Shortcut Bridge — or flip the Crystal Portcullis Gates!',
+    pirateShip: {
+      zone: 'weatherDeck',
+      deckLabel: '+8m · Forecastle Prow',
+      chuteStyle: 'speakingTube',
+      arrivalStyle: 'speakingTube',
+      bowsprit: true,
+    },
+    shipSwell: { maxDeg: 2.0, period: 5.8, axis: 'x' },
     tee: { x: -3.0, y: 0, z: 4.4 },
     cup: { x: 3.0, y: 0, z: -4.4, radius: 0.36 },
-    camera: { yaw: 0.22, pitch: 0.76, distance: 16.5, target: [0, 0.2, 0] },
-    island: { cx: 0, cz: 0, rx: 6.5, rz: 8.1, baseY: -0.22 },
+    camera: { yaw: 0.22, pitch: 0.76, distance: 16.8, target: [0, 0.2, 0] },
+    island: { cx: 0, cz: 0, rx: 6.4, rz: 8.2, baseY: -0.22 },
     surfaces: [
-      { type: 'green', x: -1.3, z: 4.4, w: 6.0, d: 3.2, y0: 0, y1: 0 },
+      { type: 'green', x: 0.0, z: 4.4, w: 8.6, d: 3.2, y0: 0, y1: 0 },
       { type: 'wood', x: 0.0, z: 0.0, w: 3.4, d: 6.0, y0: 0, y1: 0 },
       { type: 'green', x: 1.3, z: -4.4, w: 6.0, d: 3.2, y0: 0, y1: 0 },
+      // Open forecastle hatch gap under the extendable starboard boom drawbridge
+      { type: 'water', x: 3.0, z: 0.0, w: 2.5, d: 5.6, y0: -0.5, y1: -0.5 },
     ],
     walls: [
-      { x1: -4.3, z1: 6.0, x2: 1.7, z2: 6.0, y: 0 },
+      { x1: -4.3, z1: 6.0, x2: 4.3, z2: 6.0, y: 0 },
       { x1: -4.3, z1: 6.0, x2: -4.3, z2: 2.8, y: 0 },
       { x1: -4.3, z1: 2.8, x2: -1.7, z2: 2.8, y: 0 },
-      { x1: 1.7, z1: 6.0, x2: 1.7, z2: -2.8, y: 0 },
+      { x1: 4.3, z1: 6.0, x2: 4.3, z2: 2.8, y: 0 },
+      { x1: 1.7, z1: 2.8, x2: 2.0, z2: 2.8, y: 0 },
+      { x1: 4.0, z1: 2.8, x2: 4.3, z2: 2.8, y: 0 },
+      // Inner divider between central S-corridor and starboard boom-bridge gap
+      { x1: 1.7, z1: 2.8, x2: 1.7, z2: -2.8, y: 0 },
       { x1: -1.7, z1: 2.8, x2: -1.7, z2: -6.0, y: 0 },
       { x1: -1.7, z1: -6.0, x2: 4.3, z2: -6.0, y: 0 },
       { x1: 4.3, z1: -6.0, x2: 4.3, z2: -2.8, y: 0 },
-      { x1: 4.3, z1: -2.8, x2: 1.7, z2: -2.8, y: 0 },
+      { x1: 4.0, z1: -2.8, x2: 4.3, z2: -2.8, y: 0 },
+      { x1: 1.7, z1: -2.8, x2: 2.0, z2: -2.8, y: 0 },
     ],
     bumpers: [
       { x: 0.9, y: 0, z: 5.1, r: 0.38, bounce: 1.18 },
       { x: -0.9, y: 0, z: -5.1, r: 0.38, bounce: 1.18 },
     ],
+    puzzleGates: [
+      {
+        id: 'h7_boom_bridge',
+        label: 'Bowsprit Boom Bridge',
+        kind: 'bridge',
+        x: 3.0,
+        z: 0.0,
+        w: 2.0,
+        d: 5.8,
+        y0: 0,
+        color: '#f59e0b',
+      },
+      {
+        id: 'h7_hatch_door',
+        label: 'Starboard Boom Gate',
+        kind: 'barrier',
+        x1: 1.95,
+        z1: 2.8,
+        x2: 4.05,
+        z2: 2.8,
+        y: 0,
+        h: 0.62,
+      },
+    ],
     puzzleNodes: [
       { kind: 'crystalSwitch', x: -1.1, y: 0, z: 3.45, r: 0.42 },
       { kind: 'crystalSwitch', x: 1.15, y: 0, z: 0.0, r: 0.42 },
+      {
+        kind: 'helmWheel',
+        label: 'Forecastle Helm',
+        x: -3.2,
+        y: 0,
+        z: 3.45,
+        r: 0.58,
+        color: '#f59e0b',
+        toggleGateIds: ['h7_boom_bridge', 'h7_hatch_door'],
+      },
     ],
     runeLines: [
       { color: '#38bdf8', points: [[-1.1, 0, 3.45], [0, 0, 3.45], [0, 0, 1.25]] },
       { color: '#f43f5e', points: [[1.15, 0, 0.0], [0, 0, 0.0], [0, 0, -1.25]] },
+      { color: '#f59e0b', points: [[-3.2, 0, 3.45], [1.7, 0, 3.45], [3.0, 0, 2.8]] },
     ],
     movers: [
       {
@@ -437,32 +514,35 @@ export const COURSES = [
       },
     ],
     scenery: [
-      { type: 'palm', x: -3.7, y: -0.1, z: -1.6, scale: 1.2, variant: 2 },
-      { type: 'palm', x: 3.7, y: -0.1, z: 1.8, scale: 1.15, variant: 0 },
-      { type: 'skullRock', x: -3.6, y: -0.15, z: -4.2, scale: 1.1, rot: 0.6 },
+      { type: 'anchor', x: -3.6, y: -0.05, z: -2.0, scale: 1.05, rot: -0.5 },
+      { type: 'cannon', x: -3.8, y: -0.05, z: 0.6, scale: 1.0, rot: 1.55 },
       { type: 'torch', x: -2.4, y: -0.05, z: 0.0, scale: 0.95 },
-      { type: 'torch', x: 2.4, y: -0.05, z: 0.0, scale: 0.95 },
-      { type: 'barrel', x: 3.4, y: -0.1, z: 4.1, scale: 1.05 },
-      { type: 'anchor', x: -3.6, y: -0.1, z: 0.8, scale: 1.0, rot: -0.5 },
+      { type: 'barrel', x: 3.4, y: -0.05, z: 4.5, scale: 1.0 },
     ],
   },
 
   // =========================================================================
-  // HOLE 8: Cannonball Leap (Par 4) — Turbo ramp over lagoon + safe gangplank
+  // HOLE 8: Captain's Great Cabin (Par 4) — +4m Chart-Table Leap!
   // =========================================================================
   {
     id: 8,
-    name: 'Cannonball Leap',
+    name: "Captain's Great Cabin",
     par: 4,
-    hint: 'Blast up the cursed-gold ramp to leap the lagoon — or take the side plank!',
+    hint: 'Blast up the gilded Chart-Table Ramp over the glass map well — or wind up the starboard gallery walk!',
+    pirateShip: {
+      zone: 'cabins',
+      deckLabel: "+4m · Captain's Great Cabin",
+      chuteStyle: 'speakingTube',
+      arrivalStyle: 'speakingTube',
+    },
     tee: { x: 0, y: 0, z: 5.2 },
     cup: { x: -0.3, y: 0.5, z: -5.1, radius: 0.36 },
-    camera: { yaw: 0.34, pitch: 0.68, distance: 17.5, target: [0.4, 0.3, -0.3] },
-    island: { cx: 0.4, cz: -0.2, rx: 6.9, rz: 9.3, baseY: -0.78 },
+    camera: { yaw: 0.34, pitch: 0.68, distance: 17.5, target: [0.5, 0.3, -0.3] },
+    island: { cx: 0.5, cz: -0.2, rx: 6.4, rz: 9.2, baseY: -0.32 },
     surfaces: [
-      { type: 'water', x: 0.2, z: -0.3, w: 10.2, d: 6.6, y0: -0.52, y1: -0.52 },
+      { type: 'water', x: 0.2, z: -0.3, w: 9.2, d: 6.4, y0: -0.52, y1: -0.52 },
       { type: 'green', x: 0.6, z: 5.0, w: 6.4, d: 3.6, y0: 0, y1: 0 },
-      { type: 'green', x: -0.4, z: 1.8, w: 2.6, d: 2.8, y0: 1.12, y1: 0, slopeAxis: 'z' },
+      { type: 'wood', x: -0.4, z: 1.8, w: 2.6, d: 2.8, y0: 1.12, y1: 0, slopeAxis: 'z' },
       {
         type: 'boost',
         x: -0.4,
@@ -495,30 +575,34 @@ export const COURSES = [
     bumpers: [],
     movers: [],
     scenery: [
-      { type: 'palm', x: -4.2, y: 0.1, z: -5.8, scale: 1.2, variant: 1 },
-      { type: 'palm', x: 5.0, y: 0.1, z: -5.2, scale: 1.1, variant: 0 },
-      { type: 'cannon', x: -3.7, y: -0.05, z: 4.8, scale: 1.15, rot: 2.9 },
-      { type: 'shipwreck', x: -3.9, y: -0.55, z: -0.4, scale: 1.05, rot: 0.9 },
+      { type: 'barrel', x: 4.5, y: 0.5, z: -5.4, scale: 1.0 },
       { type: 'torch', x: -3.2, y: 0.3, z: -2.2, scale: 0.95 },
+      { type: 'cannon', x: -3.8, y: 0.0, z: 5.2, scale: 1.0, rot: 1.55 },
     ],
   },
 
   // =========================================================================
-  // HOLE 9: Capstan Courtyard (Par 6) — Front-9 Finale with fire-pit torches
+  // HOLE 9: The Ship's Galley (Par 5) — +2m Front-9 Finale with Galley Stove Fire!
   // =========================================================================
   {
     id: 9,
-    name: 'Capstan Courtyard',
+    name: "The Ship's Galley",
     par: 5,
-    hint: 'Roll through the fire pit to ignite your ball, then light both unlit torches!',
+    hint: 'Roll through the Galley Stove hearth to ignite your ball, then light both oil braziers to open the dumbwaiter!',
+    pirateShip: {
+      zone: 'cabins',
+      deckLabel: '+2m · Galley & Crew Mess',
+      chuteStyle: 'speakingTube',
+      arrivalStyle: 'speakingTube',
+    },
     tee: { x: -3.2, y: 0, z: 5.4 },
     cup: { x: 2.3, y: 0.1, z: -7.6, radius: 0.36 },
     camera: { yaw: 0.3, pitch: 0.72, distance: 18.8, target: [-0.3, 0.35, -1.2] },
-    island: { cx: -0.2, cz: -1.3, rx: 7.5, rz: 10.7, baseY: -0.78 },
+    island: { cx: -0.2, cz: -1.3, rx: 7.2, rz: 10.6, baseY: -0.35 },
     surfaces: [
-      { type: 'water', x: -1.8, z: -5.8, w: 6.0, d: 5.2, y0: -0.52, y1: -0.52 },
-      { type: 'green', x: -3.2, z: 5.0, w: 3.8, d: 3.4, y0: 0, y1: 0 },
-      { type: 'green', x: -3.2, z: 2.1, w: 3.8, d: 2.4, y0: 0.7, y1: 0, slopeAxis: 'z' },
+      { type: 'water', x: -1.8, z: -5.8, w: 5.6, d: 5.0, y0: -0.52, y1: -0.52 },
+      { type: 'wood', x: -3.2, z: 5.0, w: 3.8, d: 3.4, y0: 0, y1: 0 },
+      { type: 'wood', x: -3.2, z: 2.1, w: 3.8, d: 2.4, y0: 0.7, y1: 0, slopeAxis: 'z' },
       { type: 'green', x: -0.6, z: -1.5, w: 9.0, d: 4.8, y0: 0.7, y1: 0.7 },
       { type: 'sand', x: -0.2, z: 0.0, w: 2.1, d: 1.6, y0: 0.7, y1: 0.7 },
       { type: 'wood', x: 2.3, z: -5.0, w: 2.8, d: 2.2, y0: 0.1, y1: 0.7, slopeAxis: 'z' },
@@ -560,7 +644,7 @@ export const COURSES = [
         r: 0.55,
         lit: false,
         group: 'h9_fire',
-        action: { openGateIds: ['h9_barrier'], message: '🔥 All Torches Lit! Treasure Gate Opened!' },
+        action: { openGateIds: ['h9_barrier'], message: '🔥 Galley Braziers Lit! Dumbwaiter Chute Opened!' },
       },
       {
         kind: 'brazier',
@@ -570,7 +654,7 @@ export const COURSES = [
         r: 0.55,
         lit: false,
         group: 'h9_fire',
-        action: { openGateIds: ['h9_barrier'], message: '🔥 All Torches Lit! Treasure Gate Opened!' },
+        action: { openGateIds: ['h9_barrier'], message: '🔥 Galley Braziers Lit! Dumbwaiter Chute Opened!' },
       },
     ],
     runeLines: [
@@ -590,24 +674,27 @@ export const COURSES = [
       },
     ],
     scenery: [
-      { type: 'palm', x: 1.4, y: -0.05, z: 3.8, scale: 1.25, variant: 0 },
-      { type: 'palm', x: 5.6, y: -0.05, z: -8.2, scale: 1.1, variant: 1 },
-      { type: 'skullRock', x: -3.2, y: -0.42, z: -6.4, scale: 1.25, rot: 0.5 },
-      { type: 'cannon', x: -5.8, y: 0.2, z: -4.2, scale: 1.1, rot: 0.8 },
-      { type: 'barrel', x: 5.1, y: 0.25, z: -1.4, scale: 1.05 },
+      { type: 'barrel', x: 5.0, y: 0.25, z: -1.4, scale: 1.05 },
+      { type: 'barrel', x: 1.2, y: 0.0, z: 4.2, scale: 1.0 },
       { type: 'torch', x: -0.5, y: 0.05, z: -9.0, scale: 0.95 },
       { type: 'torch', x: 5.1, y: 0.05, z: -9.0, scale: 0.95 },
     ],
   },
 
   // =========================================================================
-  // HOLE 10: Anchor's Away (Par 3) — Back-9 opener with swinging ship anchor
+  // HOLE 10: Officers' Wardroom (Par 3) — 0m Below Deck Opener & Swinging Anchor!
   // =========================================================================
   {
     id: 10,
-    name: "Anchor's Away",
+    name: "Officers' Wardroom",
     par: 3,
-    hint: 'Time your drive under the swinging iron ship anchor!',
+    hint: 'Time your drive under the swinging Wardroom Chandelier Anchor — and watch out for the Quartermaster guard!',
+    pirateShip: {
+      zone: 'cabins',
+      deckLabel: "0m · Officers' Wardroom",
+      chuteStyle: 'speakingTube',
+      arrivalStyle: 'speakingTube',
+    },
     tee: { x: 0, y: 0, z: 4.9 },
     cup: { x: 0, y: 0, z: -4.8, radius: 0.36 },
     camera: { yaw: 0.28, pitch: 0.7, distance: 15.8, target: [0, 0.35, -0.1] },
@@ -651,29 +738,34 @@ export const COURSES = [
       },
     ],
     scenery: [
-      { type: 'palm', x: -3.9, y: -0.1, z: -4.8, scale: 1.2, variant: 0 },
-      { type: 'palm', x: 3.9, y: -0.1, z: -4.6, scale: 1.1, variant: 2 },
-      { type: 'anchor', x: -3.4, y: -0.1, z: 3.8, scale: 1.15, rot: 0.5 },
-      { type: 'barrel', x: 3.4, y: -0.1, z: 4.2, scale: 1.05 },
-      { type: 'torch', x: -3.2, y: -0.05, z: -5.9, scale: 0.95 },
+      { type: 'anchor', x: -3.5, y: 0.0, z: 3.8, scale: 1.05, rot: 0.5 },
+      { type: 'barrel', x: 3.5, y: 0.0, z: 4.2, scale: 1.05 },
+      { type: 'torch', x: -3.2, y: 0.0, z: -5.9, scale: 0.95 },
     ],
   },
 
   // =========================================================================
-  // HOLE 11: Ricochet Brig (Par 4) — Z-corridor with 45° bouncy powder banks
+  // HOLE 11: Starboard Gun Deck (Par 4) — -3m Recoiling Broadside Cannon & Magic Ball!
   // =========================================================================
   {
     id: 11,
-    name: 'Ricochet Brig',
+    name: 'Starboard Gun Deck',
     par: 4,
-    hint: 'Bank off the 45° crimson wall to strike the Golden Eye Switch and lower the brig gate!',
+    hint: 'Dodge the Recoiling Broadside Cannon, loot the Magic Ball, and strike the Golden Eye to open the armory hatch!',
+    pirateShip: {
+      zone: 'gunDeck',
+      deckLabel: '-3m · Starboard Battery',
+      chuteStyle: 'bilgePipe',
+      arrivalStyle: 'speakingTube',
+    },
+    shipSwell: { maxDeg: 2.2, period: 5.4, axis: 'x' },
     tee: { x: 2.8, y: 0, z: 4.8 },
     cup: { x: -2.8, y: 0, z: -4.8, radius: 0.36 },
     camera: { yaw: -0.22, pitch: 0.76, distance: 16.8, target: [0, 0.2, 0] },
-    island: { cx: 0, cz: 0, rx: 6.8, rz: 8.2, baseY: -0.22 },
+    island: { cx: 0, cz: 0, rx: 6.6, rz: 8.2, baseY: -0.22 },
     surfaces: [
       {
-        type: 'green',
+        type: 'wood',
         x: 0,
         z: 0,
         w: 9.0,
@@ -724,106 +816,128 @@ export const COURSES = [
         y: 0,
         z: -1.05,
         r: 0.48,
-        action: { openGateIds: ['h11_eye_gate'], message: '👁️ Golden Eye Struck! Brig Gate Lowered!' },
+        action: { openGateIds: ['h11_eye_gate'], message: '👁️ Golden Eye Struck! Armory Bulkhead Lowered!' },
       },
     ],
     runeLines: [
       { color: '#fbbf24', points: [[2.35, 0, -1.05], [-2.8, 0, -1.05], [-2.8, 0, -2.8]] },
     ],
-    movers: [],
+    movers: [
+      {
+        kind: 'cannonCarriage',
+        x: 4.1,
+        y: 0,
+        z: 3.45,
+        dirX: -1,
+        dirZ: 0,
+        strokeLen: 2.15,
+        w: 0.76,
+        h: 0.56,
+        d: 0.84,
+        freq: 1.75,
+        phase: 0.4,
+        kickForce: 11.5,
+      },
+    ],
     scenery: [
-      { type: 'palm', x: -3.2, y: -0.1, z: 4.2, scale: 1.2, variant: 1 },
-      { type: 'palm', x: 3.3, y: -0.1, z: -4.2, scale: 1.15, variant: 0 },
-      { type: 'cannon', x: -1.6, y: -0.1, z: 3.8, scale: 1.05, rot: 0.4 },
-      { type: 'skullRock', x: 4.9, y: -0.15, z: -3.0, scale: 1.0, rot: -1.0 },
-      { type: 'barrel', x: -4.9, y: -0.12, z: 3.1, scale: 1.0 },
-      { type: 'torch', x: 0.3, y: -0.1, z: 4.6, scale: 0.9 },
-      { type: 'torch', x: -0.3, y: -0.1, z: -4.6, scale: 0.9 },
+      { type: 'cannon', x: -1.8, y: 0.0, z: 3.8, scale: 1.05, rot: -1.55 },
+      { type: 'barrel', x: -5.0, y: 0.0, z: 3.1, scale: 1.0 },
+      { type: 'torch', x: 0.3, y: 0.0, z: 4.6, scale: 0.9 },
+      { type: 'torch', x: -0.3, y: 0.0, z: -4.6, scale: 0.9 },
     ],
   },
 
   // =========================================================================
-  // HOLE 12: Dead Man's Split (Par 4) — Twin forked gangplanks over lagoon
+  // HOLE 12: Powder Magazine (Par 4) — -5m Split Sump Catwalks & Recoiling Cannon!
   // =========================================================================
   {
     id: 12,
-    name: "Dead Man's Split",
+    name: 'Powder Magazine',
     par: 4,
-    hint: 'Risk the narrow left boost plank at the flag, or time the right gate!',
+    hint: 'Risk the port turbo plank straight at the bilge chute — or time the recoiling cannon along the starboard catwalk!',
+    pirateShip: {
+      zone: 'gunDeck',
+      deckLabel: '-5m · Powder Magazine',
+      chuteStyle: 'bilgePipe',
+      arrivalStyle: 'bilgePipe',
+    },
     tee: { x: 0, y: 0, z: 5.2 },
     cup: { x: -1.6, y: 0, z: -5.4, radius: 0.36 },
     camera: { yaw: 0.24, pitch: 0.72, distance: 17.2, target: [0, 0.1, -0.2] },
-    island: { cx: 0, cz: -0.1, rx: 6.8, rz: 9.4, baseY: -0.78 },
+    island: { cx: 0, cz: -0.1, rx: 6.6, rz: 9.2, baseY: -0.55 },
     surfaces: [
-      { type: 'water', x: 0, z: 0.0, w: 10.6, d: 6.4, y0: -0.52, y1: -0.52 },
+      { type: 'water', x: 0, z: 0.0, w: 7.4, d: 6.4, y0: -0.52, y1: -0.52 },
       { type: 'green', x: 0, z: 5.0, w: 6.6, d: 3.6, y0: 0, y1: 0 },
-      // Left daring boost plank
+      // Port daring turbo boost plank
       { type: 'wood', x: -2.1, z: 0.0, w: 1.7, d: 6.6, y0: 0, y1: 0 },
       { type: 'boost', x: -2.1, z: 1.2, w: 1.15, d: 2.2, y0: 0, y1: 0, boostDir: [0, -1], boostForce: 11.5 },
-      // Right wider gated plank
+      // Starboard wider catwalk guarded by recoiling cannon
       { type: 'wood', x: 2.0, z: 0.0, w: 2.4, d: 6.6, y0: 0, y1: 0 },
-      // Landing green
+      // Forward munitions landing green
       { type: 'green', x: 0, z: -5.1, w: 6.6, d: 3.8, y0: 0, y1: 0 },
     ],
     walls: [
-      // Tee island
       { x1: -3.3, z1: 6.8, x2: 3.3, z2: 6.8, y: 0 },
       { x1: -3.3, z1: 6.8, x2: -3.3, z2: 3.2, y: 0 },
       { x1: 3.3, z1: 6.8, x2: 3.3, z2: 3.2, y: 0 },
       { x1: -3.3, z1: 3.2, x2: -2.95, z2: 3.2, y: 0 },
       { x1: -1.25, z1: 3.2, x2: 0.8, z2: 3.2, y: 0 },
       { x1: 3.2, z1: 3.2, x2: 3.3, z2: 3.2, y: 0 },
-      // Left plank partial rails
+      // Port plank partial rails
       { x1: -2.95, z1: 3.2, x2: -2.95, z2: 1.2, y: 0, h: 0.34 },
       { x1: -2.95, z1: -1.2, x2: -2.95, z2: -3.2, y: 0, h: 0.34 },
-      // Right plank rails
+      // Starboard plank rails
       { x1: 0.8, z1: 3.2, x2: 0.8, z2: -3.2, y: 0, h: 0.36 },
       { x1: 3.2, z1: 3.2, x2: 3.2, z2: -3.2, y: 0, h: 0.36 },
-      // Landing green with bouncy bank on back-right
+      // Landing deck walls
       { x1: -3.3, z1: -3.2, x2: -2.95, z2: -3.2, y: 0 },
       { x1: -1.25, z1: -3.2, x2: 0.8, z2: -3.2, y: 0 },
       { x1: 3.2, z1: -3.2, x2: 3.3, z2: -3.2, y: 0 },
       { x1: -3.3, z1: -3.2, x2: -3.3, z2: -7.0, y: 0 },
-      { x1: -3.3, z1: -7.0, x2: 1.5, z2: -7.0, y: 0 },
-      { x1: 1.5, z1: -7.0, x2: 3.3, z2: -5.2, y: 0, bouncy: true },
-      { x1: 3.3, z1: -5.2, x2: 3.3, z2: -3.2, y: 0 },
+      { x1: -3.3, z1: -7.0, x2: 3.3, z2: -7.0, y: 0 },
+      { x1: 3.3, z1: -7.0, x2: 3.3, z2: -3.2, y: 0 },
     ],
-    bumpers: [],
-    chests: [
-      { x: 2.1, y: 0, z: -4.4, r: 0.52, item: 'empty', rot: -0.55 },
+    bumpers: [
+      { x: 1.45, y: 0, z: -4.4, r: 0.38, bounce: 1.22 },
     ],
     movers: [
       {
-        kind: 'gate',
-        x1: 1.38,
-        z1: 0.0,
-        x2: 2.62,
-        z2: 0.0,
+        kind: 'cannonCarriage',
+        x: 2.9,
         y: 0,
-        w: 0.96,
-        d: 0.36,
-        h: 0.52,
-        freq: 1.4,
+        z: 0.0,
+        dirX: -1,
+        dirZ: 0,
+        strokeLen: 1.48,
+        w: 0.72,
+        h: 0.54,
+        d: 0.8,
+        freq: 1.75,
         phase: 0,
+        kickForce: 10.5,
       },
     ],
     scenery: [
-      { type: 'palm', x: -4.8, y: -0.1, z: -5.8, scale: 1.2, variant: 2 },
-      { type: 'palm', x: 4.8, y: -0.1, z: 5.4, scale: 1.1, variant: 0 },
-      { type: 'skullRock', x: -0.25, y: -0.45, z: 0.0, scale: 1.05, rot: 0.1 },
-      { type: 'shipwreck', x: -4.7, y: -0.55, z: 0.4, scale: 1.0, rot: 0.7 },
-      { type: 'barrel', x: -4.4, y: -0.1, z: 5.5, scale: 1.0 },
+      { type: 'barrel', x: -4.4, y: 0.0, z: 5.2, scale: 1.05 },
+      { type: 'barrel', x: 4.4, y: 0.0, z: -5.2, scale: 1.05 },
+      { type: 'cannon', x: -4.5, y: 0.0, z: -0.5, scale: 1.0, rot: -1.55 },
     ],
   },
 
   // =========================================================================
-  // HOLE 13: Crosswind Ramparts (Par 4) — Climb east + 4-arm spinning capstan
+  // HOLE 13: Anchor Chain Locker (Par 4) — -6.5m Winch Ramp & 4-Arm Chain Capstan!
   // =========================================================================
   {
     id: 13,
-    name: 'Crosswind Ramparts',
+    name: 'Anchor Chain Locker',
     par: 4,
-    hint: 'Strike the Wind Vane on the east bastion to shift the gale & halt the 4-arm capstan!',
+    hint: 'Climb the starboard winch ramp and strike the Draft Vane to reverse the gale & lock the 4-arm chain capstan!',
+    pirateShip: {
+      zone: 'gunDeck',
+      deckLabel: '-6.5m · Forward Chain Locker',
+      chuteStyle: 'bilgePipe',
+      arrivalStyle: 'bilgePipe',
+    },
     tee: { x: -3.6, y: 0, z: 4.5 },
     cup: { x: -2.4, y: 0.75, z: -4.1, radius: 0.36 },
     camera: { yaw: 0.28, pitch: 0.74, distance: 17.6, target: [0.4, 0.4, 0.2] },
@@ -834,28 +948,25 @@ export const COURSES = [
       endPitch: 0.62,
       endDistance: 14.5,
     },
-    island: { cx: 0.4, cz: 0.2, rx: 7.4, rz: 8.4, baseY: -0.22 },
+    island: { cx: 0.4, cz: 0.2, rx: 7.2, rz: 8.4, baseY: -0.22 },
     surfaces: [
-      { type: 'green', x: -3.6, z: 4.5, w: 3.4, d: 3.6, y0: 0, y1: 0 },
+      { type: 'wood', x: -3.6, z: 4.5, w: 3.4, d: 3.6, y0: 0, y1: 0 },
       { type: 'wood', x: -0.2, z: 4.5, w: 3.4, d: 3.6, y0: 0.0, y1: 0.75, slopeAxis: 'x' },
       { type: 'green', x: 3.5, z: 0.2, w: 4.0, d: 12.2, y0: 0.75, y1: 0.75 },
       { type: 'sand', x: 2.35, z: 1.3, w: 1.5, d: 2.4, y0: 0.75, y1: 0.75 },
       { type: 'green', x: -1.2, z: -4.1, w: 5.4, d: 3.6, y0: 0.75, y1: 0.75 },
     ],
     walls: [
-      // Tee & X-ramp south/west/north walls
       { x1: -5.3, z1: 6.3, x2: -5.3, z2: 2.7, y: 0 },
       { x1: -5.3, z1: 6.3, x2: -1.9, z2: 6.3, y: 0 },
       { x1: -5.3, z1: 2.7, x2: -1.9, z2: 2.7, y: 0 },
       { x1: -1.9, z1: 6.3, x2: 1.5, z2: 6.3, y: 0, h: 1.25 },
       { x1: -1.9, z1: 2.7, x2: 1.5, z2: 2.7, y: 0, h: 1.25 },
-      // East upper bastion with twin bouncy 45° corners
       { x1: 1.5, z1: 6.3, x2: 3.7, z2: 6.3, y: 0.75 },
       { x1: 3.7, z1: 6.3, x2: 5.5, z2: 4.5, y: 0.75, bouncy: true },
       { x1: 5.5, z1: 4.5, x2: 5.5, z2: -4.1, y: 0.75 },
       { x1: 5.5, z1: -4.1, x2: 3.7, z2: -5.9, y: 0.75, bouncy: true },
       { x1: 3.7, z1: -5.9, x2: -3.9, z2: -5.9, y: 0.75 },
-      // Cup wing west & inner U walls
       { x1: -3.9, z1: -5.9, x2: -3.9, z2: -2.3, y: 0.75 },
       { x1: -3.9, z1: -2.3, x2: 1.5, z2: -2.3, y: 0.75 },
       { x1: 1.5, z1: -2.3, x2: 1.5, z2: 2.7, y: 0.75 },
@@ -869,7 +980,7 @@ export const COURSES = [
         z: 3.6,
         r: 0.5,
         newWind: { x: -0.92, z: -0.38, mph: 14 },
-        action: { freezeMoverIndices: [0], message: '🌬️ Wind Shifted! Tailwind & Capstan Halted!' },
+        action: { freezeMoverIndices: [0], message: '🌬️ Hull Draft Shifted! Chain Capstan Locked!' },
       },
     ],
     runeLines: [
@@ -889,26 +1000,31 @@ export const COURSES = [
       },
     ],
     scenery: [
-      { type: 'palm', x: -1.4, y: 0.0, z: 0.2, scale: 1.25, variant: 1 },
-      { type: 'cannon', x: -3.4, y: 0.0, z: 0.3, scale: 1.1, rot: 1.6 },
-      { type: 'palm', x: 6.2, y: 0.25, z: -5.2, scale: 1.1, variant: 0 },
+      { type: 'anchor', x: -1.8, y: 0.0, z: 0.2, scale: 1.2, rot: 0.4 },
+      { type: 'anchor', x: -3.5, y: 0.0, z: 0.3, scale: 1.1, rot: -0.6 },
       { type: 'barrel', x: -4.8, y: 0.25, z: -4.8, scale: 1.05 },
       { type: 'torch', x: 6.0, y: 0.3, z: 0.2, scale: 0.95 },
     ],
   },
 
   // =========================================================================
-  // HOLE 14: Double-Deck Galleon (Par 3) — Multi-tier pirate ship decks
+  // HOLE 14: Smuggler's Cargo Hold (Par 3) — -8.5m Multi-Tier Contraband Mezzanine!
   // =========================================================================
   {
     id: 14,
-    name: 'Double-Deck Galleon',
+    name: "Smuggler's Cargo Hold",
     par: 3,
-    hint: 'Climb to the upper ship deck, dodge the kegs & gate, then drop to the bow!',
+    hint: 'Climb the crate ramp onto the contraband mezzanine, slip past the kegs & cargo gate, and drop to the hold drain!',
+    pirateShip: {
+      zone: 'hold',
+      deckLabel: '-8.5m · Cargo Hold',
+      chuteStyle: 'bilgePipe',
+      arrivalStyle: 'bilgePipe',
+    },
     tee: { x: 0, y: 0, z: 6.6 },
     cup: { x: 0, y: 0.15, z: -7.5, radius: 0.36 },
     camera: { yaw: 0.34, pitch: 0.68, distance: 19.2, target: [0, 0.4, -0.5] },
-    island: { cx: 0, cz: -0.5, rx: 5.8, rz: 10.6, baseY: -0.22 },
+    island: { cx: 0, cz: -0.5, rx: 5.6, rz: 10.4, baseY: -0.22 },
     surfaces: [
       { type: 'green', x: 0, z: 6.4, w: 4.8, d: 3.2, y0: 0, y1: 0 },
       { type: 'wood', x: 0, z: 3.6, w: 3.2, d: 2.4, y0: 0.85, y1: 0, slopeAxis: 'z' },
@@ -917,26 +1033,21 @@ export const COURSES = [
       { type: 'green', x: 0, z: -7.1, w: 5.2, d: 4.2, y0: 0.15, y1: 0.15 },
     ],
     walls: [
-      // Aft deck
       { x1: -2.4, z1: 8.0, x2: 2.4, z2: 8.0, y: 0 },
       { x1: -2.4, z1: 8.0, x2: -2.4, z2: 4.8, y: 0 },
       { x1: 2.4, z1: 8.0, x2: 2.4, z2: 4.8, y: 0 },
       { x1: -2.4, z1: 4.8, x2: -1.6, z2: 4.8, y: 0 },
       { x1: 2.4, z1: 4.8, x2: 1.6, z2: 4.8, y: 0 },
-      // Uphill plank rails
       { x1: -1.6, z1: 4.8, x2: -1.6, z2: 2.4, y: 0, h: 1.32 },
       { x1: 1.6, z1: 4.8, x2: 1.6, z2: 2.4, y: 0, h: 1.32 },
-      // Upper mid-deck
       { x1: -2.8, z1: 2.4, x2: -1.6, z2: 2.4, y: 0.85 },
       { x1: 2.8, z1: 2.4, x2: 1.6, z2: 2.4, y: 0.85 },
       { x1: -2.8, z1: 2.4, x2: -2.8, z2: -2.8, y: 0.85 },
       { x1: 2.8, z1: 2.4, x2: 2.8, z2: -2.8, y: 0.85 },
       { x1: -2.8, z1: -2.8, x2: -1.5, z2: -2.8, y: 0.85 },
       { x1: 2.8, z1: -2.8, x2: 1.5, z2: -2.8, y: 0.85 },
-      // Downhill bow plank rails
       { x1: -1.5, z1: -2.8, x2: -1.5, z2: -5.0, y: 0.15, h: 1.18 },
       { x1: 1.5, z1: -2.8, x2: 1.5, z2: -5.0, y: 0.15, h: 1.18 },
-      // Bow green
       { x1: -2.6, z1: -5.0, x2: -1.5, z2: -5.0, y: 0.15 },
       { x1: 2.6, z1: -5.0, x2: 1.5, z2: -5.0, y: 0.15 },
       { x1: -2.6, z1: -5.0, x2: -2.6, z2: -9.2, y: 0.15 },
@@ -966,28 +1077,33 @@ export const COURSES = [
       },
     ],
     scenery: [
-      { type: 'shipwreck', x: -4.2, y: 0.25, z: -0.2, scale: 1.15, rot: 0.2 },
-      { type: 'cannon', x: 4.1, y: 0.25, z: 0.4, scale: 1.1, rot: -1.5 },
-      { type: 'cannon', x: 4.1, y: 0.25, z: -1.2, scale: 1.1, rot: -1.5 },
-      { type: 'palm', x: -3.9, y: -0.1, z: -7.8, scale: 1.15, variant: 0 },
-      { type: 'palm', x: 3.9, y: -0.1, z: 6.4, scale: 1.1, variant: 2 },
-      { type: 'barrel', x: -3.7, y: -0.1, z: 6.4, scale: 1.05 },
+      { type: 'barrel', x: -3.9, y: 0.25, z: 0.4, scale: 1.15 },
+      { type: 'barrel', x: 3.9, y: 0.25, z: -1.2, scale: 1.15 },
+      { type: 'barrel', x: -3.7, y: 0.0, z: 6.4, scale: 1.05 },
+      { type: 'cannon', x: 3.8, y: 0.0, z: -7.0, scale: 1.0, rot: -1.55 },
     ],
   },
 
   // =========================================================================
-  // HOLE 15: Twin Anchors (Par 4) — Counter-swinging anchor gauntlet
+  // HOLE 15: The Iron Brig (Par 4) — -10m Prison Bells & Triple Cage Pendulums!
   // =========================================================================
   {
     id: 15,
-    name: 'Twin Anchors',
+    name: 'The Iron Brig',
     par: 4,
     cupSealed: true,
-    hint: 'Ring the Brass Bells in order (I → II → III) to unseal the cup, then time the Twin Anchors!',
+    hint: 'Ring the Brass Brig Bells in order (I → II → III) to unlock the cell drain, then thread the 3 swinging irons!',
+    pirateShip: {
+      zone: 'hold',
+      deckLabel: '-10m · The Iron Brig',
+      chuteStyle: 'bilgePipe',
+      arrivalStyle: 'bilgePipe',
+      brigBars: true,
+    },
     tee: { x: 0, y: 0, z: 6.0 },
     cup: { x: 0, y: 0, z: -6.8, radius: 0.36 },
     camera: { yaw: 0.26, pitch: 0.7, distance: 18.6, target: [0, 0.35, -0.5] },
-    island: { cx: 0, cz: -0.5, rx: 5.8, rz: 10.2, baseY: -0.22 },
+    island: { cx: 0, cz: -0.5, rx: 5.6, rz: 10.0, baseY: -0.22 },
     surfaces: [
       { type: 'green', x: 0, z: 5.8, w: 5.0, d: 3.2, y0: 0, y1: 0 },
       { type: 'wood', x: 0, z: 0.2, w: 4.4, d: 8.0, y0: 0, y1: 0 },
@@ -1023,7 +1139,7 @@ export const COURSES = [
         r: 0.44,
         order: 1,
         group: 'h15_bells',
-        action: { unsealCup: true, message: '🔔 Melody Complete! Cup Unsealed!' },
+        action: { unsealCup: true, message: '🔔 Brig Chime Complete! Cell Drain Unsealed!' },
       },
       {
         kind: 'bell',
@@ -1033,7 +1149,7 @@ export const COURSES = [
         r: 0.44,
         order: 2,
         group: 'h15_bells',
-        action: { unsealCup: true, message: '🔔 Melody Complete! Cup Unsealed!' },
+        action: { unsealCup: true, message: '🔔 Brig Chime Complete! Cell Drain Unsealed!' },
       },
       {
         kind: 'bell',
@@ -1043,7 +1159,7 @@ export const COURSES = [
         r: 0.44,
         order: 3,
         group: 'h15_bells',
-        action: { unsealCup: true, message: '🔔 Melody Complete! Cup Unsealed!' },
+        action: { unsealCup: true, message: '🔔 Brig Chime Complete! Cell Drain Unsealed!' },
       },
     ],
     runeLines: [
@@ -1094,34 +1210,37 @@ export const COURSES = [
       },
     ],
     scenery: [
-      { type: 'palm', x: -4.2, y: -0.1, z: -7.4, scale: 1.2, variant: 1 },
-      { type: 'palm', x: 4.2, y: -0.1, z: -7.0, scale: 1.1, variant: 0 },
-      { type: 'anchor', x: -3.7, y: -0.1, z: 0.2, scale: 1.15, rot: 0.9 },
-      { type: 'anchor', x: 3.7, y: -0.1, z: 0.2, scale: 1.15, rot: -0.9 },
-      { type: 'torch', x: -3.5, y: -0.05, z: 4.8, scale: 0.95 },
-      { type: 'torch', x: 3.5, y: -0.05, z: 4.8, scale: 0.95 },
-      { type: 'skullRock', x: -4.1, y: -0.12, z: 6.2, scale: 1.0, rot: 0.7 },
+      { type: 'anchor', x: -3.8, y: 0.0, z: 0.2, scale: 1.1, rot: 0.9 },
+      { type: 'anchor', x: 3.8, y: 0.0, z: 0.2, scale: 1.1, rot: -0.9 },
+      { type: 'torch', x: -3.5, y: 0.0, z: 4.8, scale: 0.95 },
+      { type: 'torch', x: 3.5, y: 0.0, z: 4.8, scale: 0.95 },
     ],
   },
 
   // =========================================================================
-  // HOLE 16: Skull Lagoon (Par 3) — Horseshoe bay with turbo lagoon leap!
+  // HOLE 16: The Rum Cellar (Par 3) — -11.5m Rolling Sump Leap & Bilge Geysers!
   // =========================================================================
   {
     id: 16,
-    name: 'Skull Lagoon',
+    name: 'The Rum Cellar',
     par: 3,
-    hint: 'Launch straight across Skull Lagoon — or loop around the capstan boardwalk!',
+    hint: 'Leap the flooded grog sump off the turbo ramp — or seal the Bilge Valve to take the starboard cask walk!',
+    pirateShip: {
+      zone: 'hold',
+      deckLabel: '-11.5m · Orlop Rum Cellar',
+      chuteStyle: 'bilgePipe',
+      arrivalStyle: 'bilgePipe',
+    },
+    shipSwell: { maxDeg: 2.2, period: 5.2, axis: 'x' },
     tee: { x: -2.4, y: 0, z: 5.0 },
     cup: { x: -2.4, y: 0, z: -5.4, radius: 0.36 },
-    camera: { yaw: 0.32, pitch: 0.72, distance: 18.6, target: [0.2, 0.2, -0.2] },
-    island: { cx: 0.2, cz: -0.2, rx: 7.4, rz: 9.6, baseY: -0.78 },
+    camera: { yaw: 0.32, pitch: 0.72, distance: 18.6, target: [0.1, 0.2, -0.2] },
+    island: { cx: 0.1, cz: -0.2, rx: 7.2, rz: 9.4, baseY: -0.55 },
     surfaces: [
-      { type: 'water', x: -0.6, z: -0.2, w: 6.6, d: 6.2, y0: -0.52, y1: -0.52 },
-      // South tee & loop base
+      { type: 'water', x: -0.6, z: -0.2, w: 6.4, d: 6.2, y0: -0.52, y1: -0.52 },
       { type: 'green', x: -0.2, z: 4.8, w: 9.6, d: 3.6, y0: 0, y1: 0 },
-      // Turbo jump ramp across the lagoon!
-      { type: 'green', x: -2.4, z: 1.7, w: 2.4, d: 2.6, y0: 1.05, y1: 0, slopeAxis: 'z' },
+      // Turbo barrel-stave ramp launching across the grog sump!
+      { type: 'wood', x: -2.4, z: 1.7, w: 2.4, d: 2.6, y0: 1.05, y1: 0, slopeAxis: 'z' },
       {
         type: 'boost',
         x: -2.4,
@@ -1134,94 +1253,124 @@ export const COURSES = [
         boostDir: [0, -1],
         boostForce: 17.0,
       },
-      // East safe boardwalk around lagoon
+      // Starboard cask boardwalk around the sump
       { type: 'wood', x: 3.2, z: 0.0, w: 3.2, d: 6.4, y0: 0, y1: 0 },
-      // North treasure green (starts at z=-2.5 for clean lagoon landing!)
+      // Forward cellar green
       { type: 'green', x: -0.2, z: -5.0, w: 9.6, d: 5.0, y0: 0, y1: 0 },
       { type: 'sand', x: 0.3, z: -4.2, w: 2.0, d: 2.2, y0: 0, y1: 0 },
       { type: 'sand', x: -2.4, z: -6.8, w: 3.2, d: 1.1, y0: 0, y1: 0 },
     ],
     walls: [
-      // South outer walls
       { x1: -5.0, z1: 6.6, x2: 3.0, z2: 6.6, y: 0 },
       { x1: 3.0, z1: 6.6, x2: 4.8, z2: 4.8, y: 0, bouncy: true },
       { x1: -5.0, z1: 6.6, x2: -5.0, z2: 3.0, y: 0 },
       { x1: -5.0, z1: 3.0, x2: -3.6, z2: 3.0, y: 0 },
       { x1: -1.2, z1: 3.0, x2: 1.6, z2: 3.0, y: 0 },
-      // Jump ramp side rails
       { x1: -3.6, z1: 3.0, x2: -3.6, z2: 0.4, y: 0, h: 1.42 },
       { x1: -1.2, z1: 3.0, x2: -1.2, z2: 0.4, y: 0, h: 1.42 },
-      // East boardwalk walls
       { x1: 4.8, z1: 4.8, x2: 4.8, z2: -5.7, y: 0 },
       { x1: 1.6, z1: 3.0, x2: 1.6, z2: -2.5, y: 0 },
-      // North green walls (front open over lagoon for jump landing!)
       { x1: 4.8, z1: -5.7, x2: 3.0, z2: -7.5, y: 0, bouncy: true },
       { x1: 3.0, z1: -7.5, x2: -5.0, z2: -7.5, y: 0 },
       { x1: -5.0, z1: -7.5, x2: -5.0, z2: -2.5, y: 0 },
     ],
+    steamVents: [
+      {
+        style: 'bilge',
+        x: 3.2,
+        y: 0,
+        z: 0.4,
+        r: 1.05,
+        freq: 1.35,
+        phase: 0.4,
+        duty: 0.45,
+        pushX: -4.2,
+        pushY: 9.8,
+        pushZ: -3.2,
+        offGateId: 'h16_bilge_valve',
+      },
+    ],
+    puzzleNodes: [
+      {
+        kind: 'floorSwitch',
+        x: 1.1,
+        y: 0,
+        z: 4.9,
+        r: 0.52,
+        color: '#2dd4bf',
+        action: { openGateIds: ['h16_bilge_valve'], message: '⚓ Bilge Valve Sealed! Boardwalk Geyser Shut Off!' },
+      },
+    ],
+    runeLines: [
+      { color: '#2dd4bf', points: [[1.1, 0, 4.9], [3.2, 0, 4.9], [3.2, 0, 0.4]] },
+    ],
     bumpers: [
       { x: -1.0, y: 0, z: -5.0, r: 0.42, bounce: 1.25 },
-      { x: -3.8, y: 0, z: -4.4, r: 0.42, bounce: 1.25 },
+      { x: -3.6, y: 0, z: -4.6, r: 0.38, bounce: 1.25 },
     ],
     movers: [
       {
         kind: 'turnstile',
         x: 3.2,
         y: 0,
-        z: 1.7,
-        len: 1.25,
+        z: 2.0,
+        len: 1.2,
         thick: 0.24,
         h: 0.52,
-        omega: -1.65,
+        omega: -1.55,
       },
       {
         kind: 'turnstile',
         x: 3.2,
         y: 0,
-        z: -0.9,
-        len: 1.25,
+        z: -1.3,
+        len: 1.2,
         thick: 0.24,
         h: 0.52,
-        omega: 1.75,
+        omega: 1.65,
       },
       {
         kind: 'gate',
-        x1: -4.0,
+        x1: -2.9,
         z1: -3.6,
         x2: -0.8,
         z2: -3.6,
         y: 0,
-        w: 1.45,
+        w: 1.3,
         d: 0.36,
         h: 0.55,
-        freq: 1.75,
+        freq: 1.7,
         phase: 0,
       },
     ],
     scenery: [
-      { type: 'skullRock', x: 0.1, y: -0.45, z: -0.3, scale: 1.35, rot: -0.4 },
-      { type: 'palm', x: -5.8, y: -0.1, z: -6.4, scale: 1.2, variant: 0 },
-      { type: 'palm', x: 5.9, y: -0.1, z: -5.6, scale: 1.1, variant: 2 },
-      { type: 'palm', x: -5.8, y: -0.1, z: 5.6, scale: 1.05, variant: 1 },
-      { type: 'shipwreck', x: -5.4, y: -0.5, z: -0.5, scale: 1.05, rot: 0.5 },
-      { type: 'torch', x: -4.4, y: -0.05, z: -2.9, scale: 0.95 },
+      { type: 'barrel', x: -5.6, y: 0.0, z: 5.2, scale: 1.2 },
+      { type: 'barrel', x: 5.5, y: 0.0, z: -5.2, scale: 1.2 },
+      { type: 'barrel', x: -5.6, y: 0.0, z: -6.0, scale: 1.15 },
+      { type: 'torch', x: -4.4, y: 0.0, z: -2.9, scale: 0.95 },
     ],
   },
 
   // =========================================================================
-  // HOLE 17: Bastion Windmill (Par 4) — Triple Fortress Gauntlet before Hole 18!
+  // HOLE 17: The Flooded Bilge (Par 4) — -13m Bilge Wheel, Lightning Leak & Kraken Tentacle!
   // =========================================================================
   {
     id: 17,
-    name: 'Bastion Windmill',
+    name: 'The Flooded Bilge',
     par: 4,
-    hint: 'Slip past the portcullis to hit the Storm Conduit — or brave the windmill, lightning, and anchor!',
+    hint: 'Strike the Copper Grounding Rod to discharge the storm leak, halt the Bilge Wheel, and banish the Kraken Tentacle!',
+    pirateShip: {
+      zone: 'bilge',
+      deckLabel: '-13m · The Flooded Bilge',
+      chuteStyle: 'bilgePipe',
+      arrivalStyle: 'bilgePipe',
+    },
     tee: { x: 0, y: 0, z: 6.6 },
     cup: { x: 0, y: 0.8, z: -6.4, radius: 0.36 },
     camera: { yaw: 0.28, pitch: 0.68, distance: 18.8, target: [0, 0.55, -0.4] },
-    island: { cx: 0, cz: -0.2, rx: 5.8, rz: 10.2, baseY: -0.22 },
+    island: { cx: 0, cz: -0.2, rx: 5.8, rz: 10.2, baseY: -0.28 },
     surfaces: [
-      { type: 'green', x: 0, z: 5.2, w: 5.2, d: 5.6, y0: 0, y1: 0 },
+      { type: 'wood', x: 0, z: 5.2, w: 5.2, d: 5.6, y0: 0, y1: 0 },
       { type: 'wood', x: 0, z: 1.0, w: 4.8, d: 2.8, y0: 0.8, y1: 0, slopeAxis: 'z' },
       { type: 'green', x: 0, z: -4.2, w: 5.6, d: 7.6, y0: 0.8, y1: 0.8 },
       { type: 'sand', x: -1.9, z: -2.2, w: 1.5, d: 2.0, y0: 0.8, y1: 0.8 },
@@ -1235,10 +1384,8 @@ export const COURSES = [
       { x1: 2.6, z1: 2.4, x2: 2.4, z2: 2.4, y: 0 },
       { x1: -2.4, z1: 2.4, x2: -2.4, z2: -0.4, y: 0, h: 1.3 },
       { x1: 2.4, z1: 2.4, x2: 2.4, z2: -0.4, y: 0, h: 1.3 },
-      // Windmill arch piers narrowing entrance to central tunnel (-0.95..0.95)
       { x1: -2.8, z1: -0.4, x2: -0.95, z2: -0.4, y: 0.8, h: 1.2 },
       { x1: 2.8, z1: -0.4, x2: 0.95, z2: -0.4, y: 0.8, h: 1.2 },
-      // Upper bastion enclosure
       { x1: -2.8, z1: -0.4, x2: -2.8, z2: -8.0, y: 0.8 },
       { x1: 2.8, z1: -0.4, x2: 2.8, z2: -8.0, y: 0.8 },
       { x1: -2.8, z1: -8.0, x2: 2.8, z2: -8.0, y: 0.8 },
@@ -1260,6 +1407,7 @@ export const COURSES = [
         action: {
           freezeMoverIndices: [0, 1, 2],
           clearLightning: true,
+          message: '⚡ Storm Discharged! Bilge Wheel & Kraken Tentacle Shocked!',
         },
       },
     ],
@@ -1281,7 +1429,7 @@ export const COURSES = [
         phase: 0,
       },
       {
-        kind: 'windmill',
+        kind: 'shipWheel',
         x: 0,
         y: 0.8,
         z: -0.4,
@@ -1291,67 +1439,69 @@ export const COURSES = [
         omega: -1.85,
       },
       {
-        kind: 'pendulum',
-        x: 0,
+        kind: 'krakenTentacle',
+        x: -2.35,
         y: 0.8,
-        z: -4.4,
-        axis: 'x',
-        pivotHeight: 2.55,
-        armLen: 2.3,
-        bobRadius: 0.44,
-        maxAngle: 0.86,
-        freq: 1.8,
-        phase: 0.7,
-        frameSpan: 2.6,
+        z: -3.75,
+        len: 2.6,
+        thick: 0.28,
+        h: 0.62,
+        baseAngle: Math.PI * 0.5,
+        maxAngle: 0.42,
+        freq: 1.75,
+        phase: 0.4,
       },
     ],
     scenery: [
-      { type: 'palm', x: -4.2, y: 0.35, z: -6.4, scale: 1.2, variant: 2 },
-      { type: 'palm', x: 4.2, y: 0.35, z: -6.6, scale: 1.15, variant: 0 },
-      { type: 'cannon', x: -4.0, y: -0.05, z: 5.8, scale: 1.1, rot: 0.5 },
-      { type: 'cannon', x: 4.0, y: -0.05, z: 5.8, scale: 1.1, rot: -0.5 },
+      { type: 'anchor', x: -3.8, y: 0.0, z: 5.8, scale: 1.05, rot: 0.5 },
+      { type: 'barrel', x: 3.8, y: 0.0, z: 5.8, scale: 1.05 },
       { type: 'torch', x: -3.5, y: 0.55, z: -1.2, scale: 0.95 },
       { type: 'torch', x: 3.5, y: 0.55, z: -1.2, scale: 0.95 },
-      { type: 'barrel', x: -4.0, y: 0.35, z: -3.5, scale: 1.05 },
     ],
   },
 
   // =========================================================================
-  // HOLE 18: The Ghost Galleon (Par 9) — Inside a Haunted Ship!
-  // Wreckage crashes down from the rafters after every stroke, tightening
-  // the deck while always preserving a navigable path to the captain's cup!
+  // HOLE 18: Davy Jones' Keel (Par 9) — -15m Deepest Bowels of the Pirate Ship!
+  // Wreckage crashes down from cannonfire above while Kraken Tentacles, Bilge Geysers,
+  // and 4 Emerald Cursed Seals guard Davy Jones' Sunken Treasure Vault Cup!
   // =========================================================================
   {
     id: 18,
-    name: 'The Ghost Galleon',
+    name: "Davy Jones' Keel",
     par: 9,
-    hauntedShip: true,
     cupSealed: true,
-    hint: "Break all 4 emerald Cursed Seals across the haunted decks to unseal the Captain's Cup!",
+    hint: "Deepest bowels of the ship! Break all 4 Cursed Hull Seals past Kraken Tentacles & falling timbers to unseal Davy Jones' Cup!",
+    pirateShip: {
+      zone: 'bilge',
+      deckLabel: '-15m · Deepest Keel Vault',
+      chuteStyle: 'keelVault',
+      arrivalStyle: 'bilgePipe',
+      keelShrine: true,
+    },
     tee: { x: 0, y: 0, z: 16.4 },
     cup: { x: 0, y: 1.5, z: -17.8, radius: 0.36 },
     camera: { yaw: 0.24, pitch: 0.72, distance: 23.0, target: [0.0, 0.5, 9.5] },
-    island: { cx: 0.0, cz: -0.5, rx: 6.8, rz: 21.5, baseY: -0.35 },
+    island: { cx: 0.0, cz: -0.5, rx: 4.8, rz: 20.8, baseY: -0.35 },
     surfaces: [
-      // Stage 1: Aft Cargo Hold (Tee)
+      // Stage 1: Aft Bilge Sump Landing (Tee)
       { type: 'wood', x: 0, z: 14.75, w: 6.4, d: 6.5, y0: 0, y1: 0 },
-      // Stage 2: Split Twin Gangways over the Flooded Bilge
+      // Stage 2: Twin Keelson Planks over Bioluminescent Flooded Bilge
       { type: 'water', x: 0, z: 8.0, w: 2.2, d: 7.0, y0: -0.22, y1: -0.22 },
       { type: 'wood', x: -2.15, z: 8.0, w: 2.1, d: 7.0, y0: 0, y1: 0 },
       { type: 'boost', x: -2.15, z: 8.0, w: 1.2, d: 3.4, y0: 0, y1: 0, boostDir: [0, -1], boostForce: 11.0 },
       { type: 'wood', x: 2.15, z: 8.0, w: 2.1, d: 7.0, y0: 0, y1: 0 },
       { type: 'sand', x: 2.15, z: 6.6, w: 1.6, d: 2.2, y0: 0, y1: 0 },
-      // Stage 3: Main Gun Deck + fast timber center runner
+      // Stage 3: Sunken Orlop Spine + slick bilge runner
       { type: 'wood', x: 0, z: 0.5, w: 7.2, d: 8.0, y0: 0, y1: 0 },
       { type: 'fast', x: 0, z: 0.5, w: 2.2, d: 6.2, y0: 0, y1: 0 },
-      // Stage 4: Mid-Ship Companionway Ramp (0 -> 0.9)
+      // Stage 4: Mid-Keel Rib Ramp (0 -> 0.9)
       { type: 'wood', x: 0, z: -5.0, w: 4.6, d: 3.0, y0: 0.9, y1: 0, slopeAxis: 'z' },
-      // Stage 5: Upper Foredeck & Swinging Anchor Alley (y = 0.9)
+      // Stage 5: Kraken Breach Deck (y = 0.9)
       { type: 'wood', x: 0, z: -9.5, w: 6.8, d: 6.0, y0: 0.9, y1: 0.9 },
       { type: 'sand', x: -2.1, z: -8.2, w: 1.7, d: 2.2, y0: 0.9, y1: 0.9 },
-      // Stage 5b: Quarterdeck Stair Ramp (0.9 -> 1.5)
+      // Stage 5b: Treasure Vault Steps (0.9 -> 1.5)
       { type: 'wood', x: 0, z: -13.5, w: 3.8, d: 2.0, y0: 1.5, y1: 0.9, slopeAxis: 'z' },
-      // Stage 6: Captain's Bow Sanctuary (Tapered Ship Prow, y = 1.5)
+      // Stage 6: Davy Jones' Forward Keel Shrine (y = 1.5)
       {
         type: 'green',
         x: 0,
@@ -1371,38 +1521,27 @@ export const COURSES = [
       },
     ],
     walls: [
-      // Aft Cargo Hold & Twin Gangways outer gunwales
       { x1: -3.2, z1: 18.0, x2: 3.2, z2: 18.0, y: 0 },
       { x1: -3.2, z1: 18.0, x2: -3.2, z2: 4.5, y: 0 },
       { x1: 3.2, z1: 18.0, x2: 3.2, z2: 4.5, y: 0 },
-      // Step-out shoulders to Main Gun Deck
       { x1: -3.2, z1: 4.5, x2: -3.6, z2: 4.5, y: 0 },
       { x1: 3.2, z1: 4.5, x2: 3.6, z2: 4.5, y: 0 },
-      // Main Gun Deck gunwales
       { x1: -3.6, z1: 4.5, x2: -3.6, z2: -3.5, y: 0 },
       { x1: 3.6, z1: 4.5, x2: 3.6, z2: -3.5, y: 0 },
-      // Step-in bulkheads to Mid-Ship Companionway Ramp
       { x1: -3.6, z1: -3.5, x2: -2.3, z2: -3.5, y: 0 },
       { x1: 3.6, z1: -3.5, x2: 2.3, z2: -3.5, y: 0 },
-      // Mid-Ship Companionway Ramp tall timber walls
       { x1: -2.3, z1: -3.5, x2: -2.3, z2: -6.5, y: 0, h: 1.4 },
       { x1: 2.3, z1: -3.5, x2: 2.3, z2: -6.5, y: 0, h: 1.4 },
-      // Upper Foredeck entry shoulders
       { x1: -3.4, z1: -6.5, x2: -2.3, z2: -6.5, y: 0.9 },
       { x1: 2.3, z1: -6.5, x2: 3.4, z2: -6.5, y: 0.9 },
-      // Upper Foredeck gunwales
       { x1: -3.4, z1: -6.5, x2: -3.4, z2: -12.5, y: 0.9 },
       { x1: 3.4, z1: -6.5, x2: 3.4, z2: -12.5, y: 0.9 },
-      // Step-in bulkheads to Quarterdeck Stair Ramp
       { x1: -3.4, z1: -12.5, x2: -1.9, z2: -12.5, y: 0.9 },
       { x1: 3.4, z1: -12.5, x2: 1.9, z2: -12.5, y: 0.9 },
-      // Quarterdeck Stair Ramp walls
       { x1: -1.9, z1: -12.5, x2: -1.9, z2: -14.5, y: 0.9, h: 1.1 },
       { x1: 1.9, z1: -12.5, x2: 1.9, z2: -14.5, y: 0.9, h: 1.1 },
-      // Captain's Bow Sanctuary entry shoulders
       { x1: -3.2, z1: -14.5, x2: -1.9, z2: -14.5, y: 1.5 },
       { x1: 1.9, z1: -14.5, x2: 3.2, z2: -14.5, y: 1.5 },
-      // Captain's Bow Sanctuary gunwales + bouncy tapered bow timbers
       { x1: -3.2, z1: -14.5, x2: -3.2, z2: -17.5, y: 1.5 },
       { x1: 3.2, z1: -14.5, x2: 3.2, z2: -17.5, y: 1.5 },
       { x1: -3.2, z1: -17.5, x2: -1.5, z2: -19.5, y: 1.5, bouncy: true },
@@ -1416,6 +1555,21 @@ export const COURSES = [
       { x: -1.45, y: 1.5, z: -16.0, r: 0.42, bounce: 1.4 },
       { x: 1.45, y: 1.5, z: -16.0, r: 0.42, bounce: 1.4 },
     ],
+    steamVents: [
+      {
+        style: 'bilge',
+        x: 0.0,
+        y: 0,
+        z: 2.3,
+        r: 1.05,
+        freq: 1.25,
+        phase: 0.8,
+        duty: 0.42,
+        pushX: 0,
+        pushY: 9.6,
+        pushZ: -4.8,
+      },
+    ],
     puzzleNodes: [
       {
         kind: 'cursedSeal',
@@ -1424,7 +1578,7 @@ export const COURSES = [
         z: 14.4,
         r: 0.5,
         group: 'h18_seals',
-        action: { unsealCup: true, message: "👻 All 4 Cursed Seals Broken! Captain's Cup Unsealed!" },
+        action: { unsealCup: true, message: "👻 All 4 Cursed Seals Shattered! Davy Jones' Vault Unsealed!" },
       },
       {
         kind: 'cursedSeal',
@@ -1433,7 +1587,7 @@ export const COURSES = [
         z: 9.6,
         r: 0.5,
         group: 'h18_seals',
-        action: { unsealCup: true, message: "👻 All 4 Cursed Seals Broken! Captain's Cup Unsealed!" },
+        action: { unsealCup: true, message: "👻 All 4 Cursed Seals Shattered! Davy Jones' Vault Unsealed!" },
       },
       {
         kind: 'cursedSeal',
@@ -1442,7 +1596,7 @@ export const COURSES = [
         z: 0.4,
         r: 0.5,
         group: 'h18_seals',
-        action: { unsealCup: true, message: "👻 All 4 Cursed Seals Broken! Captain's Cup Unsealed!" },
+        action: { unsealCup: true, message: "👻 All 4 Cursed Seals Shattered! Davy Jones' Vault Unsealed!" },
       },
       {
         kind: 'cursedSeal',
@@ -1451,7 +1605,7 @@ export const COURSES = [
         z: -8.2,
         r: 0.5,
         group: 'h18_seals',
-        action: { unsealCup: true, message: "👻 All 4 Cursed Seals Broken! Captain's Cup Unsealed!" },
+        action: { unsealCup: true, message: "👻 All 4 Cursed Seals Shattered! Davy Jones' Vault Unsealed!" },
       },
     ],
     runeLines: [
@@ -1474,17 +1628,19 @@ export const COURSES = [
     ],
     movers: [
       {
-        kind: 'gate',
-        x1: -2.0,
-        z1: 2.2,
-        x2: 2.0,
-        z2: 2.2,
+        kind: 'cannonCarriage',
+        x: 3.1,
         y: 0,
-        w: 1.45,
-        d: 0.36,
+        z: 2.2,
+        dirX: -1,
+        dirZ: 0,
+        strokeLen: 2.2,
+        w: 0.76,
         h: 0.56,
-        freq: 1.15,
+        d: 0.84,
+        freq: 1.55,
         phase: 0,
+        kickForce: 11.0,
       },
       {
         kind: 'turnstile',
@@ -1497,22 +1653,20 @@ export const COURSES = [
         omega: 1.15,
       },
       {
-        kind: 'pendulum',
-        x: 0,
+        kind: 'krakenTentacle',
+        x: -2.9,
         y: 0.9,
-        z: -9.5,
-        axis: 'x',
-        pivotHeight: 2.65,
-        armLen: 2.38,
-        bobRadius: 0.44,
-        maxAngle: 0.88,
-        freq: 1.5,
+        z: -9.6,
+        len: 2.85,
+        thick: 0.3,
+        h: 0.64,
+        baseAngle: Math.PI * 0.5,
+        maxAngle: 0.56,
+        freq: 1.55,
         phase: 0.5,
-        frameSpan: 3.2,
       },
     ],
-    // Staggered haunted ship wreckage that crashes onto the decks after each stroke!
-    // Guaranteed >= 1.5u clear path through every section even when all 12 have fallen.
+    // Staggered battle wreckage crashing down from overhead deck beams after each stroke!
     fallingObstacles: [
       { kind: 'barrel', label: 'Rum Barrels', x: -1.1, y: 0, z: 12.2, r: 0.48 },
       { kind: 'beam', label: 'Mast Beam', x1: 0.85, z1: 3.8, x2: 2.85, z2: 2.8, y: 0, thick: 0.34, h: 0.52 },
@@ -1530,56 +1684,54 @@ export const COURSES = [
     scenery: [
       { type: 'cannon', x: -4.2, y: 0.05, z: 3.0, scale: 1.05, rot: 1.55 },
       { type: 'cannon', x: 4.2, y: 0.05, z: -0.6, scale: 1.05, rot: -1.55 },
-      { type: 'cannon', x: -4.0, y: 0.95, z: -8.6, scale: 1.0, rot: 1.55 },
-      { type: 'cannon', x: 4.0, y: 0.95, z: -10.6, scale: 1.0, rot: -1.55 },
+      { type: 'anchor', x: -4.0, y: 0.95, z: -8.6, scale: 1.0, rot: 0.6 },
+      { type: 'barrel', x: 4.0, y: 0.95, z: -10.6, scale: 1.05 },
       { type: 'barrel', x: -4.1, y: 0.0, z: 14.8, scale: 1.05 },
-      { type: 'skullRock', x: 0, y: 1.5, z: -20.6, scale: 0.95, rot: 0 },
-      { type: 'shipwreck', x: -5.0, y: -0.35, z: 8.2, scale: 1.1, rot: 0.3 },
-      { type: 'shipwreck', x: 5.0, y: -0.35, z: -4.8, scale: 1.05, rot: -0.4 },
     ],
   },
 ];
 
 /**
- * Hand-crafted 18-hole Voyage Weather & Time-of-Day Arc:
- * Holes 1–6: Crisp Sunlit Morning (calm & dry so players master core play + chests)
- * Holes 7–9: Golden Sunset & Rising Gales / Dusk Sunshower
- * Holes 10–12: Overcast Downpour & Stormy Skies (slippery wet greens)
- * Holes 13–15: Moonlit Haunted Cove (starry night, bioluminescent water, wind & drizzle)
- * Holes 16–18: Midnight Tempest Finale (Hole 17 features the Charged Lightning Strike Crater!)
+ * 18-Deck Moonlit Night Atmosphere & Weather Arc (Crow's Nest -> Bowels of the Ship):
+ * - Holes 1–3 (High Rigging): Crisp silver full moon, starry sky & high-altitude mast breezes
+ * - Holes 4–7 (Weather Decks): Moonlit Quarterdeck & Helm -> Rolling Night Seas at the Forecastle
+ * - Holes 8–10 (Cabins & Galley): Moonlit Stern Gallery & Warm Flickering Ship Lanterns
+ * - Holes 11–13 (Gun Deck & Armory): Moonlit Thunder Squall & Drafts through open gunports
+ * - Holes 14–16 (Cargo Hold & Brig): Eerie Moonlit Below-Deck Hold, Iron Brig & Tempest Cellar
+ * - Holes 17–18 (Flooded Bilge & Keel): Bioluminescent Moonlit Abyssal Glow in the bowels of the ship!
  */
 const VOYAGE_WEATHER = {
-  1:  { timeOfDay: 'morning',  condition: 'clear',  icon: '☀️', label: 'Sunlit Morning',   rain: 0.0,  lightning: false, wind: { x: 0,    z: 0,     mph: 0 } },
-  2:  { timeOfDay: 'morning',  condition: 'clear',  icon: '☀️', label: 'Sunlit Morning',   rain: 0.0,  lightning: false, wind: { x: 0,    z: 0,     mph: 0 } },
-  3:  { timeOfDay: 'morning',  condition: 'clear',  icon: '☀️', label: 'Sunlit Morning',   rain: 0.0,  lightning: false, wind: { x: 0,    z: 0,     mph: 0 } },
-  4:  { timeOfDay: 'morning',  condition: 'clear',  icon: '☀️', label: 'Sunlit Morning',   rain: 0.0,  lightning: false, wind: { x: 0,    z: 0,     mph: 0 } },
-  5:  { timeOfDay: 'morning',  condition: 'clear',  icon: '☀️', label: 'Sunlit Morning',   rain: 0.0,  lightning: false, wind: { x: 0,    z: 0,     mph: 0 } },
-  6:  { timeOfDay: 'morning',  condition: 'clear',  icon: '☀️', label: 'Sunlit Morning',   rain: 0.0,  lightning: false, wind: { x: 0,    z: 0,     mph: 0 } },
-  7:  { timeOfDay: 'sunset',   condition: 'breezy', icon: '🌅', label: 'Golden Sunset',    rain: 0.0,  lightning: false, wind: { x: 0.9,  z: 0.35,  mph: 9 } },
-  8:  { timeOfDay: 'sunset',   condition: 'windy',  icon: '🌅', label: 'Sunset Gale',      rain: 0.0,  lightning: false, wind: { x: -1,   z: -0.2,  mph: 13 } },
-  9:  { timeOfDay: 'sunset',   condition: 'clear',  icon: '🌅', label: 'Amber Dusk',       rain: 0.0,  lightning: false, wind: { x: 0,    z: 0,     mph: 0 } },
-  10: { timeOfDay: 'morning',  condition: 'breezy', icon: '⛅', label: 'Harbor Breeze',    rain: 0.0,  lightning: false, wind: { x: -0.9, z: 0.3,   mph: 10 } },
-  11: { timeOfDay: 'overcast', condition: 'storm',  icon: '⛈️', label: 'Thunder Squall',   rain: 0.85, lightning: true,  wind: { x: 0.85, z: -0.5,  mph: 9 } },
-  12: { timeOfDay: 'overcast', condition: 'storm',  icon: '⛈️', label: 'Stormy Reef',      rain: 0.9,  lightning: true,  wind: { x: -0.95, z: -0.25, mph: 12 } },
-  13: { timeOfDay: 'moonlit',  condition: 'windy',  icon: '🌙', label: 'Moonlit Gale',     rain: 0.0,  lightning: false, wind: { x: -0.6, z: -0.8,  mph: 14 } },
-  14: { timeOfDay: 'moonlit',  condition: 'breezy', icon: '🌙', label: 'Moonlit Galleon',  rain: 0.0,  lightning: false, wind: { x: 0.9,  z: -0.35, mph: 8 } },
-  15: { timeOfDay: 'moonlit',  condition: 'rain',   icon: '🌙', label: 'Midnight Drizzle', rain: 0.68, lightning: false, wind: { x: -0.85, z: -0.45, mph: 11 } },
-  16: { timeOfDay: 'tempest',  condition: 'storm',  icon: '⛈️', label: 'Haunted Tempest',  rain: 0.88, lightning: true,  wind: { x: 0.95, z: -0.3,  mph: 13 } },
+  1:  { timeOfDay: 'moonlit_aloft', condition: 'clear',  icon: '🌙', label: '+38m · Moonlit Crow’s Nest', rain: 0.0, lightning: false, wind: { x: 0,     z: 0,     mph: 0 } },
+  2:  { timeOfDay: 'moonlit_aloft', condition: 'breezy', icon: '🌙', label: '+31m · Moonlit Topsails',    rain: 0.0, lightning: false, wind: { x: 0.9,   z: 0.2,   mph: 5 } },
+  3:  { timeOfDay: 'moonlit_aloft', condition: 'breezy', icon: '⛵', label: '+23m · Starlit Ratlines',    rain: 0.0, lightning: false, wind: { x: -0.85, z: -0.25, mph: 6 } },
+  4:  { timeOfDay: 'moonlit_aloft', condition: 'clear',  icon: '🌙', label: '+12m · Moonlit Quarterdeck', rain: 0.0, lightning: false, wind: { x: 0,     z: 0,     mph: 0 } },
+  5:  { timeOfDay: 'moonlit_aloft', condition: 'clear',  icon: '☸️', label: '+10m · Moonlit Helm Deck',   rain: 0.0, lightning: false, wind: { x: 0,     z: 0,     mph: 0 } },
+  6:  { timeOfDay: 'moonlit_aloft', condition: 'clear',  icon: '🌙', label: '+7m · Moonlit Main Deck',    rain: 0.0, lightning: false, wind: { x: 0,     z: 0,     mph: 0 } },
+  7:  { timeOfDay: 'moonlit_aloft', condition: 'breezy', icon: '🌊', label: '+8m · Moonlit Forecastle',   rain: 0.0, lightning: false, wind: { x: 0.9,   z: 0.35,  mph: 8 } },
+  8:  { timeOfDay: 'moonlit_cabin', condition: 'clear',  icon: '🕯️', label: '+4m · Moonlit Great Cabin',  rain: 0.0, lightning: false, sheltered: false, wind: { x: 0, z: 0, mph: 0 } },
+  9:  { timeOfDay: 'moonlit_cabin', condition: 'clear',  icon: '🔥', label: '+2m · Midnight Galley',      rain: 0.0, lightning: false, wind: { x: 0,     z: 0,     mph: 0 } },
+  10: { timeOfDay: 'moonlit_cabin', condition: 'clear',  icon: '🕯️', label: '0m · Night Wardroom',        rain: 0.0, lightning: false, wind: { x: 0,     z: 0,     mph: 0 } },
+  11: { timeOfDay: 'tempest',       condition: 'storm',  icon: '💥', label: '-3m · Gun Deck Squall',      rain: 0.0, lightning: true,  wind: { x: 0.85,  z: -0.4,  mph: 7 } },
+  12: { timeOfDay: 'tempest',       condition: 'storm',  icon: '🧨', label: '-5m · Powder Magazine',      rain: 0.0, lightning: true,  wind: { x: 0,     z: 0,     mph: 0 } },
+  13: { timeOfDay: 'moonlit',       condition: 'windy',  icon: '⚓', label: '-6.5m · Moonlit Chain Draft', rain: 0.0, lightning: false, wind: { x: -0.6,  z: -0.8,  mph: 13 } },
+  14: { timeOfDay: 'moonlit',       condition: 'clear',  icon: '📦', label: '-8.5m · Midnight Cargo Hold', rain: 0.0, lightning: false, wind: { x: 0,     z: 0,     mph: 0 } },
+  15: { timeOfDay: 'moonlit',       condition: 'clear',  icon: '⛓️', label: '-10m · The Iron Brig',       rain: 0.0, lightning: false, wind: { x: 0,     z: 0,     mph: 0 } },
+  16: { timeOfDay: 'tempest',       condition: 'storm',  icon: '🍺', label: '-11.5m · Rum Cellar',        rain: 0.0, lightning: true,  wind: { x: 0,     z: 0,     mph: 0 } },
   17: {
-    timeOfDay: 'tempest',
+    timeOfDay: 'bilge_glow',
     condition: 'storm',
-    icon: '⚡',
-    label: 'Lightning Bastion',
-    rain: 0.92,
+    icon: '🦑',
+    label: '-13m · Flooded Bilge',
+    rain: 0.0,
     lightning: true,
     wind: { x: 0, z: 0, mph: 0 },
-    lightningSpot: { x: 0.0, y: 0.8, z: -3.2, r: 1.2 },
+    lightningSpot: { x: 0.0, y: 0.8, z: -2.4, r: 1.15 },
   },
   18: {
-    timeOfDay: 'tempest',
+    timeOfDay: 'bilge_glow',
     condition: 'storm',
-    icon: '👻',
-    label: 'Haunted Galleon',
+    icon: '☠️',
+    label: '-15m · Davy Jones’ Keel',
     rain: 0.0,
     lightning: true,
     sheltered: true,
@@ -1587,29 +1739,29 @@ const VOYAGE_WEATHER = {
   },
 };
 
-// Cute circular mini-pirate guards protecting the holes starting at Hole 10!
+// Cute circular mini-pirate crew & brig guards patrolling below decks starting at Hole 10!
 const HOLE_PIRATES = {
   10: [{ x: 1.3, y: 0, z: -3.5, aggroRadius: 7.0, speed: 0.82 }],
   11: [{ x: -1.6, y: 0, z: -3.6, aggroRadius: 7.0, speed: 0.85 }],
-  12: [{ x: 0.4, y: 0, z: -4.4, aggroRadius: 7.2, speed: 0.85 }],
+  12: [{ x: -0.3, y: 0, z: -4.4, aggroRadius: 7.2, speed: 0.85 }],
   13: [{ x: -0.8, y: 0.75, z: -3.4, aggroRadius: 7.2, speed: 0.85 }],
   14: [{ x: 1.2, y: 0.15, z: -6.2, aggroRadius: 7.5, speed: 0.88 }],
   15: [
-    { x: -1.4, y: 0, z: -5.2, aggroRadius: 7.5, speed: 0.88 },
-    { x: 1.4, y: 0, z: -5.2, aggroRadius: 7.5, speed: 0.84 },
+    { x: -2.05, y: 0, z: -6.4, aggroRadius: 7.5, speed: 0.88 },
+    { x: 2.05, y: 0, z: -6.4, aggroRadius: 7.5, speed: 0.84 },
   ],
   16: [
-    { x: -0.9, y: 0, z: -4.2, aggroRadius: 7.5, speed: 0.9 },
-    { x: 1.6, y: 0, z: -5.2, aggroRadius: 7.5, speed: 0.85 },
+    { x: -1.35, y: 0, z: -6.0, aggroRadius: 7.5, speed: 0.9 },
+    { x: 2.1, y: 0, z: -5.4, aggroRadius: 7.5, speed: 0.85 },
   ],
   17: [
-    { x: 1.4, y: 0.8, z: -5.2, aggroRadius: 7.5, speed: 0.9 },
-    { x: -1.4, y: 0.8, z: -5.2, aggroRadius: 7.5, speed: 0.86 },
+    { x: 1.75, y: 0.8, z: -6.8, aggroRadius: 7.5, speed: 0.9 },
+    { x: -1.75, y: 0.8, z: -6.8, aggroRadius: 7.5, speed: 0.86 },
   ],
   18: [
     { x: 1.8, y: 0, z: 0.6, aggroRadius: 7.2, speed: 0.88 },
-    { x: -1.3, y: 0.9, z: -10.4, aggroRadius: 7.2, speed: 0.88 },
-    { x: 1.1, y: 1.5, z: -16.8, aggroRadius: 7.5, speed: 0.92 },
+    { x: 1.6, y: 0.9, z: -9.4, aggroRadius: 7.2, speed: 0.88 },
+    { x: 1.55, y: 1.5, z: -17.3, aggroRadius: 7.5, speed: 0.92 },
   ],
 };
 
@@ -1639,22 +1791,22 @@ export const REALMS = {
   pirate: {
     id: 'pirate',
     numeral: 'REALM I',
-    name: 'Pirate Cove',
-    eyebrow: 'REALM I · PIRATE COVE · 18 HOLES',
-    subtitle: 'Caribbean Islands & Treasure',
-    scorecardKicker: '18-HOLE PIRATE VOYAGE',
-    scorecardTitle: "Captain's Scorecard",
-    front9Label: "FRONT 9 · BUCCANEER'S HARBOR",
-    back9Label: "BACK 9 · SKULL REEF & FORTRESS",
+    name: 'Pirate Galleon',
+    eyebrow: "REALM I · PIRATE GALLEON · 18 DECKS",
+    subtitle: "Crow's Nest to the Bilge",
+    scorecardKicker: '18-DECK GALLEON DESCENT',
+    scorecardTitle: "Captain's Ship Log",
+    front9Label: 'FRONT 9 · RIGGING & WEATHER DECKS',
+    back9Label: 'BACK 9 · GUN DECK TO THE BILGE',
     resetBtnLabel: 'NEW VOYAGE',
-    completeKicker: '18-HOLE VOYAGE COMPLETE',
+    completeKicker: '18-DECK DESCENT COMPLETE',
     completeTitle: 'PIRATE KING!',
     rivalName: 'Capt. Blackputt',
     rivalShort: 'CAPT',
     rivalIcon: '🏴‍☠️',
-    vsModalTitle: 'PIRATE DUEL',
+    vsModalTitle: 'GALLEON DUEL',
     vsStartLabel: 'CHALLENGE THE CAPTAIN',
-    storageKey: 'finger_golf_pirate_18_v1',
+    storageKey: 'finger_golf_pirate_ship_18_v1',
     courses: COURSES,
     totalPar: TOTAL_PAR,
   },

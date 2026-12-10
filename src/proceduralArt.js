@@ -58,6 +58,245 @@ export function createTurfTexture(primary = '#49b563', secondary = '#3ca055') {
   return tex;
 }
 
+/** Weathered sea-moss emerald ship canvas / Captain's baize putting surface */
+export function createShipCanvasTurfTexture() {
+  const size = 512;
+  const canvas = document.createElement('canvas');
+  canvas.width = size;
+  canvas.height = size;
+  const ctx = canvas.getContext('2d');
+
+  // Nautical sea-moss emerald canvas strips laid over deck planks
+  const panels = 8;
+  const pw = size / panels;
+  for (let i = 0; i < panels; i++) {
+    ctx.fillStyle = i % 2 === 0 ? '#2f9b64' : '#268655';
+    ctx.fillRect(i * pw, 0, pw, size);
+
+    // Subtle canvas weave & plank bevel shading
+    const grad = ctx.createLinearGradient(i * pw, 0, (i + 1) * pw, 0);
+    grad.addColorStop(0, 'rgba(255, 244, 210, 0.08)');
+    grad.addColorStop(0.5, 'rgba(255, 255, 255, 0)');
+    grad.addColorStop(1, 'rgba(10, 35, 22, 0.12)');
+    ctx.fillStyle = grad;
+    ctx.fillRect(i * pw, 0, pw, size);
+
+    // Stitched sailcloth seam lines
+    ctx.strokeStyle = 'rgba(18, 56, 36, 0.38)';
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.moveTo(i * pw, 0);
+    ctx.lineTo(i * pw, size);
+    ctx.stroke();
+
+    ctx.strokeStyle = 'rgba(235, 218, 172, 0.22)';
+    ctx.setLineDash([7, 7]);
+    ctx.lineWidth = 1.4;
+    ctx.beginPath();
+    ctx.moveTo(i * pw + 4, 0);
+    ctx.lineTo(i * pw + 4, size);
+    ctx.stroke();
+    ctx.setLineDash([]);
+  }
+
+  // Fine sailcloth cross-hatch weave & weathered sea-moss flecks
+  const rng = createRng(512);
+  for (let y = 0; y < size; y += 6) {
+    ctx.fillStyle = y % 12 === 0 ? 'rgba(255, 250, 225, 0.03)' : 'rgba(8, 34, 20, 0.035)';
+    ctx.fillRect(0, y, size, 2);
+  }
+  for (let i = 0; i < 4800; i++) {
+    const x = rng() * size;
+    const y = rng() * size;
+    ctx.fillStyle = rng() > 0.48 ? 'rgba(195, 245, 205, 0.07)' : 'rgba(12, 48, 28, 0.08)';
+    ctx.fillRect(x, y, 2, 2);
+  }
+
+  // Small brass deck grommets at canvas corners
+  for (let gx = pw; gx < size; gx += pw * 2) {
+    for (let gy = 64; gy < size; gy += 128) {
+      ctx.strokeStyle = 'rgba(228, 185, 92, 0.42)';
+      ctx.lineWidth = 2.2;
+      ctx.beginPath();
+      ctx.arc(gx, gy, 4.2, 0, Math.PI * 2);
+      ctx.stroke();
+    }
+  }
+
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.wrapS = THREE.RepeatWrapping;
+  tex.wrapT = THREE.RepeatWrapping;
+  tex.anisotropy = 8;
+  return tex;
+}
+
+/** Coiled hemp rigging rope & spilled black-powder grit hazard trap texture */
+export function createShipRopeTrapTextures() {
+  const size = 256;
+  const diff = document.createElement('canvas');
+  diff.width = size;
+  diff.height = size;
+  const ctx = diff.getContext('2d');
+
+  const bump = document.createElement('canvas');
+  bump.width = size;
+  bump.height = size;
+  const bCtx = bump.getContext('2d');
+
+  // Dark gunpowder-stained timber bed
+  ctx.fillStyle = '#4a3524';
+  ctx.fillRect(0, 0, size, size);
+  bCtx.fillStyle = '#383838';
+  bCtx.fillRect(0, 0, size, size);
+
+  // Braided hemp rope coils & coarse powder grit
+  const rng = createRng(909);
+  for (let row = 0; row < 16; row++) {
+    const y = (row + 0.5) * (size / 16);
+    const ropeTone = row % 2 === 0 ? '#c99b5b' : '#b58648';
+    ctx.strokeStyle = ropeTone;
+    ctx.lineWidth = 11;
+    ctx.beginPath();
+    ctx.moveTo(0, y);
+    ctx.lineTo(size, y);
+    ctx.stroke();
+
+    bCtx.strokeStyle = '#d8d8d8';
+    bCtx.lineWidth = 10;
+    bCtx.beginPath();
+    bCtx.moveTo(0, y);
+    bCtx.lineTo(size, y);
+    bCtx.stroke();
+
+    // Diagonal rope twist strands
+    ctx.strokeStyle = 'rgba(58, 34, 14, 0.45)';
+    ctx.lineWidth = 2.5;
+    bCtx.strokeStyle = '#555555';
+    bCtx.lineWidth = 2.5;
+    for (let x = -16; x < size + 16; x += 14) {
+      ctx.beginPath();
+      ctx.moveTo(x, y - 5);
+      ctx.lineTo(x + 8, y + 5);
+      ctx.stroke();
+
+      bCtx.beginPath();
+      bCtx.moveTo(x, y - 5);
+      bCtx.lineTo(x + 8, y + 5);
+      bCtx.stroke();
+    }
+  }
+
+  // Spilled black-powder & barnacle grit flecks
+  for (let i = 0; i < 1800; i++) {
+    const x = rng() * size;
+    const y = rng() * size;
+    const dark = rng() > 0.35;
+    ctx.fillStyle = dark ? 'rgba(28, 24, 22, 0.24)' : 'rgba(245, 220, 175, 0.2)';
+    ctx.fillRect(x, y, 2.5, 2.5);
+  }
+
+  const map = new THREE.CanvasTexture(diff);
+  map.colorSpace = THREE.SRGBColorSpace;
+  map.wrapS = map.wrapT = THREE.RepeatWrapping;
+
+  const bumpMap = new THREE.CanvasTexture(bump);
+  bumpMap.wrapS = bumpMap.wrapT = THREE.RepeatWrapping;
+  return { map, bumpMap };
+}
+
+/** Glossy spilled rum / sea-spray slick fast-zone deck texture */
+export function createShipRumSlickTexture() {
+  const size = 256;
+  const canvas = document.createElement('canvas');
+  canvas.width = size;
+  canvas.height = size;
+  const ctx = canvas.getContext('2d');
+
+  const grad = ctx.createLinearGradient(0, 0, size, size);
+  grad.addColorStop(0, '#38b2ac');
+  grad.addColorStop(0.5, '#4fd1c5');
+  grad.addColorStop(1, '#2c9c96');
+  ctx.fillStyle = grad;
+  ctx.fillRect(0, 0, size, size);
+
+  // Subtle plank lines underneath glossy wet sheen
+  for (let i = 0; i < 6; i++) {
+    const x = (i * size) / 6;
+    ctx.strokeStyle = 'rgba(12, 64, 68, 0.28)';
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.moveTo(x, 0);
+    ctx.lineTo(x, size);
+    ctx.stroke();
+  }
+
+  // Shimmering wet streak highlights
+  ctx.strokeStyle = 'rgba(230, 255, 252, 0.38)';
+  ctx.lineWidth = 5;
+  ctx.lineCap = 'round';
+  for (let i = 0; i < 10; i++) {
+    const x = 16 + ((i * 47) % (size - 32));
+    const y = (i * 53) % size;
+    ctx.beginPath();
+    ctx.moveTo(x, y);
+    ctx.lineTo(x, (y + 52) % size === 0 ? size : Math.min(size, y + 52));
+    ctx.stroke();
+  }
+
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
+  tex.anisotropy = 8;
+  return tex;
+}
+
+/** Golden Captain's Shortcut Pennant texture (star compass + golden skull emblem) */
+export function createShortcutFlagTexture() {
+  const w = 256;
+  const h = 160;
+  const canvas = document.createElement('canvas');
+  canvas.width = w;
+  canvas.height = h;
+  const ctx = canvas.getContext('2d');
+
+  const bg = ctx.createLinearGradient(0, 0, w, h);
+  bg.addColorStop(0, '#78350f');
+  bg.addColorStop(0.5, '#b45309');
+  bg.addColorStop(1, '#451a03');
+  ctx.fillStyle = bg;
+  ctx.fillRect(0, 0, w, h);
+
+  ctx.strokeStyle = '#fde047';
+  ctx.lineWidth = 8;
+  ctx.strokeRect(8, 8, w - 16, h - 16);
+
+  // 8-point golden compass star
+  const cx = w * 0.44;
+  const cy = h * 0.5;
+  ctx.fillStyle = '#fef08a';
+  ctx.beginPath();
+  for (let i = 0; i < 16; i++) {
+    const r = i % 2 === 0 ? 44 : 17;
+    const a = (i / 16) * Math.PI * 2 - Math.PI / 2;
+    const px = cx + Math.cos(a) * r;
+    const py = cy + Math.sin(a) * r;
+    if (i === 0) ctx.moveTo(px, py);
+    else ctx.lineTo(px, py);
+  }
+  ctx.closePath();
+  ctx.fill();
+
+  ctx.fillStyle = '#78350f';
+  ctx.beginPath();
+  ctx.arc(cx, cy, 10, 0, Math.PI * 2);
+  ctx.fill();
+
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  return tex;
+}
+
 /** Rippled Caribbean cove sand diffuse & bump maps */
 export function createSandTextures() {
   const size = 256;
@@ -164,6 +403,7 @@ export function createWallTexture() {
   return tex;
 }
 
+
 /** Weathered teak ship deck plank texture */
 export function createDeckTexture() {
   const size = 256;
@@ -202,6 +442,7 @@ export function createDeckTexture() {
   return tex;
 }
 
+
 /** Cursed Gold / Trade Wind boost pad animated chevron texture */
 export function createBoostTexture() {
   const size = 256;
@@ -237,6 +478,7 @@ export function createBoostTexture() {
   tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
   return tex;
 }
+
 
 /** Jolly Roger pirate pennant canvas texture */
 export function createJollyRogerTexture() {
@@ -319,6 +561,7 @@ export function createJollyRogerTexture() {
   tex.colorSpace = THREE.SRGBColorSpace;
   return tex;
 }
+
 
 /** Golf ball procedural dimple normal map + pearl ivory albedo with pirate gold & crimson band */
 export function createGolfBallTextures() {
@@ -487,23 +730,25 @@ export function createSkyDome() {
           col = mix(uHorizonColor, uBottomColor, tb);
         }
 
-        // Crisp twinkling night stars on moonlit & sunset holes
-        if (uStarIntensity > 0.01 && h > 0.04) {
-          vec3 grid = floor(dir * 135.0);
+        // Crisp twinkling night stars down toward the ocean horizon
+        if (uStarIntensity > 0.01 && h > 0.012) {
+          vec3 grid = floor(dir * 138.0);
           float rnd = hash31(grid);
-          if (rnd > 0.992) {
-            float twinkle = 0.58 + 0.42 * sin(uTime * (2.2 + fract(rnd * 73.1) * 4.5) + rnd * 120.0);
-            float starMask = smoothstep(0.04, 0.24, h);
-            col += vec3(0.86, 0.94, 1.0) * starMask * twinkle * uStarIntensity * 1.15;
+          if (rnd > 0.9912) {
+            float twinkle = 0.56 + 0.44 * sin(uTime * (2.1 + fract(rnd * 73.1) * 4.4) + rnd * 120.0);
+            float starMask = smoothstep(0.012, 0.20, h);
+            vec3 starTint = mix(vec3(0.80, 0.90, 1.0), vec3(1.0, 0.96, 0.88), fract(rnd * 31.7));
+            col += starTint * starMask * twinkle * uStarIntensity * 1.22;
           }
         }
 
-        // Sun halo or crisp silver full moon disc
+        // Sun halo or luminous silver full moon disc with subtle lunar maria & double halo
         float sunAmt = max(dot(dir, uSunDir), 0.0);
         if (uMoonMode > 0.5) {
-          float moonHalo = pow(sunAmt, 16.0) * 0.42;
-          float moonDisc = smoothstep(0.9968, 0.9978, sunAmt);
-          col += uSunColor * (moonHalo + moonDisc * 1.15) * uSunGlow;
+          float outerHalo = pow(sunAmt, 9.0) * 0.28 + pow(sunAmt, 34.0) * 0.36;
+          float moonDisc = smoothstep(0.9952, 0.9966, sunAmt);
+          float maria = 0.88 + 0.12 * sin(dir.x * 92.0 + dir.y * 116.0 - dir.z * 64.0);
+          col += uSunColor * (outerHalo + moonDisc * 1.28 * maria) * uSunGlow;
         } else {
           col += uSunColor * pow(sunAmt, 12.0) * 0.48 * uSunGlow;
           col += mix(uSunColor, vec3(1.0), 0.5) * pow(sunAmt, 140.0) * 0.92 * uSunGlow;
@@ -521,7 +766,7 @@ export function createSkyDome() {
   return new THREE.Mesh(geo, mat);
 }
 
-/** Animated tropical Caribbean lagoon water with sparkling caustics & surf foam */
+/** Realistic normal-perturbed Fresnel water with multi-octave ripples, sky reflection & specular glints */
 export function createWaterMaterial() {
   return new THREE.ShaderMaterial({
     transparent: true,
@@ -530,6 +775,9 @@ export function createWaterMaterial() {
       uDeepColor: { value: new THREE.Color('#0c6e8c') },
       uShallowColor: { value: new THREE.Color('#2ad8c6') },
       uFoamColor: { value: new THREE.Color('#eafffc') },
+      uLightDir: { value: new THREE.Vector3(-0.36, 0.32, -0.88).normalize() },
+      uLightColor: { value: new THREE.Color('#d8ecff') },
+      uSkyColor: { value: new THREE.Color('#183661') },
     },
     vertexShader: /* glsl */ `
       uniform float uTime;
@@ -539,7 +787,11 @@ export function createWaterMaterial() {
       void main() {
         vUv = uv;
         vec3 pos = position;
-        float w = sin(pos.x * 2.0 + uTime * 2.3) * 0.038 + cos(pos.y * 2.4 - uTime * 1.9) * 0.032;
+        vec4 wp0 = modelMatrix * vec4(pos, 1.0);
+        float w =
+          sin(wp0.x * 1.45 + wp0.z * 0.85 + uTime * 1.85) * 0.026 +
+          cos(wp0.x * 0.92 - wp0.z * 1.65 + uTime * 1.55) * 0.022 +
+          sin(wp0.x * 2.75 - wp0.z * 2.15 - uTime * 2.45) * 0.012;
         pos.z += w;
         vWave = w;
         vec4 wp = modelMatrix * vec4(pos, 1.0);
@@ -552,25 +804,264 @@ export function createWaterMaterial() {
       uniform vec3 uDeepColor;
       uniform vec3 uShallowColor;
       uniform vec3 uFoamColor;
+      uniform vec3 uLightDir;
+      uniform vec3 uLightColor;
+      uniform vec3 uSkyColor;
       varying vec2 vUv;
       varying vec3 vWorldPos;
       varying float vWave;
+
+      float hash21(vec2 p) {
+        p = fract(p * vec2(123.34, 456.21));
+        p += dot(p, p + 45.32);
+        return fract(p.x * p.y);
+      }
+
+      float valueNoise(vec2 p) {
+        vec2 i = floor(p);
+        vec2 f = fract(p);
+        vec2 u = f * f * (3.0 - 2.0 * f);
+        float a = hash21(i);
+        float b = hash21(i + vec2(1.0, 0.0));
+        float c = hash21(i + vec2(0.0, 1.0));
+        float d = hash21(i + vec2(1.0, 1.0));
+        return mix(mix(a, b, u.x), mix(c, d, u.x), u.y);
+      }
+
+      float waterHeight(vec2 p, float t) {
+        mat2 rot1 = mat2(0.80, -0.60, 0.60, 0.80);
+        mat2 rot2 = mat2(0.60, 0.80, -0.80, 0.60);
+        float h = 0.0;
+        h += (valueNoise(p * 1.15 + vec2(t * 0.42, -t * 0.31)) - 0.5) * 0.52;
+        p = rot1 * p;
+        h += (valueNoise(p * 2.35 + vec2(-t * 0.58, t * 0.46)) - 0.5) * 0.28;
+        p = rot2 * p;
+        h += (valueNoise(p * 4.80 + vec2(t * 0.85, t * 0.62)) - 0.5) * 0.14;
+        return h;
+      }
 
       void main() {
         float edgeX = min(vUv.x, 1.0 - vUv.x);
         float edgeY = min(vUv.y, 1.0 - vUv.y);
         float edge = min(edgeX, edgeY);
 
-        float ripple = sin(vWorldPos.x * 2.6 + uTime * 2.4) * cos(vWorldPos.z * 2.4 - uTime * 1.9);
-        float caustic = smoothstep(0.55, 0.95, sin(vWorldPos.x * 3.8 + vWorldPos.z * 3.1 + uTime * 2.0) * 0.5 + 0.5);
+        vec2 p = vWorldPos.xz;
+        float eps = 0.08;
+        float hC = waterHeight(p, uTime);
+        float hX = waterHeight(p + vec2(eps, 0.0), uTime);
+        float hZ = waterHeight(p + vec2(0.0, eps), uTime);
+        vec3 N = normalize(vec3(-(hX - hC) / eps * 0.28, 1.0, -(hZ - hC) / eps * 0.28));
 
-        vec3 col = mix(uDeepColor, uShallowColor, clamp(0.46 + ripple * 0.26 + vWave * 4.2, 0.0, 1.0));
-        col += vec3(0.16, 0.26, 0.25) * caustic;
+        vec3 V = normalize(cameraPosition - vWorldPos);
+        vec3 L = normalize(uLightDir);
+        vec3 H = normalize(L + V);
 
-        float foamBand = smoothstep(0.11 + sin(uTime * 2.5 + vWorldPos.x * 3.0) * 0.02, 0.02, edge);
-        col = mix(col, uFoamColor, foamBand * 0.8);
+        // Schlick Fresnel reflection + directional wave-facet relief + depth color absorption
+        float fresnel = 0.11 + 0.89 * pow(1.0 - max(dot(N, V), 0.0), 3.4);
+        float waveFacet = pow(clamp(dot(N, L) * 0.5 + 0.5, 0.0, 1.0), 1.6);
+        float shallowMix = clamp(0.28 + hC * 0.42 + waveFacet * 0.34 + vWave * 3.5 + smoothstep(0.28, 0.0, edge) * 0.36, 0.0, 1.0);
+        vec3 baseCol = mix(uDeepColor, uShallowColor, shallowMix);
 
-        gl_FragColor = vec4(col, 0.9);
+        // Organic refracted FBM caustic shimmer
+        float c1 = valueNoise(p * 2.4 + N.xz * 2.1 + vec2(uTime * 0.45, -uTime * 0.35));
+        float c2 = valueNoise(p * 3.8 - N.xz * 1.7 + vec2(-uTime * 0.52, uTime * 0.48));
+        float caustic = smoothstep(0.50, 0.86, (c1 + c2) * 0.5);
+        baseCol += uShallowColor * caustic * 0.34;
+
+        // Sky reflection & crisp dual-lobe specular glints
+        vec3 reflCol = mix(uSkyColor, uLightColor, 0.34);
+        vec3 col = mix(baseCol, reflCol, clamp(fresnel * 0.72, 0.0, 0.82));
+        float specBroad = pow(max(dot(N, H), 0.0), 28.0) * 0.36;
+        float specSharp = pow(max(dot(N, H), 0.0), 180.0) * 1.55;
+        col += uLightColor * (specBroad + specSharp);
+
+        // Organic noise-broken shoreline foam
+        float foamNoise = valueNoise(p * 3.4 + vec2(uTime * 0.3, -uTime * 0.25));
+        float foamEdge = smoothstep(0.09 + foamNoise * 0.05, 0.012, edge);
+        col = mix(col, uFoamColor, foamEdge * (0.55 + foamNoise * 0.38));
+
+        gl_FragColor = vec4(col, 0.93);
+      }
+    `,
+  });
+}
+
+/**
+ * Vast Open-Sea Moonlit Ocean Shader for the Pirate Galleon (Holes 1–7):
+ * Multi-directional 3D ocean swells, 4-octave FBM wave normals, Schlick Fresnel night-sky
+ * reflection, subsurface crest scatter, glittering silver moonpath, and frothy ship-hull wake!
+ */
+export function createMoonlitOceanMaterial() {
+  return new THREE.ShaderMaterial({
+    transparent: false,
+    uniforms: {
+      uTime: { value: 0 },
+      uDeepColor: { value: new THREE.Color('#020916') },
+      uCrestColor: { value: new THREE.Color('#0d3b5e') },
+      uFoamColor: { value: new THREE.Color('#dbeafe') },
+      uHorizonColor: { value: new THREE.Color('#17345e') },
+      uSkyMidColor: { value: new THREE.Color('#081836') },
+      uFogColor: { value: new THREE.Color('#0b1d38') },
+      uLightDir: { value: new THREE.Vector3(-0.36, 0.26, -0.89).normalize() },
+      uLightColor: { value: new THREE.Color('#e2f1ff') },
+      uHullCenter: { value: new THREE.Vector2(0.0, -0.5) },
+      uHullRadii: { value: new THREE.Vector2(5.8, 18.5) },
+    },
+    vertexShader: /* glsl */ `
+      uniform float uTime;
+      varying vec3 vWorldPos;
+      varying float vSwell;
+      varying float vCrest;
+
+      void main() {
+        vec3 pos = position;
+        vec4 wp0 = modelMatrix * vec4(pos, 1.0);
+        vec2 xz = wp0.xz;
+
+        // 4 non-orthogonal open-ocean swell trains streaming aft (+Z) as the galleon sails forward (-Z)
+        float ph1 = dot(xz, vec2(0.11, 0.16)) + uTime * 1.15;
+        float ph2 = dot(xz, vec2(-0.15, 0.12)) + uTime * 0.92;
+        float ph3 = dot(xz, vec2(0.24, -0.19)) - uTime * 1.38;
+        float ph4 = dot(xz, vec2(-0.31, -0.26)) + uTime * 1.72;
+
+        float w1 = (pow(0.5 + 0.5 * sin(ph1), 1.55) - 0.45) * 0.48;
+        float w2 = (pow(0.5 + 0.5 * sin(ph2), 1.45) - 0.45) * 0.34;
+        float w3 = sin(ph3) * 0.15;
+        float w4 = cos(ph4) * 0.09;
+
+        // Gently calm vertex displacement right inside the ship's timber hull footprint
+        float hTotal = w1 + w2 + w3 + w4;
+        pos.z += hTotal;
+
+        vSwell = hTotal;
+        vCrest = clamp((hTotal + 0.18) * 1.15, 0.0, 1.0);
+        vec4 wp = modelMatrix * vec4(pos, 1.0);
+        vWorldPos = wp.xyz;
+        gl_Position = projectionMatrix * viewMatrix * wp;
+      }
+    `,
+    fragmentShader: /* glsl */ `
+      uniform float uTime;
+      uniform vec3 uDeepColor;
+      uniform vec3 uCrestColor;
+      uniform vec3 uFoamColor;
+      uniform vec3 uHorizonColor;
+      uniform vec3 uSkyMidColor;
+      uniform vec3 uFogColor;
+      uniform vec3 uLightDir;
+      uniform vec3 uLightColor;
+      uniform vec2 uHullCenter;
+      uniform vec2 uHullRadii;
+
+      varying vec3 vWorldPos;
+      varying float vSwell;
+      varying float vCrest;
+
+      float hash21(vec2 p) {
+        p = fract(p * vec2(127.1, 311.7));
+        p += dot(p, p + 34.23);
+        return fract(p.x * p.y);
+      }
+
+      float vnoise(vec2 p) {
+        vec2 i = floor(p);
+        vec2 f = fract(p);
+        vec2 u = f * f * (3.0 - 2.0 * f);
+        return mix(
+          mix(hash21(i), hash21(i + vec2(1.0, 0.0)), u.x),
+          mix(hash21(i + vec2(0.0, 1.0)), hash21(i + vec2(1.0, 1.0)), u.x),
+          u.y
+        );
+      }
+
+      // 4-octave rotated scrolling ocean surface height (broad swells + wind chop + capillary ripples)
+      float oceanSurface(vec2 p, float t) {
+        mat2 m1 = mat2(0.80, -0.60, 0.60, 0.80);
+        mat2 m2 = mat2(0.60, 0.80, -0.80, 0.60);
+        float h = 0.0;
+        // Octave 1: Broad rolling ocean swells
+        h += (vnoise(p * 0.16 + vec2(t * 0.11, t * 0.24)) - 0.5) * 1.25;
+        p = m1 * p;
+        // Octave 2: Cross-swell sea state
+        h += (vnoise(p * 0.38 + vec2(-t * 0.19, t * 0.31)) - 0.5) * 0.58;
+        p = m2 * p;
+        // Octave 3: Wind-driven chop facets
+        h += (vnoise(p * 0.95 + vec2(t * 0.36, -t * 0.28)) - 0.5) * 0.24;
+        p = m1 * p;
+        // Octave 4: Fine capillary moon-glint ripples
+        h += (vnoise(p * 2.35 + vec2(-t * 0.52, t * 0.44)) - 0.5) * 0.095;
+        return h;
+      }
+
+      void main() {
+        vec2 xz = vWorldPos.xz;
+        float distOrigin = length(xz);
+
+        // Attenuate fine micro-normal frequency slightly in the far distance to prevent aliasing shimmer
+        float eps = mix(0.14, 0.42, clamp(distOrigin / 95.0, 0.0, 1.0));
+        float hC = oceanSurface(xz, uTime);
+        float hX = oceanSurface(xz + vec2(eps, 0.0), uTime);
+        float hZ = oceanSurface(xz + vec2(0.0, eps), uTime);
+
+        // Combine macro vertex swell gradient with 4-octave FBM micro-facet normal
+        vec3 N = normalize(vec3(
+          -(hX - hC) / eps * 0.54,
+          1.0,
+          -(hZ - hC) / eps * 0.54
+        ));
+
+        vec3 V = normalize(cameraPosition - vWorldPos);
+        vec3 L = normalize(uLightDir);
+        vec3 H = normalize(L + V);
+
+        // 1. Deep Atlantic water body + 3D directional moonlit wave-face shading & subsurface crest scatter
+        float crestFactor = clamp(vCrest * 0.62 + (hC + 0.48) * 0.46, 0.0, 1.0);
+        float moonFacet = pow(clamp(dot(N, L) * 0.55 + 0.45, 0.0, 1.0), 1.75);
+        vec3 waterBody = mix(uDeepColor, uCrestColor, clamp(crestFactor * 0.52 + moonFacet * 0.48, 0.0, 1.0));
+        float sss = pow(clamp(dot(V, -L) * 0.5 + 0.5, 0.0, 1.0), 2.2) * pow(crestFactor, 1.6);
+        waterBody += uCrestColor * (sss * 0.58 + moonFacet * crestFactor * 0.32);
+
+        // 2. Schlick Fresnel reflection of the starry night sky & horizon (with wet specular floor for top-down views)
+        float NoV = max(dot(N, V), 0.0);
+        float fresnel = 0.09 + 0.91 * pow(1.0 - NoV, 3.6);
+        vec3 R = reflect(-V, N);
+        vec3 skyRefl = mix(uHorizonColor, uSkyMidColor, clamp(R.y * 1.9, 0.0, 1.0));
+        vec3 col = mix(waterBody, skyRefl, clamp(fresnel * 0.84, 0.0, 0.88));
+
+        // 3. Glittering Silver-Blue Moonpath (wide wet lunar sheen + mid wave highlights + diamond glints)
+        float NoH = max(dot(N, H), 0.0);
+        float moonWide  = pow(NoH, 14.0) * 0.16;
+        float moonBroad = pow(NoH, 36.0) * 0.36;
+        float moonMid   = pow(NoH, 125.0) * 0.78;
+        float moonGlint = pow(NoH, 420.0) * 2.75;
+        col += uLightColor * (moonWide + moonBroad + moonMid + moonGlint);
+
+        // 4. Subtle warm golden ship-lantern reflection shimmering on the dark water near the hull
+        vec2 relHull = (xz - uHullCenter) / max(uHullRadii, vec2(1.0));
+        float hullMetric = length(relHull);
+        float lanternGlow = exp(-max(hullMetric - 0.95, 0.0) * 1.65) * (0.55 + 0.45 * sin(hC * 6.0 + uTime * 2.6));
+        col += vec3(1.0, 0.58, 0.18) * lanternGlow * 0.16 * (0.4 + fresnel * 0.8);
+
+        // 5. Realistic Ship Hull Waterline Wake, Bow Spray & Steep-Crest Ocean Whitecaps
+        float wakeNoise = vnoise(xz * 0.85 - vec2(0.0, uTime * 1.55)) * 0.55 +
+                          vnoise(xz * 2.10 - vec2(0.0, uTime * 2.35)) * 0.45;
+        // Frothy collar hugging the galleon's wooden hull (hullMetric ~ 1.0..1.34) + trailing V-wake aft (+Z)
+        float hullRing = smoothstep(1.42, 1.02, hullMetric) * smoothstep(0.84, 1.00, hullMetric);
+        float bowV = smoothstep(0.55, 0.0, abs(abs(xz.x - uHullCenter.x) - max(0.0, (xz.y - (uHullCenter.y - uHullRadii.y)) * 0.28)))
+                     * smoothstep(uHullCenter.y - uHullRadii.y - 2.0, uHullCenter.y + uHullRadii.y + 14.0, xz.y)
+                     * exp(-max(0.0, hullMetric - 1.0) * 0.85);
+        float hullWake = clamp((hullRing * 1.15 + bowV * 0.45) * (0.48 + wakeNoise * 0.85), 0.0, 1.0);
+
+        // Sparse organic whitecap lace on the steepest open-sea wave ridges
+        float whitecap = smoothstep(0.66, 0.92, crestFactor * 0.72 + wakeNoise * 0.42) * 0.42;
+        float totalFoam = clamp(max(hullWake, whitecap), 0.0, 0.92);
+        col = mix(col, uFoamColor, totalFoam);
+
+        // 6. Seamless radial horizon fog blend so the ocean melts invisibly into the night sky
+        float fogMix = smoothstep(64.0, 112.0, distOrigin);
+        col = mix(col, uFogColor, fogMix);
+
+        gl_FragColor = vec4(col, 1.0);
       }
     `,
   });
@@ -583,6 +1074,9 @@ export function createWaterMaterial() {
 export function createMaterialLibrary() {
   const turfTex = createTurfTexture('#4eb865', '#3ea356');
   const fastTurfTex = createTurfTexture('#78de87', '#63cb74');
+  const shipGreenTex = createShipCanvasTurfTexture();
+  const shipFastTex = createShipRumSlickTexture();
+  const shipRopeTrap = createShipRopeTrapTextures();
   const sand = createSandTextures();
   const wallTex = createWallTexture();
   const deckTex = createDeckTexture();
@@ -590,22 +1084,36 @@ export function createMaterialLibrary() {
   const ballTex = createGolfBallTextures();
   const shadowTex = createSoftShadowTexture();
   const jollyRogerTex = createJollyRogerTexture();
+  const shortcutFlagTex = createShortcutFlagTexture();
 
   return {
     turfTex,
     fastTurfTex,
+    shipGreenTex,
+    shipFastTex,
     boostTex,
     shadowTex,
     jollyRogerTex,
+    shortcutFlagTex,
     green: new THREE.MeshStandardMaterial({
       map: turfTex,
       roughness: 0.78,
       metalness: 0.02,
     }),
+    shipGreen: new THREE.MeshStandardMaterial({
+      map: shipGreenTex,
+      roughness: 0.74,
+      metalness: 0.04,
+    }),
     fastGreen: new THREE.MeshStandardMaterial({
       map: fastTurfTex,
       roughness: 0.34,
       metalness: 0.06,
+    }),
+    shipFast: new THREE.MeshStandardMaterial({
+      map: shipFastTex,
+      roughness: 0.18,
+      metalness: 0.22,
     }),
     roughBorder: new THREE.MeshStandardMaterial({
       color: '#2e884b',
@@ -618,6 +1126,13 @@ export function createMaterialLibrary() {
       bumpScale: 0.06,
       roughness: 0.94,
       metalness: 0.0,
+    }),
+    shipSand: new THREE.MeshStandardMaterial({
+      map: shipRopeTrap.map,
+      bumpMap: shipRopeTrap.bumpMap,
+      bumpScale: 0.08,
+      roughness: 0.92,
+      metalness: 0.04,
     }),
     wall: new THREE.MeshStandardMaterial({
       map: wallTex,
@@ -788,6 +1303,7 @@ export function createMaterialLibrary() {
     }),
     steampunkFlagTex: createSteampunkFlagTexture(),
     water: createWaterMaterial(),
+    moonlitOcean: createMoonlitOceanMaterial(),
   };
 }
 
@@ -839,6 +1355,7 @@ export function createLightBallTexture() {
   return tex;
 }
 
+
 /** Ribbed iron-slat conveyor belt with glowing amber chevrons */
 export function createConveyorTexture() {
   const size = 256;
@@ -881,6 +1398,7 @@ export function createConveyorTexture() {
   tex.anisotropy = 8;
   return tex;
 }
+
 
 /** Riveted copper & brass steampunk boiler-plate wall texture */
 export function createSteampunkWallTexture() {
@@ -927,6 +1445,7 @@ export function createSteampunkWallTexture() {
   return tex;
 }
 
+
 /** Steampunk brass-gear pennant flag texture */
 export function createSteampunkFlagTexture() {
   const w = 256;
@@ -968,6 +1487,7 @@ export function createSteampunkFlagTexture() {
   tex.colorSpace = THREE.SRGBColorSpace;
   return tex;
 }
+
 
 /** High-resolution ornate Victorian Grand Clock Face dial texture with Roman numerals */
 export function createClockFaceDialTexture() {
@@ -1073,6 +1593,7 @@ export function createClockFaceDialTexture() {
   return tex;
 }
 
+
 /** Iridescent emerald-gold celestial texture for the weather-defying Magic Ball */
 export function createMagicBallTexture() {
   const size = 256;
@@ -1114,6 +1635,7 @@ export function createMagicBallTexture() {
   tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
   return tex;
 }
+
 
 /** Swirling arcane violet/cyan vortex texture for the Curve Ball */
 /** Obsidian & crimson pirate golf ball with golden skull-and-crossbones trim */
@@ -1176,6 +1698,7 @@ export function createPirateBallTexture() {
   return tex;
 }
 
+
 export function createCurveBallTexture() {
   const size = 256;
   const canvas = document.createElement('canvas');
@@ -1204,6 +1727,7 @@ export function createCurveBallTexture() {
   tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
   return tex;
 }
+
 
 /** Golden tropical Caribbean diorama 3-point + hemisphere lighting rig */
 export function setupLighting(scene) {
@@ -1348,59 +1872,115 @@ export const ATMOSPHERE_PRESETS = {
     moonlitBall: false,
   },
   moonlit: {
-    skyTop: '#050b1f',
-    skyMid: '#102247',
-    skyHorizon: '#23446e',
-    skyBottom: '#0d2238',
-    sunDir: [-0.46, 0.5, -0.73],
-    sunColor: '#d9ecff',
-    sunGlow: 1.12,
+    skyTop: '#030818',
+    skyMid: '#0c1d3e',
+    skyHorizon: '#1c3863',
+    skyBottom: '#061124',
+    sunDir: [-0.38, 0.26, -0.89],
+    sunColor: '#e0f0ff',
+    sunGlow: 1.32,
     moonMode: 1,
     stars: 1.0,
-    fogColor: '#152b47',
-    hemiSky: '#7fb3eb',
-    hemiGround: '#1b2b38',
-    hemiInt: 0.78,
-    sunLightColor: '#b5d8ff',
-    sunInt: 1.24,
-    sunPos: [-16, 24, -18],
+    fogColor: '#0c1e38',
+    hemiSky: '#86bbf2',
+    hemiGround: '#182636',
+    hemiInt: 0.76,
+    sunLightColor: '#beddff',
+    sunInt: 1.34,
+    sunPos: [-17, 23, -18],
     rimColor: '#48cae4',
-    rimInt: 0.82,
-    cloudColor: '#3a5373',
-    cloudEmissive: '#1d3659',
+    rimInt: 0.88,
+    cloudColor: '#2d4463',
+    cloudEmissive: '#132847',
     cloudEmissiveInt: 0.32,
-    waterDeep: '#041f33',
-    waterShallow: '#14b8a6',
-    waterFoam: '#8ef9f3',
-    exposure: 1.02,
+    waterDeep: '#031729',
+    waterShallow: '#128294',
+    waterFoam: '#bae6fd',
+    exposure: 1.04,
+    moonlitBall: true,
+  },
+  moonlit_aloft: {
+    skyTop: '#020614',
+    skyMid: '#091a3a',
+    skyHorizon: '#17345e',
+    skyBottom: '#040d1e',
+    sunDir: [-0.36, 0.095, -0.928],
+    sunColor: '#e8f4ff',
+    sunGlow: 1.48,
+    moonMode: 1,
+    stars: 1.0,
+    fogColor: '#0a1c36',
+    hemiSky: '#8ec5ff',
+    hemiGround: '#162438',
+    hemiInt: 0.74,
+    sunLightColor: '#c6e2ff',
+    sunInt: 1.48,
+    sunPos: [-18, 23, -19],
+    rimColor: '#38bdf8',
+    rimInt: 0.96,
+    cloudColor: '#263c5c',
+    cloudEmissive: '#102442',
+    cloudEmissiveInt: 0.34,
+    waterDeep: '#021022',
+    waterShallow: '#0e4f73',
+    waterFoam: '#dbeafe',
+    exposure: 1.05,
+    moonlitBall: true,
+  },
+  moonlit_cabin: {
+    skyTop: '#020613',
+    skyMid: '#0b1833',
+    skyHorizon: '#192e52',
+    skyBottom: '#050b17',
+    sunDir: [-0.38, 0.26, -0.89],
+    sunColor: '#dbeafe',
+    sunGlow: 1.25,
+    moonMode: 1,
+    stars: 0.95,
+    fogColor: '#0b182e',
+    hemiSky: '#8ebcf2',
+    hemiGround: '#241714',
+    hemiInt: 0.75,
+    sunLightColor: '#ffd99e',
+    sunInt: 1.38,
+    sunPos: [-14, 20, -14],
+    rimColor: '#60a5fa',
+    rimInt: 0.88,
+    cloudColor: '#24354f',
+    cloudEmissive: '#111f36',
+    cloudEmissiveInt: 0.24,
+    waterDeep: '#031324',
+    waterShallow: '#135375',
+    waterFoam: '#bae6fd',
+    exposure: 1.05,
     moonlitBall: true,
   },
   tempest: {
-    skyTop: '#040814',
-    skyMid: '#101d33',
-    skyHorizon: '#243a54',
-    skyBottom: '#0c1829',
-    sunDir: [-0.42, 0.46, -0.78],
-    sunColor: '#bdd9ff',
-    sunGlow: 0.72,
+    skyTop: '#030712',
+    skyMid: '#0d1a30',
+    skyHorizon: '#1f344f',
+    skyBottom: '#081221',
+    sunDir: [-0.40, 0.30, -0.86],
+    sunColor: '#c7e0ff',
+    sunGlow: 0.96,
     moonMode: 1,
-    stars: 0.42,
-    fogColor: '#162538',
-    hemiSky: '#7198c2',
-    hemiGround: '#172330',
-    hemiInt: 0.72,
-    sunLightColor: '#a6c8f5',
-    sunInt: 1.06,
-    sunPos: [-15, 22, -16],
+    stars: 0.52,
+    fogColor: '#101f33',
+    hemiSky: '#78a2cf',
+    hemiGround: '#162230',
+    hemiInt: 0.74,
+    sunLightColor: '#b0d0fa',
+    sunInt: 1.22,
+    sunPos: [-16, 22, -17],
     rimColor: '#4cc9f0',
-    rimInt: 0.78,
-    cloudColor: '#2a394d',
-    cloudEmissive: '#142236',
+    rimInt: 0.86,
+    cloudColor: '#243347',
+    cloudEmissive: '#111f33',
     cloudEmissiveInt: 0.28,
-    waterDeep: '#041929',
-    waterShallow: '#0e8f8a',
-    waterFoam: '#7de8e8',
-    exposure: 1.0,
+    waterDeep: '#031524',
+    waterShallow: '#0e7482',
+    waterFoam: '#a5f3fc',
+    exposure: 1.03,
     moonlitBall: true,
   },
   brass_dusk: {
@@ -1543,6 +2123,62 @@ export const ATMOSPHERE_PRESETS = {
     exposure: 1.06,
     moonlitBall: false,
   },
+  cabin_warm: {
+    skyTop: '#160d18',
+    skyMid: '#3a1d28',
+    skyHorizon: '#b46238',
+    skyBottom: '#1c1210',
+    sunDir: [-0.48, 0.28, -0.82],
+    sunColor: '#ffbe6b',
+    sunGlow: 0.75,
+    moonMode: 0.4,
+    stars: 0.35,
+    fogColor: '#3d241c',
+    hemiSky: '#ffe0b2',
+    hemiGround: '#2b1912',
+    hemiInt: 0.88,
+    sunLightColor: '#ffd28e',
+    sunInt: 1.56,
+    sunPos: [-12, 18, 12],
+    rimColor: '#fb923c',
+    rimInt: 0.58,
+    cloudColor: '#8c5a48',
+    cloudEmissive: '#7c2d12',
+    cloudEmissiveInt: 0.22,
+    waterDeep: '#0f1f2c',
+    waterShallow: '#295366',
+    waterFoam: '#fde68a',
+    exposure: 1.06,
+    moonlitBall: true,
+  },
+  bilge_glow: {
+    skyTop: '#030811',
+    skyMid: '#091a26',
+    skyHorizon: '#113a42',
+    skyBottom: '#040d14',
+    sunDir: [-0.36, 0.52, -0.76],
+    sunColor: '#99f6e4',
+    sunGlow: 0.48,
+    moonMode: 1,
+    stars: 0.55,
+    fogColor: '#0b222c',
+    hemiSky: '#67e8f9',
+    hemiGround: '#111d24',
+    hemiInt: 0.78,
+    sunLightColor: '#a5f3fc',
+    sunInt: 1.18,
+    sunPos: [-12, 22, -12],
+    rimColor: '#2dd4bf',
+    rimInt: 0.92,
+    cloudColor: '#1d3640',
+    cloudEmissive: '#0d4a4d',
+    cloudEmissiveInt: 0.3,
+    waterDeep: '#031720',
+    waterShallow: '#0d9488',
+    waterFoam: '#99f6e4',
+    exposure: 1.04,
+    moonlitBall: true,
+  },
 };
 
 /** Apply time-of-day, wet sheen, moonlight, and water mood to the active scene */
@@ -1591,17 +2227,40 @@ export function applyAtmosphere(scene, renderer, lighting, skyDome, clouds, mats
     clouds.userData.mat.emissiveIntensity = p.cloudEmissiveInt;
   }
 
-  // 5. Lagoon Water Palette
+  // 5. Lagoon & Open-Ocean Water Palettes + Specular Moonlight Direction
   const wu = mats.water.uniforms;
   wu.uDeepColor.value.set(p.waterDeep);
   wu.uShallowColor.value.set(p.waterShallow);
   wu.uFoamColor.value.set(p.waterFoam);
+  if (wu.uLightDir) {
+    wu.uLightDir.value.set(p.sunDir[0], Math.max(0.18, p.sunDir[1]), p.sunDir[2]).normalize();
+    wu.uLightColor.value.set(p.sunColor);
+    wu.uSkyColor.value.set(p.skyHorizon);
+  }
+  if (mats.moonlitOcean) {
+    const ou = mats.moonlitOcean.uniforms;
+    ou.uDeepColor.value.set(p.moonMode > 0.5 ? '#020916' : p.waterDeep);
+    ou.uCrestColor.value.set(p.moonMode > 0.5 ? '#0e3c61' : p.waterShallow);
+    ou.uFoamColor.value.set(p.waterFoam);
+    ou.uHorizonColor.value.set(p.skyHorizon);
+    ou.uSkyMidColor.value.set(p.skyMid);
+    ou.uFogColor.value.set(p.fogColor);
+    ou.uLightDir.value.set(p.sunDir[0], Math.max(0.2, p.sunDir[1]), p.sunDir[2]).normalize();
+    ou.uLightColor.value.set(p.sunColor);
+  }
 
   // 6. Wet Slippery Glossy Sheen on Rainy Holes
   const wet = Math.min(1, rain);
   mats.green.roughness = 0.78 - wet * 0.52;
   mats.green.metalness = 0.02 + wet * 0.14;
+  if (mats.shipGreen) {
+    mats.shipGreen.roughness = 0.74 - wet * 0.48;
+    mats.shipGreen.metalness = 0.04 + wet * 0.14;
+  }
   mats.fastGreen.roughness = 0.34 - wet * 0.18;
+  if (mats.shipFast) {
+    mats.shipFast.roughness = 0.18 - wet * 0.08;
+  }
   mats.wood.roughness = 0.70 - wet * 0.42;
   mats.wood.metalness = 0.04 + wet * 0.12;
 

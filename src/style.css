@@ -951,13 +951,8 @@ body,
   box-shadow: 0 0 28px rgba(116, 192, 252, 0.65), var(--shadow);
 }
 
-/* Curve Ball Spin Dock (bottom-center above hint when Curve Ball is armed) */
+/* Curve Ball Spin Dock (stacked directly vertically above the ball picker inside .ball-inventory) */
 .curve-dock {
-  position: fixed;
-  bottom: max(76px, calc(env(safe-area-inset-bottom) + 68px));
-  left: 50%;
-  transform: translateX(-50%);
-  z-index: 23;
   pointer-events: none;
 }
 
@@ -969,7 +964,7 @@ body,
   display: flex;
   flex-direction: column;
   align-items: flex-start;
-  gap: 8px;
+  gap: 12px;
   z-index: 26;
   pointer-events: none;
 }
@@ -1250,7 +1245,7 @@ body,
 
 /* Curve Ball Spin Slider Panel */
 .curve-controls {
-  width: min(86vw, 310px);
+  width: min(calc(100vw - 24px), 296px);
   padding: 9px 14px 11px;
   border-radius: 18px;
   background: rgba(30, 18, 52, 0.88);

@@ -24,6 +24,17 @@ import {
 } from './proceduralArt.js';
 import { evalMoverState, evalSteamVentState } from './physics.js';
 import { buildPuzzleVisuals } from './puzzleVisuals.js';
+import {
+  buildPirateShipEnvironment,
+  buildCupChuteAssembly,
+  buildArrivalChuteAssembly,
+  buildShortcutCupVisual,
+  buildShortcutTeeVisual,
+  buildShipWheelMover,
+  buildCannonCarriageMover,
+  buildKrakenTentacleMover,
+  buildBilgeGeyser,
+} from './pirateShipBuilder.js';
 
 /**
  * Procedural 3D Pirate Cove Diorama Course Builder
@@ -36,30 +47,49 @@ import { buildPuzzleVisuals } from './puzzleVisuals.js';
  */
 
 /** Build a flat or sloped pad with optional true recessed circular hole cutout */
-function buildGreenPad(surf, cup, mats) {
+function buildGreenPad(surf, cup, mats, opts = {}) {
+  const { isPirateShip = false, shortcutCup = null } = opts;
   const halfW = surf.w * 0.5;
   const halfD = surf.d * 0.5;
+  const canCutHole = surf.type === 'green' || surf.type === 'wood';
   const containsCup =
-    surf.type === 'green' &&
+    canCutHole &&
     surf.y0 === surf.y1 &&
     Math.abs(cup.y - surf.y0) < 0.05 &&
-    cup.x > surf.x - halfW + cup.radius + 0.1 &&
-    cup.x < surf.x + halfW - cup.radius - 0.1 &&
-    cup.z > surf.z - halfD + cup.radius + 0.1 &&
-    cup.z < surf.z + halfD - cup.radius - 0.1;
+    cup.x > surf.x - halfW + cup.radius + 0.08 &&
+    cup.x < surf.x + halfW - cup.radius - 0.08 &&
+    cup.z > surf.z - halfD + cup.radius + 0.08 &&
+    cup.z < surf.z + halfD - cup.radius - 0.08;
+
+  const scRadius = shortcutCup?.radius ?? 0.36;
+  const containsShortcutCup =
+    Boolean(shortcutCup) &&
+    canCutHole &&
+    surf.y0 === surf.y1 &&
+    Math.abs((shortcutCup.y ?? 0) - surf.y0) < 0.05 &&
+    shortcutCup.x > surf.x - halfW + scRadius + 0.08 &&
+    shortcutCup.x < surf.x + halfW - scRadius - 0.08 &&
+    shortcutCup.z > surf.z - halfD + scRadius + 0.08 &&
+    shortcutCup.z < surf.z + halfD - scRadius - 0.08;
 
   const thickness = 0.34;
   const mat =
     surf.type === 'fast'
-      ? mats.fastGreen
+      ? isPirateShip && mats.shipFast
+        ? mats.shipFast
+        : mats.fastGreen
       : surf.type === 'sand'
-      ? mats.sand
+      ? isPirateShip && mats.shipSand
+        ? mats.shipSand
+        : mats.sand
       : surf.type === 'wood'
       ? mats.wood
       : surf.type === 'boost'
       ? mats.boost
       : surf.type === 'conveyor'
       ? mats.conveyor
+      : isPirateShip && mats.shipGreen
+      ? mats.shipGreen
       : mats.green;
 
   // Sloped ramp mesh
@@ -102,7 +132,7 @@ function buildGreenPad(surf, cup, mats) {
   }
 
   // Flat surface WITH true circular cup cutout (or custom polygon perimeter)
-  if (containsCup || surf.poly) {
+  if (containsCup || containsShortcutCup || surf.poly) {
     const shape = new THREE.Shape();
     if (surf.poly && surf.poly.length >= 3) {
       shape.moveTo(surf.poly[0][0] - surf.x, -(surf.poly[0][1] - surf.z));
@@ -124,6 +154,14 @@ function buildGreenPad(surf, cup, mats) {
       const holePath = new THREE.Path();
       holePath.absarc(cx, cy, cup.radius, 0, Math.PI * 2, true);
       shape.holes.push(holePath);
+    }
+
+    if (containsShortcutCup) {
+      const scx = shortcutCup.x - surf.x;
+      const scy = -(shortcutCup.z - surf.z);
+      const scPath = new THREE.Path();
+      scPath.absarc(scx, scy, scRadius, 0, Math.PI * 2, true);
+      shape.holes.push(scPath);
     }
 
     const extrudeGeo = new THREE.ExtrudeGeometry(shape, {
@@ -1391,6 +1429,7 @@ function buildFallingObstacleMesh(obs, mats) {
 export function buildCourseDiorama(course, mats, openedChestIndices = new Set()) {
   const root = new THREE.Group();
   const isSteampunk = course.theme === 'steampunk';
+  const isPirateShip = Boolean(course.pirateShip);
   const boostMeshes = [];
   const conveyorMeshes = [];
   const hiddenWallRefs = new Map();
@@ -1409,10 +1448,19 @@ export function buildCourseDiorama(course, mats, openedChestIndices = new Set())
   let ghostLanterns = [];
   let clockAnimGears = [];
   let clockBelfryBells = [];
+  let pirateShipEnv = null;
+  let mainCupChute = null;
+  let mainArrivalChute = null;
+  let shortcutCupVis = null;
+  let shortcutCupChute = null;
+  let shortcutArrivalChute = null;
   let cupSurface = null;
 
-  // 1. Floating island base — OR open-cutaway Haunted Ghost Galleon Hull — OR Grand Clocktower!
-  if (course.hauntedShip) {
+  // 1. Pirate Galleon 6-Zone Ship Architecture — OR Haunted Ghost Galleon — OR Grand Clocktower — OR Floating Island!
+  if (isPirateShip) {
+    pirateShipEnv = buildPirateShipEnvironment(course, mats);
+    root.add(pirateShipEnv.group);
+  } else if (course.hauntedShip) {
     const ship = buildHauntedShipHull(mats);
     root.add(ship.group);
     ghostLanterns = ship.lanterns;
@@ -1437,22 +1485,28 @@ export function buildCourseDiorama(course, mats, openedChestIndices = new Set())
 
       const bed = new THREE.Mesh(
         new THREE.PlaneGeometry(surf.w + 0.1, surf.d + 0.1),
-        new THREE.MeshStandardMaterial({ color: '#073c54', roughness: 0.9 })
+        new THREE.MeshStandardMaterial({
+          color: isPirateShip ? '#041b24' : '#073c54',
+          roughness: 0.9,
+        })
       );
       bed.rotation.x = -Math.PI / 2;
       bed.position.set(surf.x, surf.y0 - 0.3, surf.z);
       root.add(bed);
     } else {
-      const pad = buildGreenPad(surf, course.cup, mats);
+      const pad = buildGreenPad(surf, course.cup, mats, {
+        isPirateShip,
+        shortcutCup: course.shortcutCup || null,
+      });
       root.add(pad);
       if (
-        surf.type === 'green' &&
+        (surf.type === 'green' || surf.type === 'wood') &&
         surf.y0 === surf.y1 &&
         Math.abs(course.cup.y - surf.y0) < 0.05 &&
-        course.cup.x > surf.x - surf.w * 0.5 + course.cup.radius + 0.1 &&
-        course.cup.x < surf.x + surf.w * 0.5 - course.cup.radius - 0.1 &&
-        course.cup.z > surf.z - surf.d * 0.5 + course.cup.radius + 0.1 &&
-        course.cup.z < surf.z + surf.d * 0.5 - course.cup.radius - 0.1
+        course.cup.x > surf.x - surf.w * 0.5 + course.cup.radius + 0.08 &&
+        course.cup.x < surf.x + surf.w * 0.5 - course.cup.radius - 0.08 &&
+        course.cup.z > surf.z - surf.d * 0.5 + course.cup.radius + 0.08 &&
+        course.cup.z < surf.z + surf.d * 0.5 - course.cup.radius - 0.08
       ) {
         cupSurface = surf;
       }
@@ -1465,7 +1519,7 @@ export function buildCourseDiorama(course, mats, openedChestIndices = new Set())
     }
   }
 
-  // 3. Recessed Gold-Rimmed Treasure Cup & Waving Jolly Roger Flag
+  // 3. Recessed Gold-Rimmed Treasure Cup, Cutaway Ship Chute & Waving Jolly Roger Flag
   const cup = course.cup;
   let cupRevealed = !course.hiddenCup;
   let cupRevealAnim = cupRevealed ? 1 : 0;
@@ -1481,13 +1535,57 @@ export function buildCourseDiorama(course, mats, openedChestIndices = new Set())
   sleeve.position.set(cup.x, cup.y - 0.18, cup.z);
   cupGroup.add(sleeve);
 
-  const cupFloor = new THREE.Mesh(
-    new THREE.CircleGeometry(cup.radius, 24),
-    mats.cupInner
-  );
-  cupFloor.rotation.x = -Math.PI / 2;
-  cupFloor.position.set(cup.x, cup.y - 0.34, cup.z);
-  cupGroup.add(cupFloor);
+  if (isPirateShip) {
+    const hullEdgeX = (cup.x >= 0 ? 1 : -1) * ((course.island?.rx ?? 5.5) + 0.5);
+    mainCupChute = buildCupChuteAssembly(
+      cup,
+      course.pirateShip.chuteStyle || 'speakingTube',
+      { isShortcut: false, hullSideX: hullEdgeX },
+      mats
+    );
+    cupGroup.add(mainCupChute.group);
+
+    if (course.id > 1) {
+      mainArrivalChute = buildArrivalChuteAssembly(
+        course.tee,
+        course.pirateShip.arrivalStyle || course.pirateShip.chuteStyle || 'speakingTube',
+        { isShortcut: false },
+        mats
+      );
+      root.add(mainArrivalChute.group);
+    }
+  } else {
+    const cupFloor = new THREE.Mesh(
+      new THREE.CircleGeometry(cup.radius, 24),
+      mats.cupInner
+    );
+    cupFloor.rotation.x = -Math.PI / 2;
+    cupFloor.position.set(cup.x, cup.y - 0.34, cup.z);
+    cupGroup.add(cupFloor);
+  }
+
+  // 3b. Secret Captain's Shortcut Cup & Forward Bonus Tee (Pirate Ship)
+  if (course.shortcutCup) {
+    shortcutCupVis = buildShortcutCupVisual(course.shortcutCup, mats);
+    root.add(shortcutCupVis.group);
+    shortcutCupChute = buildCupChuteAssembly(
+      { ...course.shortcutCup, radius: course.shortcutCup.radius ?? 0.36 },
+      'speakingTube',
+      { isShortcut: true },
+      mats
+    );
+    root.add(shortcutCupChute.group);
+  }
+  if (course.shortcutTee) {
+    root.add(buildShortcutTeeVisual(course.shortcutTee, mats));
+    shortcutArrivalChute = buildArrivalChuteAssembly(
+      course.shortcutTee,
+      'speakingTube',
+      { isShortcut: true },
+      mats
+    );
+    root.add(shortcutArrivalChute.group);
+  }
 
   const rimRing = new THREE.Mesh(
     new THREE.TorusGeometry(cup.radius, 0.028, 10, 28),
@@ -1520,7 +1618,13 @@ export function buildCourseDiorama(course, mats, openedChestIndices = new Set())
     }
     uvAttr.needsUpdate = true;
 
-    const coverMat = mats.green.clone();
+    const coverBaseMat =
+      cupSurface?.type === 'wood'
+        ? mats.wood
+        : isPirateShip && mats.shipGreen
+        ? mats.shipGreen
+        : mats.green;
+    const coverMat = coverBaseMat.clone();
     if (coverMat.map) {
       coverMat.map = coverMat.map.clone();
       coverMat.map.needsUpdate = true;
@@ -1803,6 +1907,10 @@ export function buildCourseDiorama(course, mats, openedChestIndices = new Set())
       const wm = buildWindmill(m, mats);
       root.add(wm.root);
       moverRefs.push({ def: m, mesh: wm.hub });
+    } else if (m.kind === 'shipWheel') {
+      const sw = buildShipWheelMover(m, mats);
+      root.add(sw.root);
+      moverRefs.push({ def: m, mesh: sw.hub });
     } else if (m.kind === 'pendulum') {
       const pend = buildPendulum(m, mats, isSteampunk);
       root.add(pend.root);
@@ -1815,13 +1923,26 @@ export function buildCourseDiorama(course, mats, openedChestIndices = new Set())
       const pist = buildSteamPiston(m, mats);
       root.add(pist.group);
       moverRefs.push({ def: m, mesh: pist.ramGroup, fullGroup: pist.group });
+    } else if (m.kind === 'cannonCarriage') {
+      const cc = buildCannonCarriageMover(m, mats);
+      root.add(cc.group);
+      moverRefs.push({
+        def: m,
+        mesh: cc.ramGroup,
+        fullGroup: cc.group,
+        updateCannonFx: cc.updateCannonFx,
+      });
+    } else if (m.kind === 'krakenTentacle') {
+      const kt = buildKrakenTentacleMover(m, mats);
+      root.add(kt.root);
+      moverRefs.push({ def: m, mesh: kt.root, updateTentacle: kt.updateTentacle });
     }
   }
 
-  // 6b. Steampunk Steam Vent Geysers
+  // 6b. Steampunk Steam Vent Geysers & Pirate Bilge Water Geysers
   if (course.steamVents && course.steamVents.length > 0) {
     for (const v of course.steamVents) {
-      const sv = buildSteamVent(v, mats);
+      const sv = v.style === 'bilge' || isPirateShip ? buildBilgeGeyser(v, mats) : buildSteamVent(v, mats);
       root.add(sv.group);
       steamVentRefs.push(sv);
     }
@@ -1839,7 +1960,10 @@ export function buildCourseDiorama(course, mats, openedChestIndices = new Set())
   // 7. Scenery Props around the island (Pirate Cove & Steampunk Alley)
   const isNight =
     course.weather?.timeOfDay === 'moonlit' ||
+    course.weather?.timeOfDay === 'moonlit_aloft' ||
+    course.weather?.timeOfDay === 'moonlit_cabin' ||
     course.weather?.timeOfDay === 'tempest' ||
+    course.weather?.timeOfDay === 'bilge_glow' ||
     course.weather?.timeOfDay === 'gaslight' ||
     course.weather?.timeOfDay === 'clockwork_night';
   let nightTorchLights = 0;
@@ -1903,6 +2027,9 @@ export function buildCourseDiorama(course, mats, openedChestIndices = new Set())
   // Per-frame diorama updater
   const update = (courseTime, realTime, ballPos, dt = 0.016) => {
     mats.water.uniforms.uTime.value = realTime;
+    if (mats.moonlitOcean) {
+      mats.moonlitOcean.uniforms.uTime.value = realTime;
+    }
     for (const bm of boostMeshes) {
       bm.material.map.offset.y = -(realTime * 1.45) % 1;
     }
@@ -2005,7 +2132,15 @@ export function buildCourseDiorama(course, mats, openedChestIndices = new Set())
       bb.pivot.rotation.z = Math.sin(realTime * 1.6 + bb.phase) * 0.11;
     }
 
-    // Sway haunted ship ghostly lanterns
+    // Sway haunted ship ghostly lanterns & pirate galleon environment
+    pirateShipEnv?.update(realTime);
+    mainCupChute?.update(realTime, dt);
+    shortcutCupChute?.update(realTime, dt);
+    if (shortcutCupVis && course.shortcutCup) {
+      const scUnlocked =
+        !course.shortcutCup.requiresGateId || openGateIdSet.has(course.shortcutCup.requiresGateId);
+      shortcutCupVis.update(realTime, ballPos, course.weather?.wind, scUnlocked);
+    }
     for (const gl of ghostLanterns) {
       gl.pivot.rotation.z = Math.sin(realTime * 1.9 + gl.phase) * 0.12;
       gl.pivot.rotation.x = Math.cos(realTime * 1.5 + gl.phase) * 0.08;
@@ -2051,8 +2186,9 @@ export function buildCourseDiorama(course, mats, openedChestIndices = new Set())
       if (mr.smashed) continue;
       const isOffByGate = Boolean(mr.def.offGateId && openGateIdSet.has(mr.def.offGateId));
       const isFrozen = frozenMoverSet.has(mi) || isOffByGate;
-      if (isOffByGate && mr.def.kind === 'piston') {
+      if (isOffByGate && (mr.def.kind === 'piston' || mr.def.kind === 'cannonCarriage')) {
         mr.mesh.position.set(mr.def.x, mr.def.y, mr.def.z);
+        mr.updateCannonFx?.(0, false, realTime);
         continue;
       }
       const isCrystalRetracted = Boolean(mr.def.crystalColor && activeCrystalState === mr.def.crystalColor);
@@ -2070,7 +2206,7 @@ export function buildCourseDiorama(course, mats, openedChestIndices = new Set())
           const targetY = -frozenMoverTargetAngles.get(mi);
           mr.mesh.rotation.y += (targetY - mr.mesh.rotation.y) * Math.min(1, dt * 10);
         }
-      } else if (mr.def.kind === 'windmill') {
+      } else if (mr.def.kind === 'windmill' || mr.def.kind === 'shipWheel') {
         if (!isFrozen) {
           const st = evalMoverState(mr.def, courseTime);
           mr.mesh.rotation.z = st.angle;
@@ -2090,11 +2226,17 @@ export function buildCourseDiorama(course, mats, openedChestIndices = new Set())
           const st = evalMoverState(mr.def, courseTime);
           mr.mesh.rotation.y = -st.angle;
         }
-      } else if (mr.def.kind === 'piston') {
+      } else if (mr.def.kind === 'piston' || mr.def.kind === 'cannonCarriage') {
         if (!isFrozen) {
           const st = evalMoverState(mr.def, courseTime);
           mr.mesh.position.set(st.cx, mr.def.y, st.cz);
+          mr.updateCannonFx?.(st.ext, st.punching, realTime);
+        } else {
+          mr.updateCannonFx?.(0, false, realTime);
         }
+      } else if (mr.def.kind === 'krakenTentacle') {
+        const st = isFrozen ? { theta: 0 } : evalMoverState(mr.def, courseTime);
+        mr.updateTentacle?.(st.theta ?? 0, isFrozen, realTime, dt);
       }
     }
 
@@ -2344,6 +2486,32 @@ export function buildCourseDiorama(course, mats, openedChestIndices = new Set())
     puzzleVis.syncFromPhysics(phys);
   };
 
+  const triggerCupChute = ({ viaShortcut = false, overPar = false } = {}) => {
+    if (viaShortcut && shortcutCupChute) {
+      shortcutCupChute.triggerIris('open');
+      return shortcutCupChute.exitCurve;
+    }
+    if (mainCupChute) {
+      if (overPar && mainCupChute.scupperCurve) {
+        mainCupChute.triggerIris('reject');
+        return mainCupChute.scupperCurve;
+      }
+      mainCupChute.triggerIris('open');
+      return mainCupChute.exitCurve;
+    }
+    return null;
+  };
+
+  const getArrivalChuteCurve = ({ viaShortcut = false } = {}) => {
+    if (viaShortcut && shortcutArrivalChute) {
+      return shortcutArrivalChute.arrivalCurve;
+    }
+    if (mainArrivalChute) {
+      return mainArrivalChute.arrivalCurve;
+    }
+    return null;
+  };
+
   return {
     root,
     update,
@@ -2364,6 +2532,8 @@ export function buildCourseDiorama(course, mats, openedChestIndices = new Set())
     setOpenGates,
     syncPirates,
     syncFromPhysics,
+    triggerCupChute,
+    getArrivalChuteCurve,
     puzzleVis,
   };
 }

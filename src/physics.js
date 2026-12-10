@@ -132,9 +132,18 @@ export function evalMoverState(m, t) {
     const angle = t * m.omega + (m.phase || 0);
     return { angle, omega: m.omega };
   }
-  if (m.kind === 'windmill') {
+  if (m.kind === 'windmill' || m.kind === 'shipWheel') {
     const angle = t * m.omega + (m.phase || 0);
     return { angle, omega: m.omega };
+  }
+  if (m.kind === 'krakenTentacle') {
+    const freq = m.freq ?? 1.5;
+    const maxAngle = m.maxAngle ?? 0.65;
+    const baseAngle = m.baseAngle ?? 0;
+    const phase = m.phase || 0;
+    const theta = baseAngle + Math.sin(t * freq + phase) * maxAngle;
+    const dTheta = Math.cos(t * freq + phase) * freq * maxAngle;
+    return { theta, dTheta };
   }
   if (m.kind === 'pendulum') {
     const maxAngle = m.maxAngle ?? 0.92;
@@ -159,8 +168,8 @@ export function evalMoverState(m, t) {
     const angle = t * (m.omega ?? 1.2) + (m.phase || 0);
     return { angle, omega: m.omega ?? 1.2 };
   }
-  if (m.kind === 'piston') {
-    // Periodic spring-loaded piston: brief rest -> rapid punch out -> hold -> smooth retract
+  if (m.kind === 'piston' || m.kind === 'cannonCarriage') {
+    // Periodic spring-loaded piston / recoiling broadside cannon: brief rest -> rapid punch out -> hold -> smooth retract
     const period = (Math.PI * 2) / Math.max(0.2, m.freq ?? 1.8);
     const raw = ((t + (m.phase || 0) / Math.max(0.2, m.freq ?? 1.8)) % period + period) % period;
     const u = raw / period; // 0..1
@@ -215,6 +224,20 @@ export function evalSteamVentState(v, t) {
     return { state: 'warning', intensity: p };
   }
   return { state: 'idle', intensity: 0 };
+}
+
+/** Evaluate periodic ocean swell deck roll angle & lateral gravity curve for Pirate Ship storm/deck holes */
+export function evalShipSwell(course, t) {
+  const sw = course?.shipSwell;
+  if (!sw || !sw.maxDeg) return { angleRad: 0, lateralAccel: 0, norm: 0 };
+  const period = Math.max(2.0, sw.period ?? 5.6);
+  const omega = (Math.PI * 2) / period;
+  const phase = sw.phase ?? 0;
+  const maxRad = (sw.maxDeg * Math.PI) / 180;
+  const norm = Math.sin(t * omega + phase);
+  const angleRad = norm * maxRad;
+  const lateralAccel = GRAVITY * Math.sin(angleRad);
+  return { angleRad, lateralAccel, norm };
 }
 
 export class GolfPhysics {
@@ -314,9 +337,14 @@ export class GolfPhysics {
     this.wheelInside = new Set();
   }
 
-  loadCourse(course, openedChestIndices = new Set()) {
+  loadCourse(course, openedChestIndices = new Set(), options = {}) {
     this.course = course;
-    this.pos.set(course.tee.x, course.tee.y + BALL_RADIUS, course.tee.z);
+    this.useShortcutTee = Boolean(options.useShortcutTee && course.shortcutTee);
+    const startTee = this.useShortcutTee ? course.shortcutTee : course.tee;
+    this.activeTee = startTee;
+    this.sunkInShortcut = false;
+    this.sunkCup = null;
+    this.pos.set(startTee.x, (startTee.y ?? 0) + BALL_RADIUS, startTee.z);
     this.lastSafePos.copy(this.pos);
     this.vel.set(0, 0, 0);
     this.quat.identity();
@@ -340,7 +368,7 @@ export class GolfPhysics {
     this.wheelInside.clear();
     this.openedChests = new Set(openedChestIndices);
     this.hiddenChests = new Set();
-    this.wingCruiseY = course.tee.y + BALL_RADIUS;
+    this.wingCruiseY = (startTee.y ?? 0) + BALL_RADIUS;
     if (course.chests) {
       course.chests.forEach((ch, idx) => {
         if (ch.dropOnAllPiratesKnocked && !this.openedChests.has(idx)) {
@@ -423,13 +451,22 @@ export class GolfPhysics {
     const hSpeed = Math.hypot(this.vel.x, this.vel.z);
     const maxSpeed = allowHysteresis ? 0.95 : EARLY_AIM_SPEED;
     if (hSpeed > maxSpeed) return false;
-    // Don't interrupt a ball that is already over an open cup
+    // Don't interrupt a ball that is already over an open cup (or open shortcut cup)
     const cup = this.course.cup;
     if (
       this.cupRevealed &&
       !this.cupSealed &&
       Math.hypot(this.pos.x - cup.x, this.pos.z - cup.z) < cup.radius &&
       this.pos.y <= cup.y + BALL_RADIUS + 0.14
+    ) {
+      return false;
+    }
+    const sc = this.course.shortcutCup;
+    if (
+      sc &&
+      (!sc.requiresGateId || this.openGates.has(sc.requiresGateId)) &&
+      Math.hypot(this.pos.x - sc.x, this.pos.z - sc.z) < (sc.radius ?? 0.36) &&
+      this.pos.y <= (sc.y ?? 0) + BALL_RADIUS + 0.14
     ) {
       return false;
     }
@@ -473,7 +510,8 @@ export class GolfPhysics {
   recoverFromHazard() {
     const knockedToTee = Boolean(this.wasKnockedByOpponent);
     if (knockedToTee && this.course) {
-      this.pos.set(this.course.tee.x, this.course.tee.y + BALL_RADIUS, this.course.tee.z);
+      const tee = this.activeTee || this.course.tee;
+      this.pos.set(tee.x, (tee.y ?? 0) + BALL_RADIUS, tee.z);
       this.lastSafePos.copy(this.pos);
     } else {
       this.pos.copy(this.lastSafePos);
@@ -519,7 +557,8 @@ export class GolfPhysics {
   resetFromStuckMechanism() {
     if (!this.course) return;
     const stuckPos = this.pos.clone();
-    this.pos.set(this.course.tee.x, this.course.tee.y + BALL_RADIUS, this.course.tee.z);
+    const tee = this.activeTee || this.course.tee;
+    this.pos.set(tee.x, (tee.y ?? 0) + BALL_RADIUS, tee.z);
     this.lastSafePos.copy(this.pos);
     this.vel.set(0, 0, 0);
     this.spinY = 0;
@@ -581,8 +620,8 @@ export class GolfPhysics {
 
     if (this.state === 'sunk') {
       this.sunkTimer += clampedDt;
-      const cup = this.course.cup;
-      const targetY = cup.y - 0.34 + BALL_RADIUS;
+      const cup = this.sunkCup || this.course.cup;
+      const targetY = (cup.y ?? 0) - 0.34 + BALL_RADIUS;
       this.pos.x += (cup.x - this.pos.x) * Math.min(1, clampedDt * 8);
       this.pos.z += (cup.z - this.pos.z) * Math.min(1, clampedDt * 8);
       this.pos.y += (targetY - this.pos.y) * Math.min(1, clampedDt * 12);
@@ -724,6 +763,22 @@ export class GolfPhysics {
       }
     }
 
+    // 2c. Rolling Seas Ocean Swell physics — periodic port/starboard ship roll curves grounded shots!
+    if (course.shipSwell && this.grounded && this.activeBallType !== 'magic') {
+      const hSpeed = Math.hypot(this.vel.x, this.vel.z);
+      if (hSpeed > 0.24) {
+        const speedRamp = Math.min(1, (hSpeed - 0.24) / 1.5);
+        const cannonMul = this.activeBallType === 'cannon' ? 0.32 : 1.0;
+        const swell = evalShipSwell(course, this.courseTime);
+        const accel = swell.lateralAccel * speedRamp * cannonMul;
+        if (course.shipSwell.axis === 'z') {
+          this.vel.z += accel * dt;
+        } else {
+          this.vel.x += accel * dt;
+        }
+      }
+    }
+
     // 3. Integrate position
     const prevX = this.pos.x;
     const prevZ = this.pos.z;
@@ -731,28 +786,49 @@ export class GolfPhysics {
     this.pos.y += this.vel.y * dt;
     this.pos.z += this.vel.z * dt;
 
-    // 4. Cup capture & lip-out check (only active once cup is revealed and unsealed)
-    const dxCup = this.pos.x - cup.x;
-    const dzCup = this.pos.z - cup.z;
-    const distCup = Math.hypot(dxCup, dzCup);
+    // 4. Cup capture & lip-out check (supports Main Cup + optional Secret Captain's Shortcut Cup!)
+    let activeCup = null;
+    let isShortcutTarget = false;
+    if (this.cupRevealed && !this.cupSealed) {
+      activeCup = cup;
+    }
+    const sc = course.shortcutCup;
+    const scOpen = Boolean(sc && (!sc.requiresGateId || this.openGates.has(sc.requiresGateId)));
+    if (scOpen) {
+      const scObj = { x: sc.x, y: sc.y ?? 0, z: sc.z, radius: sc.radius ?? 0.36 };
+      if (!activeCup) {
+        activeCup = scObj;
+        isShortcutTarget = true;
+      } else {
+        const dMain = Math.hypot(this.pos.x - activeCup.x, this.pos.z - activeCup.z);
+        const dShort = Math.hypot(this.pos.x - scObj.x, this.pos.z - scObj.z);
+        if (dShort < dMain) {
+          activeCup = scObj;
+          isShortcutTarget = true;
+        }
+      }
+    }
+
+    const dxCup = activeCup ? this.pos.x - activeCup.x : 999;
+    const dzCup = activeCup ? this.pos.z - activeCup.z : 999;
+    const distCup = activeCup ? Math.hypot(dxCup, dzCup) : 999;
     const overCup =
-      this.cupRevealed &&
-      !this.cupSealed &&
-      distCup < cup.radius &&
-      this.pos.y <= cup.y + BALL_RADIUS + 0.14;
+      Boolean(activeCup) &&
+      distCup < activeCup.radius &&
+      this.pos.y <= activeCup.y + BALL_RADIUS + 0.14;
     let capturingCup = false;
 
     if (overCup) {
       const hSpeed = Math.hypot(this.vel.x, this.vel.z);
-      const alreadyDropping = this.pos.y < cup.y + BALL_RADIUS - 0.025;
+      const alreadyDropping = this.pos.y < activeCup.y + BALL_RADIUS - 0.025;
       // Slow balls moving anywhere over the hole always tip in and sink;
       // faster balls require a cleaner center hit or they can lip out.
       const slowSpeed = 3.5;
       const maxCaptureSpeed = 6.4;
       const speedT = Math.max(0, Math.min(1, (hSpeed - slowSpeed) / (maxCaptureSpeed - slowSpeed)));
-      const lipEdge = cup.radius - BALL_RADIUS * 0.45 * speedT;
+      const lipEdge = activeCup.radius - BALL_RADIUS * 0.45 * speedT;
 
-      if (alreadyDropping || (distCup < lipEdge && hSpeed < maxCaptureSpeed && this.pos.y <= cup.y + BALL_RADIUS + 0.08)) {
+      if (alreadyDropping || (distCup < lipEdge && hSpeed < maxCaptureSpeed && this.pos.y <= activeCup.y + BALL_RADIUS + 0.08)) {
         capturingCup = true;
         this.grounded = false;
 
@@ -766,12 +842,12 @@ export class GolfPhysics {
         this.vel.z *= Math.exp(-4.5 * dt);
 
         // Keep captured ball inside the cup sleeve so it bounces off the back rim instead of escaping
-        const dropFrac = Math.max(0, Math.min(1, (cup.y + BALL_RADIUS - this.pos.y) / (BALL_RADIUS - 0.05)));
-        const innerWallR = cup.radius - BALL_RADIUS * 0.82;
-        const wallR = (cup.radius - 0.01) * (1 - dropFrac) + innerWallR * dropFrac;
+        const dropFrac = Math.max(0, Math.min(1, (activeCup.y + BALL_RADIUS - this.pos.y) / (BALL_RADIUS - 0.05)));
+        const innerWallR = activeCup.radius - BALL_RADIUS * 0.82;
+        const wallR = (activeCup.radius - 0.01) * (1 - dropFrac) + innerWallR * dropFrac;
         if (distCup > wallR && distCup > 1e-4) {
-          this.pos.x = cup.x + dirX * wallR;
-          this.pos.z = cup.z + dirZ * wallR;
+          this.pos.x = activeCup.x + dirX * wallR;
+          this.pos.z = activeCup.z + dirZ * wallR;
           const vn = this.vel.x * dirX + this.vel.z * dirZ;
           if (vn > 0) {
             this.vel.x -= 1.45 * vn * dirX;
@@ -783,21 +859,23 @@ export class GolfPhysics {
           }
         }
 
-        if (this.pos.y < cup.y - 0.08) {
+        if (this.pos.y < activeCup.y - 0.08) {
           const wasKnocked = Boolean(this.wasKnockedByOpponent);
           this.wasKnockedByOpponent = false;
           this.state = 'sunk';
           this.sunkTimer = 0;
+          this.sunkInShortcut = isShortcutTarget;
+          this.sunkCup = activeCup;
           this.vel.set(0, 0, 0);
           this.spinY = 0;
           this.activeBallType = 'standard';
-    this.tubeCooldown = 0;
-    this.steamVentCooldown = 0;
-          this.cb.onHoleSunk?.({ wasKnocked });
+          this.tubeCooldown = 0;
+          this.steamVentCooldown = 0;
+          this.cb.onHoleSunk?.({ wasKnocked, viaShortcut: isShortcutTarget });
           return;
         }
-      } else if (distCup < cup.radius && this.pos.y <= cup.y + BALL_RADIUS + 0.06) {
-        const pull = 12.0 * (1 - 0.65 * (distCup / cup.radius));
+      } else if (distCup < activeCup.radius && this.pos.y <= activeCup.y + BALL_RADIUS + 0.06) {
+        const pull = 12.0 * (1 - 0.65 * (distCup / activeCup.radius));
         this.vel.x -= (dxCup / (distCup + 0.001)) * pull * dt;
         this.vel.z -= (dzCup / (distCup + 0.001)) * pull * dt;
         if (this.cupRattleCooldown <= 0 && hSpeed > 1.8) {
@@ -1345,7 +1423,7 @@ export class GolfPhysics {
             this.triggerPuzzleAction(n.action, nodePos);
           }
         }
-      } else if (n.kind === 'clockWheel') {
+      } else if (n.kind === 'clockWheel' || n.kind === 'helmWheel') {
         const wheelCenterDist = Math.max(0.24, baseR * 0.44);
         const wheelExitDist = Math.max(0.36, baseR * 0.66);
         if (dist >= wheelExitDist) {
@@ -1973,7 +2051,7 @@ export class GolfPhysics {
           }
         }
         if (smashedTurnstile) continue;
-      } else if (m.kind === 'windmill') {
+      } else if (m.kind === 'windmill' || m.kind === 'shipWheel') {
         const planeZ = m.z + 0.35;
         if (Math.abs(this.pos.z - planeZ) > BALL_RADIUS + 0.18) continue;
 
@@ -1995,7 +2073,7 @@ export class GolfPhysics {
               this.destroyedMovers.add(i);
               this.vel.x *= 0.95;
               this.vel.z *= 0.95;
-              this.cb.onCannonSmash?.('windmill', i, new THREE.Vector3(cx, cy, planeZ));
+              this.cb.onCannonSmash?.(m.kind, i, new THREE.Vector3(cx, cy, planeZ));
               break;
             }
             hitCount++;
@@ -2093,7 +2171,7 @@ export class GolfPhysics {
             }
           }
         }
-      } else if (m.kind === 'piston') {
+      } else if (m.kind === 'piston' || m.kind === 'cannonCarriage') {
         if (this.pos.y < m.y - 0.1 || this.pos.y > m.y + (m.h ?? 0.54) + BALL_RADIUS) continue;
         const halfW = (m.w ?? 0.65) * 0.5;
         const halfD = (m.d ?? 0.72) * 0.5;
@@ -2107,7 +2185,7 @@ export class GolfPhysics {
             this.destroyedMovers.add(i);
             this.vel.x *= 0.95;
             this.vel.z *= 0.95;
-            this.cb.onCannonSmash?.('piston', i, new THREE.Vector3(st.cx, m.y + 0.3, st.cz));
+            this.cb.onCannonSmash?.(m.kind, i, new THREE.Vector3(st.cx, m.y + 0.3, st.cz));
             continue;
           }
           hitCount++;
@@ -2145,6 +2223,52 @@ export class GolfPhysics {
               this.unpromptedMoverBumps += 1;
             }
             this.cb.onWallHit?.(Math.max(Math.abs(relVn), st.punching ? 8.5 : 1.0), st.punching, this.pos.clone());
+          }
+        }
+      } else if (m.kind === 'krakenTentacle') {
+        const h = m.h ?? 0.64;
+        if (this.pos.y < m.y - 0.1 || this.pos.y > m.y + h + BALL_RADIUS) continue;
+        const len = m.len ?? 2.5;
+        const thick = m.thick ?? 0.3;
+        const x1 = m.x;
+        const z1 = m.z;
+        const x2 = m.x + Math.sin(st.theta) * len;
+        const z2 = m.z + Math.cos(st.theta) * len;
+
+        if (isCannon) {
+          const sx = x2 - x1;
+          const sz = z2 - z1;
+          const lenSq = sx * sx + sz * sz;
+          const t = lenSq > 1e-6 ? Math.max(0, Math.min(1, ((this.pos.x - x1) * sx + (this.pos.z - z1) * sz) / lenSq)) : 0;
+          const cx = x1 + sx * t;
+          const cz = z1 + sz * t;
+          if (Math.hypot(this.pos.x - cx, this.pos.z - cz) < BALL_RADIUS + thick) {
+            this.destroyedMovers.add(i);
+            this.vel.x *= 0.95;
+            this.vel.z *= 0.95;
+            this.cb.onCannonSmash?.('krakenTentacle', i, new THREE.Vector3(cx, m.y + 0.35, cz));
+            continue;
+          }
+          continue;
+        }
+
+        const rx = this.pos.x - m.x;
+        const rz = this.pos.z - m.z;
+        const armVx = st.dTheta * rz;
+        const armVz = -st.dTheta * rx;
+
+        const hit = this.collideSegment2D(x1, z1, x2, z2, BALL_RADIUS + thick * 0.85, 0.95, armVx, armVz);
+        if (hit) {
+          hitCount++;
+          pushX += armVx;
+          pushZ += armVz;
+          if (hit.penetration > BALL_RADIUS * 0.55) deepPenetration = true;
+          if (hit.impactSpeed > 0.05) {
+            if (this.state === 'ready') {
+              this.state = 'moving';
+              this.unpromptedMoverBumps += 1;
+            }
+            this.cb.onWallHit?.(hit.impactSpeed, true, this.pos.clone());
           }
         }
       }
@@ -2260,7 +2384,7 @@ export class GolfPhysics {
   /** Pick a guaranteed walkable on-course spot far away from the cup for a pirate throw */
   findFarOnCoursePoint() {
     const cup = this.course.cup;
-    const tee = this.course.tee;
+    const tee = this.activeTee || this.course.tee;
     let best = null;
     let bestScore = -1;
 
@@ -2438,15 +2562,27 @@ export class GolfPhysics {
             return null;
           }
         }
-      } else if (m.kind === 'windmill') {
+      } else if (m.kind === 'windmill' || m.kind === 'shipWheel') {
         if (Math.abs((m.y ?? 0) - hit.y) > 0.6) continue;
-        // Twin stone archway piers at m.x ± 1.18
+        // Twin stone/oak archway piers at m.x ± 1.18
         if (
           aabbDist(m.x - 1.18, m.z, 0.32, 0.56) < radius + 0.05 ||
           aabbDist(m.x + 1.18, m.z, 0.32, 0.56) < radius + 0.05
         ) {
           return null;
         }
+      } else if (m.kind === 'piston' || m.kind === 'cannonCarriage') {
+        if (hit.y + 0.55 < m.y || hit.y > m.y + (m.h ?? 0.56) + 0.15) continue;
+        if (aabbDist(st.cx, st.cz, (m.w ?? 0.7) * 0.5, (m.d ?? 0.78) * 0.5) < radius + 0.08) {
+          return null;
+        }
+      } else if (m.kind === 'krakenTentacle') {
+        if (this.frozenMovers.has(mi)) continue;
+        if (hit.y + 0.55 < m.y || hit.y > m.y + (m.h ?? 0.64) + 0.15) continue;
+        const len = m.len ?? 2.5;
+        const x2 = m.x + Math.sin(st.theta) * len;
+        const z2 = m.z + Math.cos(st.theta) * len;
+        if (segDist(m.x, m.z, x2, z2) < radius + (m.thick ?? 0.3) + 0.08) return null;
       } else if (m.kind === 'pendulum') {
         const bobR = m.bobRadius ?? 0.42;
         if (st.bobY < hit.y + 0.95 && Math.hypot(nx - st.bobX, nz - st.bobZ) < bobR + radius + 0.06) {
@@ -2537,8 +2673,8 @@ export class GolfPhysics {
           continue;
         }
 
-        const tee = this.course.tee;
-        const target = new THREE.Vector3(tee.x, tee.y + BALL_RADIUS, tee.z);
+        const tee = this.activeTee || this.course.tee;
+        const target = new THREE.Vector3(tee.x, (tee.y ?? 0) + BALL_RADIUS, tee.z);
         const throwDist = this.pos.distanceTo(target);
         this.state = 'thrown';
         this.vel.set(0, 0, 0);
@@ -2713,6 +2849,8 @@ export class GolfPhysics {
     sim.steamVentCooldown = this.steamVentCooldown;
     sim.isHiddenOnTee = this.isHiddenOnTee;
     sim.wasKnockedByOpponent = this.wasKnockedByOpponent;
+    sim.useShortcutTee = this.useShortcutTee;
+    sim.activeTee = this.activeTee;
     return sim;
   }
 }
@@ -2896,8 +3034,8 @@ export function updateDualPhysics(p1, p2, realDt, onCollide = null, activeTurn =
     }
     if (p.state === 'sunk') {
       p.sunkTimer += clampedDt;
-      const cup = p.course.cup;
-      const targetY = cup.y - 0.34 + BALL_RADIUS;
+      const cup = p.sunkCup || p.course.cup;
+      const targetY = (cup.y ?? 0) - 0.34 + BALL_RADIUS;
       p.pos.x += (cup.x - p.pos.x) * Math.min(1, clampedDt * 8);
       p.pos.z += (cup.z - p.pos.z) * Math.min(1, clampedDt * 8);
       p.pos.y += (targetY - p.pos.y) * Math.min(1, clampedDt * 12);

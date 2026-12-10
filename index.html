@@ -126,20 +126,20 @@
       </div>
     </div>
 
-    <!-- Curve Ball Spin Slider (shown bottom-center when Curve Ball is armed) -->
-    <div id="curve-dock" class="curve-dock hidden">
-      <div id="curve-controls" class="curve-controls">
-        <div class="curve-header">
-          <button id="btn-spin-left" class="curve-end-btn" type="button">↺ HOOK</button>
-          <span id="curve-readout" class="curve-readout">SLICE ↻ 60%</span>
-          <button id="btn-spin-right" class="curve-end-btn" type="button">SLICE ↻</button>
-        </div>
-        <input id="curve-slider" class="curve-slider" type="range" min="-100" max="100" step="5" value="60" aria-label="Curve spin amount" />
-      </div>
-    </div>
-
-    <!-- Bottom-Left Unified Special Ball Inventory & Drawer -->
+    <!-- Bottom-Left Unified Special Ball Inventory, Curve Control & Drawer -->
     <div id="ball-inventory" class="ball-inventory hidden">
+      <!-- Curve Ball Spin Slider (stacked directly vertically above the ball picker when Curve Ball is armed) -->
+      <div id="curve-dock" class="curve-dock hidden">
+        <div id="curve-controls" class="curve-controls">
+          <div class="curve-header">
+            <button id="btn-spin-left" class="curve-end-btn" type="button">↺ HOOK</button>
+            <span id="curve-readout" class="curve-readout">SLICE ↻ 60%</span>
+            <button id="btn-spin-right" class="curve-end-btn" type="button">SLICE ↻</button>
+          </div>
+          <input id="curve-slider" class="curve-slider" type="range" min="-100" max="100" step="5" value="60" aria-label="Curve spin amount" />
+        </div>
+      </div>
+
       <div id="ball-inventory-drawer" class="ball-drawer hidden">
         <div class="ball-drawer-header">
           <span>SPECIAL BALLS</span>
@@ -215,7 +215,7 @@
     <section id="title-screen" class="overlay-screen">
       <div class="title-card">
         <img class="title-app-icon" src="./icon-192.png" alt="Golf Realms icon" width="76" height="76" />
-        <div id="title-eyebrow" class="title-eyebrow">REALM I · PIRATE COVE · 18 HOLES</div>
+        <div id="title-eyebrow" class="title-eyebrow">REALM I · PIRATE GALLEON · 18 DECKS</div>
         <h1 class="game-title">GOLF<br/><span>REALMS</span></h1>
         <div class="title-tagline">Mini Golf with a twist</div>
 
@@ -224,8 +224,8 @@
             <span class="realm-card-icon" aria-hidden="true">🏴‍☠️</span>
             <span class="realm-card-meta">
               <span class="realm-card-num">REALM I</span>
-              <span class="realm-card-name">Pirate Cove</span>
-              <span class="realm-card-sub">18 Holes · Islands</span>
+              <span class="realm-card-name">Pirate Galleon</span>
+              <span class="realm-card-sub">18 Decks · Crow's Nest to Bilge</span>
             </span>
           </button>
           <button id="btn-realm-steampunk" class="realm-card realm-steampunk" type="button" data-realm="steampunk" aria-pressed="false">

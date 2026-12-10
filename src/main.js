@@ -8,7 +8,7 @@ import {
   applyAtmosphere,
 } from './proceduralArt.js';
 import { buildCourseDiorama } from './courseBuilder.js';
-import { GolfPhysics, BALL_RADIUS, queryGround, updateDualPhysics } from './physics.js';
+import { GolfPhysics, BALL_RADIUS, queryGround, updateDualPhysics, evalShipSwell } from './physics.js';
 import { SwipeController } from './swipeController.js';
 import { ProceduralAudio } from './audio.js';
 import { ParticleSystem } from './particles.js';
@@ -44,6 +44,7 @@ let COURSES = activeRealm.courses;
 let TOTAL_PAR = activeRealm.totalPar;
 let STORAGE_KEY = activeRealm.storageKey;
 const DEV_VS_UNLOCK = new URLSearchParams(window.location.search).get('vs') === '1';
+const DEV_UNLOCK_ALL = new URLSearchParams(window.location.search).get('unlock') === '1';
 
 function loadSave() {
   try {
@@ -576,6 +577,12 @@ let lightningIntroTimer = 0;
 let lightningIntroReturning = false;
 let holeIntroPan = null;
 let fallenObstacleIndices = new Set();
+let sinkChuteAnim = null;
+let arrivalChuteAnim = null;
+let pendingPlayerShortcut = false;
+let pendingPirateShortcut = false;
+let holeStartedOnShortcut = false;
+let holeCompleteTimer = null;
 
 // Smooth damped spherical camera rig
 const camState = {
@@ -684,9 +691,10 @@ function skipLightningIntro() {
 
 function updateWeatherHud() {
   const w = currentCourse?.weather;
+  const isShip = Boolean(currentCourse?.pirateShip);
   const hasWeatherEffect =
     Boolean(w) &&
-    (w.rain > 0 || w.wind?.mph > 0 || w.lightning || w.lightningSpot || w.sheltered);
+    (isShip || w.rain > 0 || w.wind?.mph > 0 || w.lightning || w.lightningSpot || w.sheltered || currentCourse?.shipSwell);
   if (mode !== 'playing' || !hasWeatherEffect) {
     weatherPill.classList.add('hidden');
     return;
@@ -696,13 +704,22 @@ function updateWeatherHud() {
   weatherPill.classList.toggle('is-rain', !w.lightning && !w.lightningSpot && w.rain > 0);
   weatherPill.classList.toggle(
     'is-moonlit',
-    w.timeOfDay === 'moonlit' || w.timeOfDay === 'tempest'
+    w.timeOfDay === 'moonlit' ||
+      w.timeOfDay === 'moonlit_aloft' ||
+      w.timeOfDay === 'moonlit_cabin' ||
+      w.timeOfDay === 'tempest' ||
+      w.timeOfDay === 'bilge_glow' ||
+      w.timeOfDay === 'cabin_warm' ||
+      w.timeOfDay === 'gaslight'
   );
 
   wpIcon.textContent = w.icon || '☀️';
-  wpLabel.textContent = w.label || 'Sunlit Cove';
+  wpLabel.textContent = w.label || 'Sunlit Deck';
 
   const tags = [];
+  if (currentCourse?.shipSwell) {
+    tags.push('🌊 ROLLING SEAS');
+  }
   if (w.sheltered) {
     tags.push('FALLING DEBRIS');
   } else {
@@ -713,7 +730,10 @@ function updateWeatherHud() {
   wpTags.textContent = tags.join(' · ');
   wpTags.classList.toggle('hidden', tags.length === 0);
   wpTags.classList.toggle('danger', Boolean(w.lightningSpot || w.sheltered));
-  wpTags.classList.toggle('warn', !w.lightningSpot && !w.sheltered && (w.rain > 0 || w.lightning));
+  wpTags.classList.toggle(
+    'warn',
+    !w.lightningSpot && !w.sheltered && Boolean(w.rain > 0 || w.lightning || currentCourse?.shipSwell)
+  );
 
   const mph = w.wind?.mph || 0;
   wpWindBox.classList.toggle('hidden', mph <= 0);
@@ -807,6 +827,7 @@ function consumePirateActiveSpecialBalls() {
 function resetPirateVoyageLoot() {
   pirateSpecialBalls = { curve: 'locked', cannon: 'locked', magic: 'locked', wing: 'locked', light: 'locked' };
   pirateOpenedChestsByHole = {};
+  pendingPirateShortcut = false;
 }
 
 function isAllHolesBeaten() {
@@ -833,6 +854,8 @@ function computeVsTotals() {
 function resetVoyageLoot() {
   specialBalls = { curve: 'locked', cannon: 'locked', magic: 'locked', wing: 'locked', light: 'locked' };
   openedChestsByHole = {};
+  pendingPlayerShortcut = false;
+  holeStartedOnShortcut = false;
   armedBall = null;
   isInventoryOpen = false;
   pendingUnlockModal = null;
@@ -1434,6 +1457,10 @@ const physics = new GolfPhysics({
     }
   },
   onHoleSunk(info = {}) {
+    const viaShortcut = Boolean(info?.viaShortcut);
+    const activeCup =
+      viaShortcut && currentCourse.shortcutCup ? currentCourse.shortcutCup : currentCourse.cup;
+
     if (gameMode === 'vs') {
       vsPlayerDone = true;
       audio.setSlowMo(false);
@@ -1442,11 +1469,27 @@ const physics = new GolfPhysics({
       const underPar = strokesThisHole < currentCourse.par;
       audio.playHoleSunk(isHoleInOne, underPar);
       particles.emitConfetti(
-        new THREE.Vector3(currentCourse.cup.x, currentCourse.cup.y + 0.35, currentCourse.cup.z),
+        new THREE.Vector3(activeCup.x, (activeCup.y ?? 0) + 0.35, activeCup.z),
         isHoleInOne
       );
-      if (info?.wasKnocked) {
+      if (viaShortcut) {
+        pendingPlayerShortcut = true;
+        showToast("🌟 CAPTAIN'S SHORTCUT! Bonus Forward Tee on Next Deck!", 2500, 'gold');
+      } else if (info?.wasKnocked) {
         showToast(`${activeRealm.rivalIcon} ${getPirateTaunt('pirateSunkPlayer', null, activeRealmId)}`, 2400, 'info');
+      }
+      const exitCurve = currentDiorama?.triggerCupChute({ viaShortcut, overPar: false });
+      if (exitCurve) {
+        sinkChuteAnim = {
+          actor: 'player',
+          curve: exitCurve,
+          elapsed: 0,
+          duration: 1.05,
+          overPar: false,
+          viaShortcut,
+          lastRattleStep: -1,
+          splashed: false,
+        };
       }
       updateHud();
       checkVsBothSettled();
@@ -1460,13 +1503,47 @@ const physics = new GolfPhysics({
     slowMoVignette.classList.add('hidden');
 
     if (overPar) {
-      audio.playBellWrong();
+      pendingPlayerShortcut = false;
+      const scupperCurve = currentDiorama?.triggerCupChute({ viaShortcut: false, overPar: true });
+      if (scupperCurve) {
+        audio.playScupperSpit();
+        showToast('🏴‍☠️ Over Par! Diverter spat ye out the scupper!', 2300, 'danger');
+        sinkChuteAnim = {
+          actor: 'player',
+          curve: scupperCurve,
+          elapsed: 0,
+          duration: 1.15,
+          overPar: true,
+          viaShortcut: false,
+          lastRattleStep: -1,
+          splashed: false,
+        };
+      } else {
+        audio.playBellWrong();
+      }
     } else {
+      pendingPlayerShortcut = viaShortcut;
       audio.playHoleSunk(isHoleInOne, underPar);
       particles.emitConfetti(
-        new THREE.Vector3(currentCourse.cup.x, currentCourse.cup.y + 0.35, currentCourse.cup.z),
+        new THREE.Vector3(activeCup.x, (activeCup.y ?? 0) + 0.35, activeCup.z),
         isHoleInOne
       );
+      if (viaShortcut) {
+        showToast("🌟 CAPTAIN'S SHORTCUT! Bonus Forward Tee on Next Deck!", 2600, 'gold');
+      }
+      const exitCurve = currentDiorama?.triggerCupChute({ viaShortcut, overPar: false });
+      if (exitCurve) {
+        sinkChuteAnim = {
+          actor: 'player',
+          curve: exitCurve,
+          elapsed: 0,
+          duration: 1.16,
+          overPar: false,
+          viaShortcut,
+          lastRattleStep: -1,
+          splashed: false,
+        };
+      }
 
       // Record score, unlock next hole & save personal bests only when making par or better
       roundScores[currentHoleIdx] = strokesThisHole;
@@ -1486,7 +1563,9 @@ const physics = new GolfPhysics({
     }
     updateHud();
 
-    setTimeout(() => {
+    const modalDelay = sinkChuteAnim ? 1220 : 950;
+    clearTimeout(holeCompleteTimer);
+    holeCompleteTimer = setTimeout(() => {
       if (mode !== 'playing') return;
       if (pendingUnlockModal) {
         const unlocked = pendingUnlockModal;
@@ -1496,7 +1575,7 @@ const physics = new GolfPhysics({
       } else {
         showHoleComplete();
       }
-    }, 950);
+    }, modalDelay);
   },
 });
 
@@ -1645,17 +1724,36 @@ const piratePhysics = new GolfPhysics({
   },
   onHoleSunk(info = {}) {
     vsPirateDone = true;
+    const viaShortcut = Boolean(info?.viaShortcut);
+    const activeCup =
+      viaShortcut && currentCourse.shortcutCup ? currentCourse.shortcutCup : currentCourse.cup;
     audio.setSlowMo(false);
     slowMoVignette.classList.add('hidden');
     audio.playHoleSunk(vsPirateStrokesThisHole === 1, vsPirateStrokesThisHole < currentCourse.par);
     particles.emitConfetti(
-      new THREE.Vector3(currentCourse.cup.x, currentCourse.cup.y + 0.25, currentCourse.cup.z),
+      new THREE.Vector3(activeCup.x, (activeCup.y ?? 0) + 0.25, activeCup.z),
       false
     );
-    if (info?.wasKnocked) {
+    if (viaShortcut) {
+      pendingPirateShortcut = true;
+      showToast(`${activeRealm.rivalIcon} ${PIRATE_NAME} took the Captain's Shortcut!`, 2400, 'danger');
+    } else if (info?.wasKnocked) {
       showToast(`${activeRealm.rivalIcon} ${getPirateTaunt('playerSunkPirate', null, activeRealmId)}`, 2500, 'danger');
     } else if (vsPirateStrokesThisHole < currentCourse.par) {
       showToast(`${activeRealm.rivalIcon} ${getPirateTaunt('pirateBirdie', null, activeRealmId)}`, 2100, 'danger');
+    }
+    const exitCurve = currentDiorama?.triggerCupChute({ viaShortcut, overPar: false });
+    if (exitCurve) {
+      sinkChuteAnim = {
+        actor: 'pirate',
+        curve: exitCurve,
+        elapsed: 0,
+        duration: 1.05,
+        overPar: false,
+        viaShortcut,
+        lastRattleStep: -1,
+        splashed: false,
+      };
     }
     updateHud();
     checkVsBothSettled();
@@ -1850,6 +1948,7 @@ function executePirateShot(plan) {
 const swipe = new SwipeController(canvas, camera, scene, {
   onSwingStart() {
     holeIntroPan = null;
+    arrivalChuteAnim = null;
     audio.unlock();
     if (isInventoryOpen) {
       isInventoryOpen = false;
@@ -2018,6 +2117,7 @@ function computeRunningVsPar() {
 }
 
 function getMaxUnlockedHoleIdx() {
+  if (DEV_UNLOCK_ALL) return COURSES.length - 1;
   let maxIdx = Math.max(0, Math.min(COURSES.length - 1, Number(saveData.maxUnlockedHoleIdx) || 0));
   for (let i = 0; i < COURSES.length - 1; i++) {
     if (roundScores[i] !== null && roundScores[i] <= COURSES[i].par) {
@@ -2119,6 +2219,7 @@ function saveRoundProgress(holeIdxOverride = null) {
     armedBall: savedArmedBall,
     openedChestsByHole: serializeOpenedChests(),
     hasStartedPlaying,
+    pendingPlayerShortcut,
   };
   writeSave(saveData);
   updateTitleButtons();
@@ -2154,6 +2255,7 @@ function restoreRoundProgress() {
   armedBall = p.armedBall && isSpecialBallAvailable(p.armedBall) ? p.armedBall : null;
   swipe.ballMode = armedBall || 'standard';
   hasStartedPlaying = Boolean(p.hasStartedPlaying);
+  pendingPlayerShortcut = false;
   const savedIdx = Math.max(0, Math.min(COURSES.length - 1, Number(p.currentHoleIdx) || 0));
   currentHoleIdx = Math.min(savedIdx, getMaxUnlockedHoleIdx());
   return true;
@@ -2252,7 +2354,7 @@ function updateBestBanner() {
   }
 }
 
-function loadHole(index, instantCam = false, { isReplay = false } = {}) {
+function loadHole(index, instantCam = false, { isReplay = false, fromChute = false } = {}) {
   if (index !== currentHoleIdx) {
     consumeActiveSpecialBalls();
     if (gameMode === 'vs') {
@@ -2269,6 +2371,9 @@ function loadHole(index, instantCam = false, { isReplay = false } = {}) {
   piratePlan = null;
   piratePhaseTimer = 0;
   clearTimeout(vsHoleCompleteTimeout);
+  clearTimeout(holeCompleteTimer);
+  sinkChuteAnim = null;
+  arrivalChuteAnim = null;
   pendingUnlockModal = null;
   deferHoleCompleteForUnlock = false;
   lightBallTimeRemaining = 0;
@@ -2296,13 +2401,23 @@ function loadHole(index, instantCam = false, { isReplay = false } = {}) {
   currentDiorama = buildCourseDiorama(currentCourse, mats, openedChests);
   scene.add(currentDiorama.root);
 
-  physics.loadCourse(currentCourse, openedChests);
+  const usePlayerShortcut =
+    Boolean((fromChute && pendingPlayerShortcut) || (isReplay && holeStartedOnShortcut)) &&
+    Boolean(currentCourse.shortcutTee);
+  holeStartedOnShortcut = usePlayerShortcut;
+  if (!isReplay) {
+    pendingPlayerShortcut = false;
+  }
+
+  physics.loadCourse(currentCourse, openedChests, { useShortcutTee: usePlayerShortcut });
   ballTrailPts.length = 0;
   pirateTrailPts.length = 0;
 
   if (gameMode === 'vs') {
     const pirateChests = getPirateOpenedChestsForHole(currentCourse.id);
-    piratePhysics.loadCourse(currentCourse, pirateChests);
+    const usePirateShortcut = Boolean(fromChute && pendingPirateShortcut && currentCourse.shortcutTee);
+    pendingPirateShortcut = false;
+    piratePhysics.loadCourse(currentCourse, pirateChests, { useShortcutTee: usePirateShortcut });
     // Honors: whoever won previous hole tees off first (player on Hole 1 or tie)
     vsTurn = index === 0 ? 'player' : vsLastHoleWinner;
     if (vsTurn === 'player') {
@@ -2325,6 +2440,36 @@ function loadHole(index, instantCam = false, { isReplay = false } = {}) {
   }
 
   resetCameraToHole(currentCourse, instantCam);
+
+  // Overhead Arrival Chute Ball Drop when descending from the deck above!
+  if (
+    fromChute &&
+    mode === 'playing' &&
+    currentCourse.pirateShip &&
+    index > 0 &&
+    !currentCourse.weather?.lightningSpot
+  ) {
+    const activeActor = gameMode === 'vs' && vsTurn === 'pirate' ? 'pirate' : 'player';
+    const usedShortcut =
+      activeActor === 'pirate' ? Boolean(piratePhysics.useShortcutTee) : usePlayerShortcut;
+    const arrCurve = currentDiorama.getArrivalChuteCurve?.({ viaShortcut: usedShortcut });
+    if (arrCurve) {
+      arrivalChuteAnim = {
+        actor: activeActor,
+        curve: arrCurve,
+        elapsed: 0,
+        duration: 0.85,
+        viaShortcut: usedShortcut,
+        rattled: false,
+        bounced: false,
+      };
+      if (usedShortcut && activeActor === 'player') {
+        showToast("★ Dropped onto Captain's Forward Shortcut Tee!", 2200, 'gold');
+      } else if (currentCourse.pirateShip.deckLabel) {
+        showToast(`⚓ ${currentCourse.pirateShip.deckLabel}`, 1800, 'info');
+      }
+    }
+  }
 
   // Hole-specific camera pan-and-twist intro (e.g. Hole 13: overview -> twist to face east ramp)
   if (mode === 'playing' && currentCourse.cameraIntro) {
@@ -2479,7 +2624,7 @@ function closeVsModeModal() {
   updateBottomHint();
 }
 
-function startVsMode(holeIndex = 0, { showVsIntro = true } = {}) {
+function startVsMode(holeIndex = 0, { showVsIntro = true, fromChute = false } = {}) {
   const fromTitle = mode === 'title';
   gameMode = 'vs';
   if (holeIndex === 0 && showVsIntro) {
@@ -2518,7 +2663,7 @@ function startVsMode(holeIndex = 0, { showVsIntro = true } = {}) {
       isContinue: false,
     });
   }
-  loadHole(safeHoleIndex, false);
+  loadHole(safeHoleIndex, false, { fromChute });
   swipe.enabled = vsTurn === 'player' && vsPhase === 'playerAim';
 
   if (showVsIntro) {
@@ -2528,7 +2673,7 @@ function startVsMode(holeIndex = 0, { showVsIntro = true } = {}) {
 
 function startPlaying(
   holeIndex = 0,
-  { showParOrDie = false, allowLocked = false, isContinue = false, isReplay = false } = {}
+  { showParOrDie = false, allowLocked = false, isContinue = false, isReplay = false, fromChute = false } = {}
 ) {
   gameMode = 'solo';
   const safeHoleIndex = allowLocked
@@ -2564,7 +2709,7 @@ function startPlaying(
       isContinue,
     });
   }
-  loadHole(safeHoleIndex, false, { isReplay });
+  loadHole(safeHoleIndex, false, { isReplay, fromChute });
   saveRoundProgress(safeHoleIndex);
 
   if (showParOrDie || fromTitle) {
@@ -2625,6 +2770,9 @@ function returnToMainMenu() {
   lightningIntroTimer = 0;
   clearTimeout(lightningRestartTimer);
   clearTimeout(vsHoleCompleteTimeout);
+  clearTimeout(holeCompleteTimer);
+  sinkChuteAnim = null;
+  arrivalChuteAnim = null;
   pirateBallMesh.visible = false;
   pirateBeaconRing.visible = false;
   pirateBlobShadow.visible = false;
@@ -2696,7 +2844,11 @@ function showHoleComplete() {
     completeSubcopy.classList.remove('hidden');
 
     btnNextHole.classList.remove('hidden');
-    btnNextHole.textContent = isLast ? 'VIEW MATCH RESULT →' : 'NEXT HOLE →';
+    btnNextHole.textContent = isLast
+      ? 'VIEW MATCH RESULT →'
+      : currentCourse.pirateShip
+      ? `DROP TO DECK ${currentCourse.id + 1} →`
+      : 'NEXT HOLE →';
     btnReplayHole.classList.add('hidden');
     holeCompleteScreen.classList.remove('hidden');
     trackHoleCompleted({
@@ -2743,7 +2895,16 @@ function showHoleComplete() {
     completeVerdict.textContent = verdictText(strokesThisHole, currentCourse.par);
     completeSubcopy.classList.add('hidden');
     btnNextHole.classList.remove('hidden');
-    btnNextHole.textContent = isLast && allPlayed ? 'VIEW SCORECARD →' : isLast ? 'FINISH ROUND →' : 'NEXT HOLE →';
+    btnNextHole.textContent =
+      isLast && allPlayed
+        ? 'VIEW SCORECARD →'
+        : isLast
+        ? 'FINISH ROUND →'
+        : currentCourse.pirateShip
+        ? pendingPlayerShortcut
+          ? `★ SHORTCUT TO DECK ${currentCourse.id + 1} →`
+          : `DROP TO DECK ${currentCourse.id + 1} →`
+        : 'NEXT HOLE →';
     btnReplayHole.textContent = 'REPLAY';
     btnReplayHole.className = 'secondary-btn';
   }
@@ -3074,7 +3235,7 @@ document.getElementById('btn-reset-round').addEventListener('click', () => {
 btnNextHole.addEventListener('click', () => {
   if (gameMode === 'vs') {
     if (currentHoleIdx < COURSES.length - 1) {
-      startVsMode(currentHoleIdx + 1, { showVsIntro: false });
+      startVsMode(currentHoleIdx + 1, { showVsIntro: false, fromChute: true });
     } else {
       consumeActiveSpecialBalls();
       consumePirateActiveSpecialBalls();
@@ -3084,7 +3245,7 @@ btnNextHole.addEventListener('click', () => {
   }
   if (strokesThisHole > currentCourse.par) return;
   if (currentHoleIdx < COURSES.length - 1) {
-    startPlaying(currentHoleIdx + 1);
+    startPlaying(currentHoleIdx + 1, { fromChute: true });
   } else {
     consumeActiveSpecialBalls();
     showRoundComplete();
@@ -3723,6 +3884,68 @@ function animate(now) {
     pirateTrailLine.visible = false;
   }
 
+  // 2c. Live 3D Cutaway Exit Chute Spiral, "Par or Die" Scupper Spit & Overhead Arrival Chute Drop
+  let activeChuteFocusPos = null;
+  if (sinkChuteAnim && sinkChuteAnim.curve) {
+    sinkChuteAnim.elapsed += realDt;
+    const u = Math.min(1, sinkChuteAnim.elapsed / sinkChuteAnim.duration);
+    const eased = sinkChuteAnim.overPar ? u : u * u * (2.2 - 1.2 * u);
+    const pt = sinkChuteAnim.curve.getPointAt(Math.min(1, Math.max(0, eased)));
+    const targetMesh = sinkChuteAnim.actor === 'pirate' ? pirateBallMesh : ballMesh;
+    targetMesh.visible = true;
+    targetMesh.position.copy(pt);
+    targetMesh.rotation.x += realDt * 16;
+    targetMesh.rotation.z += realDt * 11;
+    if (sinkChuteAnim.actor === 'pirate') {
+      pirateBlobShadow.visible = false;
+      pirateBeaconRing.visible = false;
+    } else {
+      blobShadow.visible = false;
+    }
+
+    if (sinkChuteAnim.overPar) {
+      if (!sinkChuteAnim.splashed && u >= 0.44) {
+        sinkChuteAnim.splashed = true;
+        particles.emitPuzzleBurst(pt, '#ef4444');
+        shakeIntensity = Math.max(shakeIntensity, 0.16);
+      }
+    } else {
+      activeChuteFocusPos = pt;
+      const rattleStep = u >= 0.72 ? 2 : u >= 0.42 ? 1 : u >= 0.12 ? 0 : -1;
+      if (rattleStep > sinkChuteAnim.lastRattleStep) {
+        sinkChuteAnim.lastRattleStep = rattleStep;
+        audio.playTubeRattle(rattleStep);
+        particles.emitPuzzleBurst(pt, sinkChuteAnim.viaShortcut ? '#fde047' : '#38bdf8');
+      }
+    }
+    if (u >= 1) {
+      targetMesh.visible = false;
+      sinkChuteAnim = null;
+    }
+  } else if (arrivalChuteAnim && arrivalChuteAnim.curve) {
+    if (mode === 'playing' && !isPaused && !isParOrDieOpen && !isVsModalOpen && !isInstructionsOpen) {
+      arrivalChuteAnim.elapsed += realDt;
+    }
+    const u = Math.min(1, arrivalChuteAnim.elapsed / arrivalChuteAnim.duration);
+    const pt = arrivalChuteAnim.curve.getPointAt(u);
+    const targetMesh = arrivalChuteAnim.actor === 'pirate' ? pirateBallMesh : ballMesh;
+    targetMesh.visible = true;
+    targetMesh.position.copy(pt);
+    targetMesh.rotation.x += realDt * 14;
+    if (!arrivalChuteAnim.rattled && u >= 0.08) {
+      arrivalChuteAnim.rattled = true;
+      audio.playTubeRattle(0);
+    }
+    if (!arrivalChuteAnim.bounced && u >= 0.72) {
+      arrivalChuteAnim.bounced = true;
+      audio.playWallBounce(4.6, false);
+      particles.emitPuzzleBurst(pt, arrivalChuteAnim.viaShortcut ? '#fde047' : '#e2e8f0');
+    }
+    if (u >= 1) {
+      arrivalChuteAnim = null;
+    }
+  }
+
   // 3. Animate diorama (water, boost chevrons, windmill/gates/turnstile, falling wreckage, flag), clouds & weather
   currentDiorama?.update(physics.courseTime, realTime, physics.pos, realDt);
   currentDiorama?.syncPirates(physics.pirates, realTime, realDt);
@@ -3784,7 +4007,7 @@ function animate(now) {
   const camFocusPhys = gameMode === 'vs' && vsTurn === 'pirate' ? piratePhysics : physics;
   if (mode === 'title') {
     camState.targetYaw = realTime * 0.22;
-    camState.targetPitch = 0.62;
+    camState.targetPitch = currentCourse?.pirateShip ? 0.24 : 0.62;
     camState.targetDistance = 14.5 * portraitDistanceScale();
     camState.targetLook.set(0, 0.2, 0);
   } else if (lightningIntroTimer > LIGHTNING_INTRO_RETURN_TIME && currentCourse.weather?.lightningSpot) {
@@ -3838,6 +4061,12 @@ function animate(now) {
         holeIntroPan = null;
       }
     }
+  } else if (activeChuteFocusPos) {
+    // Peer smoothly down into the cutaway ship chute as the ball spirals to the deck below!
+    camState.targetLook.lerp(
+      new THREE.Vector3(activeChuteFocusPos.x, activeChuteFocusPos.y + 0.65, activeChuteFocusPos.z),
+      Math.min(1, realDt * 6.5)
+    );
   } else if (camFocusPhys.isSlowMo) {
     // Dramatic low-angle zoom between ball and cup!
     camState.targetLook.set(
@@ -3894,6 +4123,14 @@ function animate(now) {
     camState.currentLook.y + Math.sin(camState.pitch) * camState.distance + sy,
     camState.currentLook.z + Math.cos(camState.yaw) * horiz
   );
+  if (currentCourse?.pirateShip && mode === 'playing') {
+    const rollAngle = currentCourse.shipSwell
+      ? evalShipSwell(currentCourse, camFocusPhys.courseTime).angleRad * 0.95
+      : Math.sin(realTime * 0.72) * 0.0065;
+    camera.up.set(Math.sin(rollAngle), Math.cos(rollAngle), 0);
+  } else {
+    camera.up.set(0, 1, 0);
+  }
   camera.lookAt(camState.currentLook);
 
   renderer.render(scene, camera);
@@ -3913,8 +4150,11 @@ window.__fingerGolf = {
     strokes: strokesThisHole,
     ballState: physics.state,
     ballPos: { x: physics.pos.x, y: physics.pos.y, z: physics.pos.z },
-    teePos: currentCourse.tee,
+    teePos: physics.activeTee || currentCourse.tee,
+    useShortcutTee: Boolean(physics.useShortcutTee),
+    pirateShip: currentCourse.pirateShip || null,
     cupPos: currentCourse.cup,
+    shortcutCupPos: currentCourse.shortcutCup || null,
     cupRevealed: physics.cupRevealed,
     cupSealed: physics.cupSealed,
     ballElement: physics.ballElement,
