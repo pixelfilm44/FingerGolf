@@ -347,99 +347,306 @@ export function createSandTextures() {
   return { map, bumpMap };
 }
 
-/** Weathered pirate fort timber & stone wall texture */
-export function createWallTexture() {
-  const size = 256;
-  const canvas = document.createElement('canvas');
-  canvas.width = size;
-  canvas.height = size;
-  const ctx = canvas.getContext('2d');
+/**
+ * High-detail procedural sawn timber & planked woodgrain diffuse + 3D bump-map generator.
+ * Produces seamless multi-plank boards with cathedral growth rings, fiber-bending knots,
+ * stretched longitudinal oak/mahogany vessel pores, chamfered caulked seams, and trunnel pegs.
+ */
+export function createRichWoodTextures({
+  size = 512,
+  seed = 314,
+  planks = 6,
+  vertical = true,
+  hasJoints = true,
+  hasPegs = true,
+  baseRGB = [148, 96, 56],
+  darkGrainRGB = [72, 40, 20],
+  highlightRGB = [188, 130, 80],
+  seamAlpha = 0.72,
+  ringStrength = 0.58,
+} = {}) {
+  const diffCanvas = document.createElement('canvas');
+  diffCanvas.width = size;
+  diffCanvas.height = size;
+  const dCtx = diffCanvas.getContext('2d');
 
-  // Warm sun-bleached ship timber / fort beam base
-  ctx.fillStyle = '#9c6b43';
-  ctx.fillRect(0, 0, size, size);
+  const bumpCanvas = document.createElement('canvas');
+  bumpCanvas.width = size;
+  bumpCanvas.height = size;
+  const bCtx = bumpCanvas.getContext('2d');
 
-  const rng = createRng(777);
-  // Horizontal wood grain planks
-  for (let y = 0; y < size; y += 2) {
-    const shade = (rng() - 0.5) * 18;
-    ctx.fillStyle = shade > 0 ? `rgba(255,225,180,${shade / 110})` : `rgba(55,28,12,${-shade / 100})`;
-    ctx.fillRect(0, y, size, 2);
+  const dImg = dCtx.createImageData(size, size);
+  const bImg = bCtx.createImageData(size, size);
+  const rng = createRng(seed);
+
+  const plankW = size / planks;
+  const plankDefs = [];
+  for (let p = 0; p < planks; p++) {
+    const knotCount = rng() > 0.3 ? 1 : 2;
+    const knots = [];
+    for (let k = 0; k < knotCount; k++) {
+      knots.push({
+        across: (0.22 + rng() * 0.56) * plankW,
+        along: (0.14 + rng() * 0.72) * size,
+        r: 7 + rng() * 9,
+        pull: (rng() > 0.5 ? 1 : -1) * (1.6 + rng() * 1.6),
+      });
+    }
+    plankDefs.push({
+      tone: (rng() - 0.5) * 26,
+      warmth: (rng() - 0.5) * 14,
+      freq: 0.24 + rng() * 0.2,
+      centerOff: (rng() - 0.45) * plankW * 0.55,
+      phaseA: rng() * Math.PI * 2,
+      phaseB: rng() * Math.PI * 2,
+      joint: Math.floor(((p * 0.37 + 0.19 + rng() * 0.12) % 1) * size),
+      knots,
+    });
   }
 
-  // Horizontal plank seams
-  ctx.strokeStyle = 'rgba(48, 26, 12, 0.45)';
-  ctx.lineWidth = 3;
-  for (let i = 1; i < 4; i++) {
-    const y = (i * size) / 4;
-    ctx.beginPath();
-    ctx.moveTo(0, y);
-    ctx.lineTo(size, y);
-    ctx.stroke();
+  // Stretched 16:1 longitudinal wood pore table (seamless along grain)
+  const bands = 32; // 512 / 16 = 32 longitudinal bands
+  const poreTable = new Float32Array(size * bands);
+  for (let i = 0; i < poreTable.length; i++) {
+    poreTable[i] = rng() - 0.5;
   }
 
-  // Iron nail studs & vertical joints
-  for (let i = 0; i < 4; i++) {
-    const x = (i * size) / 4;
-    ctx.strokeStyle = 'rgba(42, 24, 12, 0.32)';
-    ctx.lineWidth = 2;
-    ctx.beginPath();
-    ctx.moveTo(x, 0);
-    ctx.lineTo(x, size);
-    ctx.stroke();
+  const twoPiOverSize = (Math.PI * 2) / size;
 
-    ctx.fillStyle = '#3b3733';
-    for (let r = 0; r < 4; r++) {
-      const ny = (r + 0.5) * (size / 4);
-      ctx.beginPath();
-      ctx.arc(x + 10, ny, 3.2, 0, Math.PI * 2);
-      ctx.fill();
+  for (let y = 0; y < size; y++) {
+    for (let x = 0; x < size; x++) {
+      const across = vertical ? x : y;
+      const along = vertical ? y : x;
+
+      const pIdx = Math.min(planks - 1, Math.floor(across / plankW));
+      const pd = plankDefs[pIdx];
+      const localAcross = across - pIdx * plankW;
+      const edgeDist = Math.min(localAcross, plankW - localAcross);
+      const alongRad = along * twoPiOverSize;
+
+      // Fiber-parting wood knots
+      let knotPull = 0;
+      let knotDark = 0;
+      for (let k = 0; k < pd.knots.length; k++) {
+        const kn = pd.knots[k];
+        const da = localAcross - kn.across;
+        let dl = along - kn.along;
+        if (dl > size * 0.5) dl -= size;
+        if (dl < -size * 0.5) dl += size;
+        const distSq = da * da + dl * dl * 0.42;
+        knotPull += (kn.pull * da) / (6 + distSq * 0.035);
+        const rSq = kn.r * kn.r;
+        if (distSq < rSq) {
+          const u = Math.sqrt(distSq) / kn.r;
+          const rings = 0.5 + 0.5 * Math.cos(u * Math.PI * 3.5);
+          knotDark = Math.max(knotDark, (1 - u) * (0.65 + 0.35 * rings));
+        }
+      }
+
+      // Cathedral / heartwood growth rings
+      const acrossCentered = localAcross - plankW * 0.5 - pd.centerOff;
+      const wave =
+        Math.sin(alongRad * 2 + pd.phaseA) * 2.3 +
+        Math.sin(alongRad * 5 + pd.phaseB) * 0.85 +
+        Math.cos(alongRad * 9 + pd.phaseA * 0.7) * 0.35;
+      const ringArg = Math.abs(acrossCentered) * pd.freq + wave + knotPull;
+      const latewood = Math.pow(0.5 + 0.5 * Math.sin(ringArg), 1.75);
+      const fineGrain = 0.5 + 0.5 * Math.sin(across * 1.35 + wave * 1.7 + knotPull * 1.4);
+
+      // Interpolated stretched longitudinal vessel pores
+      const bandF = (along / size) * bands;
+      const b0 = Math.floor(bandF) % bands;
+      const b1 = (b0 + 1) % bands;
+      const bf = bandF - Math.floor(bandF);
+      const acIdx = across % size;
+      const pore =
+        poreTable[acIdx * bands + b0] * (1 - bf) + poreTable[acIdx * bands + b1] * bf;
+
+      // Blend base timber, highlight earlywood, and dark latewood growth rings
+      const grainMix = latewood * ringStrength + fineGrain * 0.22;
+      const hiMix = Math.max(0, 1 - latewood * 1.35) * 0.38;
+
+      let r =
+        baseRGB[0] * (1 - grainMix - hiMix) +
+        darkGrainRGB[0] * grainMix +
+        highlightRGB[0] * hiMix +
+        pd.tone +
+        pd.warmth * 0.5 +
+        pore * 26;
+      let g =
+        baseRGB[1] * (1 - grainMix - hiMix) +
+        darkGrainRGB[1] * grainMix +
+        highlightRGB[1] * hiMix +
+        pd.tone * 0.78 +
+        pore * 20;
+      let b =
+        baseRGB[2] * (1 - grainMix - hiMix) +
+        darkGrainRGB[2] * grainMix +
+        highlightRGB[2] * hiMix +
+        pd.tone * 0.55 -
+        pd.warmth * 0.25 +
+        pore * 15;
+
+      let bumpH = 148 - latewood * 48 - fineGrain * 16 + pore * 38;
+
+      // Darken & recess knot heart
+      if (knotDark > 0) {
+        const kd = knotDark * 0.72;
+        r = r * (1 - kd) + darkGrainRGB[0] * 0.55 * kd;
+        g = g * (1 - kd) + darkGrainRGB[1] * 0.5 * kd;
+        b = b * (1 - kd) + darkGrainRGB[2] * 0.45 * kd;
+        bumpH -= knotDark * 42;
+      }
+
+      // Plank longitudinal beveled edge & caulked seam
+      if (edgeDist < 2.2) {
+        const s = (1 - edgeDist / 2.2) * seamAlpha;
+        r *= 1 - s * 0.82;
+        g *= 1 - s * 0.85;
+        b *= 1 - s * 0.86;
+        bumpH = 22 + edgeDist * 32;
+      } else if (edgeDist < 5.5) {
+        const bevel = (5.5 - edgeDist) / 3.3;
+        const isSunSide = localAcross < 6;
+        const delta = isSunSide ? bevel * 16 : -bevel * 11;
+        r += delta;
+        g += delta * 0.82;
+        b += delta * 0.65;
+        bumpH += isSunSide ? bevel * 24 : -bevel * 16;
+      }
+
+      // Staggered cross-plank butt joints & trunnel pegs
+      if (hasJoints) {
+        let jd = Math.abs(along - pd.joint);
+        if (jd > size * 0.5) jd = size - jd;
+        if (jd < 1.8) {
+          const js = (1 - jd / 1.8) * seamAlpha * 0.92;
+          r *= 1 - js * 0.8;
+          g *= 1 - js * 0.83;
+          b *= 1 - js * 0.85;
+          bumpH = 26;
+        } else if (jd < 4.2) {
+          const jb = (4.2 - jd) / 2.4;
+          r += jb * 10;
+          g += jb * 8;
+          b += jb * 5;
+          bumpH += jb * 14;
+        } else if (hasPegs && jd > 8 && jd < 17) {
+          const pegOff1 = localAcross - plankW * 0.23;
+          const pegOff2 = localAcross - plankW * 0.77;
+          const pjl = jd - 12.5;
+          const pdSq = Math.min(pegOff1 * pegOff1, pegOff2 * pegOff2) + pjl * pjl;
+          if (pdSq < 9.5) {
+            const rim = pdSq > 5.2 ? 0.62 : 0.25;
+            r *= 1 - rim * 0.55;
+            g *= 1 - rim * 0.58;
+            b *= 1 - rim * 0.6;
+            bumpH = pdSq > 5.2 ? 68 : 168;
+          }
+        }
+      }
+
+      const idx = (y * size + x) * 4;
+      dImg.data[idx] = Math.min(255, Math.max(0, r));
+      dImg.data[idx + 1] = Math.min(255, Math.max(0, g));
+      dImg.data[idx + 2] = Math.min(255, Math.max(0, b));
+      dImg.data[idx + 3] = 255;
+
+      const bh = Math.min(255, Math.max(0, bumpH));
+      bImg.data[idx] = bh;
+      bImg.data[idx + 1] = bh;
+      bImg.data[idx + 2] = bh;
+      bImg.data[idx + 3] = 255;
     }
   }
 
-  const tex = new THREE.CanvasTexture(canvas);
-  tex.colorSpace = THREE.SRGBColorSpace;
-  tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
-  return tex;
+  dCtx.putImageData(dImg, 0, 0);
+  bCtx.putImageData(bImg, 0, 0);
+
+  const map = new THREE.CanvasTexture(diffCanvas);
+  map.colorSpace = THREE.SRGBColorSpace;
+  map.wrapS = map.wrapT = THREE.RepeatWrapping;
+  map.anisotropy = 8;
+
+  const bumpMap = new THREE.CanvasTexture(bumpCanvas);
+  bumpMap.wrapS = bumpMap.wrapT = THREE.RepeatWrapping;
+  bumpMap.anisotropy = 4;
+
+  return { map, bumpMap };
+}
+
+function cloneWoodTexWithRepeat(texPair, rx, ry) {
+  const map = texPair.map.clone();
+  map.wrapS = map.wrapT = THREE.RepeatWrapping;
+  map.repeat.set(rx, ry);
+  map.colorSpace = THREE.SRGBColorSpace;
+  map.needsUpdate = true;
+
+  const bumpMap = texPair.bumpMap.clone();
+  bumpMap.wrapS = bumpMap.wrapT = THREE.RepeatWrapping;
+  bumpMap.repeat.set(rx, ry);
+  bumpMap.needsUpdate = true;
+
+  return { map, bumpMap };
+}
+
+let _sharedPropWoodMat = null;
+function getSharedPropWoodMat() {
+  if (!_sharedPropWoodMat) {
+    const t = createRichWoodTextures({
+      size: 256,
+      seed: 929,
+      planks: 4,
+      vertical: false,
+      hasJoints: true,
+      hasPegs: false,
+      baseRGB: [116, 68, 38],
+      darkGrainRGB: [52, 26, 12],
+      highlightRGB: [158, 98, 56],
+      ringStrength: 0.62,
+    });
+    _sharedPropWoodMat = new THREE.MeshStandardMaterial({
+      map: t.map,
+      bumpMap: t.bumpMap,
+      bumpScale: 0.055,
+      roughness: 0.68,
+      metalness: 0.06,
+    });
+  }
+  return _sharedPropWoodMat;
+}
+
+/** Weathered pirate fort timber & stone wall texture */
+export function createWallTexture() {
+  return createRichWoodTextures({
+    size: 256,
+    seed: 777,
+    planks: 4,
+    vertical: false,
+    hasJoints: true,
+    hasPegs: true,
+    baseRGB: [154, 104, 63],
+    darkGrainRGB: [78, 44, 22],
+    highlightRGB: [194, 140, 88],
+    ringStrength: 0.56,
+  });
 }
 
 
 /** Weathered teak ship deck plank texture */
 export function createDeckTexture() {
-  const size = 256;
-  const canvas = document.createElement('canvas');
-  canvas.width = size;
-  canvas.height = size;
-  const ctx = canvas.getContext('2d');
-
-  ctx.fillStyle = '#bd814c';
-  ctx.fillRect(0, 0, size, size);
-
-  const rng = createRng(314);
-  const planks = 6;
-  const pw = size / planks;
-  for (let i = 0; i < planks; i++) {
-    const tone = (rng() - 0.5) * 20;
-    ctx.fillStyle = tone > 0 ? `rgba(255,230,190,${tone / 140})` : `rgba(60,30,10,${-tone / 140})`;
-    ctx.fillRect(i * pw, 0, pw, size);
-
-    ctx.strokeStyle = 'rgba(65, 36, 16, 0.42)';
-    ctx.lineWidth = 2;
-    ctx.beginPath();
-    ctx.moveTo(i * pw, 0);
-    ctx.lineTo(i * pw, size);
-    ctx.stroke();
-  }
-
-  for (let y = 0; y < size; y += 3) {
-    ctx.fillStyle = rng() > 0.5 ? 'rgba(255,230,195,0.05)' : 'rgba(55,28,10,0.06)';
-    ctx.fillRect(0, y, size, 2);
-  }
-
-  const tex = new THREE.CanvasTexture(canvas);
-  tex.colorSpace = THREE.SRGBColorSpace;
-  tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
-  return tex;
+  return createRichWoodTextures({
+    size: 512,
+    seed: 314,
+    planks: 6,
+    vertical: true,
+    hasJoints: true,
+    hasPegs: true,
+    baseRGB: [184, 126, 72],
+    darkGrainRGB: [104, 62, 30],
+    highlightRGB: [220, 164, 104],
+    ringStrength: 0.54,
+  });
 }
 
 
@@ -1078,8 +1285,92 @@ export function createMaterialLibrary() {
   const shipFastTex = createShipRumSlickTexture();
   const shipRopeTrap = createShipRopeTrapTextures();
   const sand = createSandTextures();
-  const wallTex = createWallTexture();
-  const deckTex = createDeckTexture();
+  const wallWood = createWallTexture();
+  const deckWood = createDeckTexture();
+  const darkOakWood = createRichWoodTextures({
+    size: 512,
+    seed: 519,
+    planks: 5,
+    vertical: false,
+    hasJoints: true,
+    hasPegs: true,
+    baseRGB: [106, 63, 36],
+    darkGrainRGB: [48, 25, 12],
+    highlightRGB: [144, 90, 53],
+    ringStrength: 0.62,
+  });
+  const hullDarkWood = createRichWoodTextures({
+    size: 512,
+    seed: 613,
+    planks: 7,
+    vertical: true,
+    hasJoints: true,
+    hasPegs: true,
+    baseRGB: [68, 43, 28],
+    darkGrainRGB: [27, 15, 9],
+    highlightRGB: [100, 66, 43],
+    ringStrength: 0.66,
+  });
+  const hullMidWood = createRichWoodTextures({
+    size: 512,
+    seed: 647,
+    planks: 7,
+    vertical: true,
+    hasJoints: true,
+    hasPegs: true,
+    baseRGB: [102, 66, 41],
+    darkGrainRGB: [46, 26, 14],
+    highlightRGB: [142, 96, 60],
+    ringStrength: 0.62,
+  });
+  const mahoganyWood = createRichWoodTextures({
+    size: 512,
+    seed: 701,
+    planks: 6,
+    vertical: true,
+    hasJoints: false,
+    hasPegs: false,
+    baseRGB: [98, 46, 28],
+    darkGrainRGB: [44, 17, 10],
+    highlightRGB: [140, 70, 42],
+    seamAlpha: 0.58,
+    ringStrength: 0.64,
+  });
+  const walnutWood = createRichWoodTextures({
+    size: 512,
+    seed: 739,
+    planks: 6,
+    vertical: true,
+    hasJoints: false,
+    hasPegs: false,
+    baseRGB: [72, 39, 24],
+    darkGrainRGB: [30, 14, 8],
+    highlightRGB: [108, 62, 38],
+    seamAlpha: 0.62,
+    ringStrength: 0.66,
+  });
+  const parlorOakTex = createRichWoodTextures({
+    size: 512,
+    seed: 811,
+    planks: 7,
+    vertical: false,
+    hasJoints: true,
+    hasPegs: true,
+    baseRGB: [98, 58, 34],
+    darkGrainRGB: [44, 22, 11],
+    highlightRGB: [138, 86, 50],
+    seamAlpha: 0.82,
+    ringStrength: 0.68,
+  });
+  parlorOakTex.map.repeat.set(22, 22);
+  parlorOakTex.bumpMap.repeat.set(22, 22);
+
+  // World-space UV variants (~1 tile per 3.8 world units) for Three.js ExtrudeGeometry hulls & clock cases
+  const hullDarkExtTex = cloneWoodTexWithRepeat(hullDarkWood, 0.26, 0.26);
+  const hullMidExtTex = cloneWoodTexWithRepeat(hullMidWood, 0.26, 0.26);
+  const mahoganyExtTex = cloneWoodTexWithRepeat(mahoganyWood, 0.26, 0.26);
+  const walnutExtTex = cloneWoodTexWithRepeat(walnutWood, 0.26, 0.26);
+  const deckExtTex = cloneWoodTexWithRepeat(deckWood, 0.28, 0.28);
   const boostTex = createBoostTexture();
   const ballTex = createGolfBallTextures();
   const shadowTex = createSoftShadowTexture();
@@ -1135,8 +1426,10 @@ export function createMaterialLibrary() {
       metalness: 0.04,
     }),
     wall: new THREE.MeshStandardMaterial({
-      map: wallTex,
-      roughness: 0.62,
+      map: wallWood.map,
+      bumpMap: wallWood.bumpMap,
+      bumpScale: 0.055,
+      roughness: 0.64,
       metalness: 0.05,
     }),
     wallCap: new THREE.MeshStandardMaterial({
@@ -1145,13 +1438,87 @@ export function createMaterialLibrary() {
       metalness: 0.14,
     }),
     wood: new THREE.MeshStandardMaterial({
-      map: deckTex,
+      map: deckWood.map,
+      bumpMap: deckWood.bumpMap,
+      bumpScale: 0.06,
       roughness: 0.7,
       metalness: 0.04,
     }),
+    deckWoodExtrude: new THREE.MeshStandardMaterial({
+      map: deckExtTex.map,
+      bumpMap: deckExtTex.bumpMap,
+      bumpScale: 0.065,
+      roughness: 0.74,
+      metalness: 0.04,
+    }),
     darkWood: new THREE.MeshStandardMaterial({
-      color: '#5c361d',
-      roughness: 0.78,
+      map: darkOakWood.map,
+      bumpMap: darkOakWood.bumpMap,
+      bumpScale: 0.065,
+      roughness: 0.74,
+      metalness: 0.06,
+    }),
+    hullDark: new THREE.MeshStandardMaterial({
+      map: hullDarkWood.map,
+      bumpMap: hullDarkWood.bumpMap,
+      bumpScale: 0.075,
+      roughness: 0.8,
+      metalness: 0.06,
+    }),
+    hullDarkExtrude: new THREE.MeshStandardMaterial({
+      map: hullDarkExtTex.map,
+      bumpMap: hullDarkExtTex.bumpMap,
+      bumpScale: 0.08,
+      roughness: 0.8,
+      metalness: 0.06,
+    }),
+    hullMid: new THREE.MeshStandardMaterial({
+      map: hullMidWood.map,
+      bumpMap: hullMidWood.bumpMap,
+      bumpScale: 0.075,
+      roughness: 0.76,
+      metalness: 0.06,
+    }),
+    hullMidExtrude: new THREE.MeshStandardMaterial({
+      map: hullMidExtTex.map,
+      bumpMap: hullMidExtTex.bumpMap,
+      bumpScale: 0.08,
+      roughness: 0.76,
+      metalness: 0.06,
+    }),
+    mahogany: new THREE.MeshStandardMaterial({
+      map: mahoganyWood.map,
+      bumpMap: mahoganyWood.bumpMap,
+      bumpScale: 0.06,
+      roughness: 0.58,
+      metalness: 0.1,
+    }),
+    mahoganyExtrude: new THREE.MeshStandardMaterial({
+      map: mahoganyExtTex.map,
+      bumpMap: mahoganyExtTex.bumpMap,
+      bumpScale: 0.065,
+      roughness: 0.58,
+      metalness: 0.1,
+    }),
+    walnutDark: new THREE.MeshStandardMaterial({
+      map: walnutWood.map,
+      bumpMap: walnutWood.bumpMap,
+      bumpScale: 0.065,
+      roughness: 0.68,
+      metalness: 0.08,
+    }),
+    walnutDarkExtrude: new THREE.MeshStandardMaterial({
+      map: walnutExtTex.map,
+      bumpMap: walnutExtTex.bumpMap,
+      bumpScale: 0.07,
+      roughness: 0.68,
+      metalness: 0.08,
+    }),
+    parlorOakFloor: new THREE.MeshStandardMaterial({
+      map: parlorOakTex.map,
+      bumpMap: parlorOakTex.bumpMap,
+      bumpScale: 0.085,
+      roughness: 0.72,
       metalness: 0.06,
     }),
     iron: new THREE.MeshStandardMaterial({
@@ -1197,7 +1564,9 @@ export function createMaterialLibrary() {
       metalness: 0.58,
     }),
     movingGate: new THREE.MeshStandardMaterial({
-      color: '#703d22',
+      map: darkOakWood.map,
+      bumpMap: darkOakWood.bumpMap,
+      bumpScale: 0.06,
       roughness: 0.58,
       metalness: 0.12,
     }),
@@ -2616,7 +2985,7 @@ export function createStylizedRock(scale = 1, seed = 1) {
 /** Overflowing Pirate Treasure Chest brimming with gleaming gold doubloons */
 export function createTreasureChest(scale = 1, rotY = 0) {
   const group = new THREE.Group();
-  const woodMat = new THREE.MeshStandardMaterial({ color: '#6b3a1c', roughness: 0.72 });
+  const woodMat = getSharedPropWoodMat();
   const goldMat = new THREE.MeshStandardMaterial({
     color: '#ffd447',
     emissive: '#c97e00',
@@ -2700,7 +3069,7 @@ export function createLootChest(itemType = 'curve', rotY = 0) {
   const group = new THREE.Group();
   const isEmpty = itemType === 'empty';
 
-  const woodMat = new THREE.MeshStandardMaterial({ color: '#5c2e14', roughness: 0.62 });
+  const woodMat = getSharedPropWoodMat();
   const darkInsideMat = new THREE.MeshStandardMaterial({ color: '#24140a', roughness: 0.92 });
   const goldMat = new THREE.MeshStandardMaterial({
     color: '#ffd859',
@@ -2906,7 +3275,7 @@ export function createPirateCannon(scale = 1, rotY = 0) {
   const group = new THREE.Group();
   const ironMat = new THREE.MeshStandardMaterial({ color: '#2b3036', roughness: 0.42, metalness: 0.72 });
   const brassMat = new THREE.MeshStandardMaterial({ color: '#e6b84c', roughness: 0.3, metalness: 0.7 });
-  const woodMat = new THREE.MeshStandardMaterial({ color: '#784421', roughness: 0.76 });
+  const woodMat = getSharedPropWoodMat();
 
   // Wooden wheeled carriage
   const carriage = new THREE.Mesh(new THREE.BoxGeometry(0.54, 0.28, 0.84), woodMat);
@@ -3036,7 +3405,7 @@ export function createSkullRock(scale = 1, rotY = 0) {
 /** Tilted Shipwreck Mast with crow's nest and billowing tattered sail */
 export function createShipwreckMast(scale = 1, rotY = 0) {
   const group = new THREE.Group();
-  const woodMat = new THREE.MeshStandardMaterial({ color: '#6b4022', roughness: 0.82 });
+  const woodMat = getSharedPropWoodMat();
   const sailMat = new THREE.MeshStandardMaterial({
     color: '#f5ead6',
     roughness: 0.72,
@@ -3107,7 +3476,7 @@ export function createShipwreckMast(scale = 1, rotY = 0) {
 /** Flaming Pirate Brazier / Tiki Torch */
 export function createPirateTorch(scale = 1) {
   const group = new THREE.Group();
-  const woodMat = new THREE.MeshStandardMaterial({ color: '#61381c', roughness: 0.82 });
+  const woodMat = getSharedPropWoodMat();
   const ironMat = new THREE.MeshStandardMaterial({ color: '#2b3036', roughness: 0.45, metalness: 0.65 });
   const flameOuterMat = new THREE.MeshStandardMaterial({
     color: '#ff7b29',

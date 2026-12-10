@@ -790,8 +790,14 @@ export function buildBilgeGeyser(v, mats) {
 /** Build miniature perspective-scaled Pirate Galleon + Ocean far below the High Rigging holes (Holes 1–3)! */
 function buildDistantLowerGalleon(mats) {
   const group = new THREE.Group();
-  const hullDark = new THREE.MeshStandardMaterial({ color: '#2b1b12', roughness: 0.85, flatShading: true });
-  const deckWood = new THREE.MeshStandardMaterial({ color: '#8f5d34', roughness: 0.8 });
+  const hullDark =
+    mats.hullDark ||
+    new THREE.MeshStandardMaterial({ color: '#2b1b12', roughness: 0.82 });
+  const hullDarkExtrude = mats.hullDarkExtrude || hullDark;
+  const deckWood =
+    mats.deckWoodExtrude ||
+    mats.wood ||
+    new THREE.MeshStandardMaterial({ color: '#8f5d34', roughness: 0.8 });
   const sailMat = new THREE.MeshStandardMaterial({
     color: '#e2dacb',
     roughness: 0.72,
@@ -827,7 +833,7 @@ function buildDistantLowerGalleon(mats) {
 
   const hullGeo = new THREE.ExtrudeGeometry(hullShape, { depth: 2.2, bevelEnabled: false });
   hullGeo.rotateX(-Math.PI / 2);
-  const hullMesh = new THREE.Mesh(hullGeo, hullDark);
+  const hullMesh = new THREE.Mesh(hullGeo, hullDarkExtrude);
   ship.add(hullMesh);
 
   const deckGeo = new THREE.ExtrudeGeometry(hullShape, { depth: 0.15, bevelEnabled: false });
@@ -897,9 +903,15 @@ export function buildPirateShipEnvironment(course, mats) {
   const animTentacles = [];
   let billowingSails = [];
 
-  const hullDark = new THREE.MeshStandardMaterial({ color: '#2b1b13', roughness: 0.86, flatShading: true });
-  const hullMid = new THREE.MeshStandardMaterial({ color: '#452c1e', roughness: 0.8, flatShading: true });
-  const mahogany = new THREE.MeshStandardMaterial({ color: '#4a2118', roughness: 0.68, metalness: 0.1 });
+  const hullDark =
+    mats.hullDark ||
+    new THREE.MeshStandardMaterial({ color: '#2b1b13', roughness: 0.82 });
+  const hullMid =
+    mats.hullMid ||
+    new THREE.MeshStandardMaterial({ color: '#452c1e', roughness: 0.78 });
+  const mahogany =
+    mats.mahogany ||
+    new THREE.MeshStandardMaterial({ color: '#4a2118', roughness: 0.62, metalness: 0.1 });
   const ropeMat = new THREE.MeshStandardMaterial({ color: '#c49a62', roughness: 0.9 });
   const sailMat = new THREE.MeshStandardMaterial({ color: '#f3e5c8', roughness: 0.65, side: THREE.DoubleSide });
   const ironMat = mats.castIron || mats.iron;
@@ -1109,6 +1121,12 @@ export function buildPirateShipEnvironment(course, mats) {
   }
 
   const chassisMat = zone === 'cabins' ? mahogany : zone === 'bilge' ? hullDark : hullMid;
+  const chassisExtrudeMat =
+    zone === 'cabins'
+      ? mats.mahoganyExtrude || mahogany
+      : zone === 'bilge'
+      ? mats.hullDarkExtrude || hullDark
+      : mats.hullMidExtrude || hullMid;
   const hullDepth = zone === 'weatherDeck' ? 2.35 : 1.35;
   const hullGeo = new THREE.ExtrudeGeometry(hullShape, {
     depth: hullDepth,
@@ -1119,7 +1137,7 @@ export function buildPirateShipEnvironment(course, mats) {
   });
   hullGeo.rotateX(-Math.PI / 2);
   hullGeo.translate(cx, baseY - hullDepth + 0.04, cz);
-  const hullMesh = new THREE.Mesh(hullGeo, chassisMat);
+  const hullMesh = new THREE.Mesh(hullGeo, chassisExtrudeMat);
   hullMesh.receiveShadow = true;
   hullMesh.castShadow = true;
   group.add(hullMesh);

@@ -1071,8 +1071,13 @@ function buildPendulum(m, mats, isSteampunk = false) {
 /** Build sculpted open-cutaway Haunted Ghost Galleon Hull framing Hole 18 */
 function buildHauntedShipHull(mats) {
   const group = new THREE.Group();
-  const hullDark = new THREE.MeshStandardMaterial({ color: '#2b1d16', roughness: 0.86, flatShading: true });
-  const hullMid = new THREE.MeshStandardMaterial({ color: '#3f2a1e', roughness: 0.82, flatShading: true });
+  const hullDark =
+    mats.hullDark ||
+    new THREE.MeshStandardMaterial({ color: '#2b1d16', roughness: 0.82 });
+  const hullDarkExtrude = mats.hullDarkExtrude || hullDark;
+  const hullMid =
+    mats.hullMid ||
+    new THREE.MeshStandardMaterial({ color: '#3f2a1e', roughness: 0.78 });
   const ghostGlow = new THREE.MeshStandardMaterial({
     color: '#5eead4',
     emissive: '#14b8a6',
@@ -1102,7 +1107,7 @@ function buildHauntedShipHull(mats) {
   });
   hullGeo.rotateX(-Math.PI / 2);
   hullGeo.translate(0, -1.78, 0);
-  const hullMesh = new THREE.Mesh(hullGeo, hullDark);
+  const hullMesh = new THREE.Mesh(hullGeo, hullDarkExtrude);
   hullMesh.receiveShadow = true;
   hullMesh.castShadow = true;
   group.add(hullMesh);
@@ -1207,7 +1212,9 @@ function buildGrandClockStructure(course, mats) {
   const lanterns = [];
   const belfryBells = [];
 
-  const mahogany = new THREE.MeshStandardMaterial({ color: '#3b1f14', roughness: 0.72, metalness: 0.14 });
+  const mahogany =
+    mats.mahogany ||
+    new THREE.MeshStandardMaterial({ color: '#3b1f14', roughness: 0.62, metalness: 0.12 });
   const darkBronze = new THREE.MeshStandardMaterial({ color: '#2b241d', roughness: 0.52, metalness: 0.68 });
   const warmGlow = new THREE.MeshStandardMaterial({
     color: '#fef08a',

@@ -131,11 +131,16 @@ const hintText = document.getElementById('hint-text');
 
 const titleScreen = document.getElementById('title-screen');
 const btnContinue = document.getElementById('btn-continue');
+const btnContinueLabel = document.getElementById('btn-continue-label');
 const btnPlay = document.getElementById('btn-play');
+const btnPlayLabel = document.getElementById('btn-play-label');
+const btnPlayIconLead = document.getElementById('btn-play-icon-lead');
+const btnPlayIconTrail = document.getElementById('btn-play-icon-trail');
 const btnVsMode = document.getElementById('btn-vs-mode');
 const vsModeBtnTitle = document.getElementById('vs-mode-btn-title');
 const vsModeBtnSub = document.getElementById('vs-mode-btn-sub');
 const bestScoreBanner = document.getElementById('best-score-banner');
+const bestScoreText = document.getElementById('best-score-text');
 const holeCompleteScreen = document.getElementById('hole-complete');
 const holeCompleteCard = document.getElementById('hole-complete-card');
 const completeKicker = document.getElementById('complete-kicker');
@@ -2494,14 +2499,42 @@ function updateTitleButtons() {
   const p = saveData.inProgress;
   if (p && Array.isArray(p.roundScores)) {
     const holeNum = Math.max(1, Math.min(COURSES.length, (Number(p.currentHoleIdx) || 0) + 1));
-    btnContinue.textContent = `CONTINUE · HOLE ${holeNum}`;
+    if (btnContinueLabel) {
+      btnContinueLabel.textContent = `CONTINUE · HOLE ${holeNum}`;
+    } else {
+      btnContinue.textContent = `CONTINUE · HOLE ${holeNum}`;
+    }
     btnContinue.classList.remove('hidden');
-    btnPlay.textContent = 'NEW ROUND';
-    btnPlay.className = 'secondary-btn';
+    if (btnPlayLabel) {
+      btnPlayLabel.textContent = 'NEW ROUND';
+    } else {
+      btnPlay.textContent = 'NEW ROUND';
+    }
+    btnPlay.className = 'secondary-btn nav-action-btn';
+    if (btnPlayIconLead) {
+      btnPlayIconLead.textContent = activeRealmId === 'steampunk' ? 'schedule' : 'sailing';
+      btnPlayIconLead.classList.add('icon-emerald');
+    }
+    if (btnPlayIconTrail) {
+      btnPlayIconTrail.textContent = 'chevron_right';
+      btnPlayIconTrail.classList.add('icon-brass');
+    }
   } else {
     btnContinue.classList.add('hidden');
-    btnPlay.textContent = 'PLAY 18 HOLES';
-    btnPlay.className = 'primary-btn';
+    if (btnPlayLabel) {
+      btnPlayLabel.textContent = 'PLAY 18 HOLES';
+    } else {
+      btnPlay.textContent = 'PLAY 18 HOLES';
+    }
+    btnPlay.className = 'primary-btn nav-action-btn';
+    if (btnPlayIconLead) {
+      btnPlayIconLead.textContent = 'play_arrow';
+      btnPlayIconLead.classList.remove('icon-emerald');
+    }
+    if (btnPlayIconTrail) {
+      btnPlayIconTrail.textContent = 'arrow_forward';
+      btnPlayIconTrail.classList.remove('icon-brass');
+    }
   }
 
   if (btnVsMode) {
@@ -2522,7 +2555,12 @@ function updateTitleButtons() {
 function updateBestBanner() {
   if (saveData.bestRound !== null) {
     const diff = saveData.bestRound - TOTAL_PAR;
-    bestScoreBanner.textContent = `Personal Best (${activeRealm.name}): ${saveData.bestRound} (${formatVsPar(diff)})`;
+    const label = `Personal Best (${activeRealm.name}): ${saveData.bestRound} (${formatVsPar(diff)})`;
+    if (bestScoreText) {
+      bestScoreText.textContent = label;
+    } else {
+      bestScoreBanner.textContent = label;
+    }
     bestScoreBanner.classList.remove('hidden');
   } else {
     bestScoreBanner.classList.add('hidden');

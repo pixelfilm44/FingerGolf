@@ -781,7 +781,7 @@ export function buildCuckooHammerMover(m, mats) {
   const dirZ = m.dirZ ?? 0;
   const angle = Math.atan2(dirX, dirZ);
 
-  const walnutMat = new THREE.MeshStandardMaterial({ color: '#3b1f14', roughness: 0.72 });
+  const walnutMat = mats.walnutDark || new THREE.MeshStandardMaterial({ color: '#3b1f14', roughness: 0.72 });
   const brassMat = mats.brass || mats.gold;
   const goldMat = mats.gold;
   const copperMat = mats.copper || brassMat;
@@ -1202,57 +1202,55 @@ export function buildClockworkAutomaton(variant = 0) {
 function buildParlorFloorBelow(dropY, showLowerClockBody, mats) {
   const group = new THREE.Group();
 
-  // Giant warm oak parlor floorboards stretching beneath the Grandfather Clock
-  const parlorCanvas = document.createElement('canvas');
-  parlorCanvas.width = 256;
-  parlorCanvas.height = 256;
-  const ctx = parlorCanvas.getContext('2d');
-  ctx.fillStyle = '#3a2216';
-  ctx.fillRect(0, 0, 256, 256);
-  for (let i = 0; i < 8; i++) {
-    const y = i * 32;
-    ctx.fillStyle = i % 2 === 0 ? '#44281a' : '#351e13';
-    ctx.fillRect(0, y + 1, 256, 30);
-    ctx.fillStyle = '#1f110a';
-    ctx.fillRect(0, y, 256, 2);
-  }
-  const plankTex = new THREE.CanvasTexture(parlorCanvas);
-  plankTex.wrapS = THREE.RepeatWrapping;
-  plankTex.wrapT = THREE.RepeatWrapping;
-  plankTex.repeat.set(18, 18);
+  // Giant warm quarter-sawn oak parlor floorboards stretching beneath the Grandfather Clock
+  const floorMat =
+    mats.parlorOakFloor ||
+    new THREE.MeshStandardMaterial({ color: '#58341f', roughness: 0.74, metalness: 0.06 });
 
-  const floorMesh = new THREE.Mesh(
-    new THREE.PlaneGeometry(220, 220),
-    new THREE.MeshStandardMaterial({ map: plankTex, roughness: 0.78, metalness: 0.06 })
-  );
+  const floorMesh = new THREE.Mesh(new THREE.PlaneGeometry(220, 220), floorMat);
   floorMesh.rotation.x = -Math.PI / 2;
   floorMesh.position.y = dropY;
   floorMesh.receiveShadow = true;
   group.add(floorMesh);
 
-  // Ornate burgundy & gold Victorian woven parlor rug directly beneath the Grandfather Clock footprint!
+  // Ornate burgundy & gold Victorian woven parlor rug framing the Grandfather Clock feet (sized so rich oak floorboards show around it!)
   const rugGroup = new THREE.Group();
   rugGroup.position.set(0, dropY + 0.03, 0);
   const outerRug = new THREE.Mesh(
-    new THREE.PlaneGeometry(34, 44),
-    new THREE.MeshStandardMaterial({ color: '#7f1d1d', roughness: 0.9 })
+    new THREE.PlaneGeometry(23, 31),
+    new THREE.MeshStandardMaterial({ color: '#6b1818', roughness: 0.92 })
   );
   outerRug.rotation.x = -Math.PI / 2;
+  outerRug.receiveShadow = true;
   rugGroup.add(outerRug);
 
-  const goldBorder = new THREE.Mesh(
-    new THREE.RingGeometry(11.5, 12.4, 32),
-    new THREE.MeshStandardMaterial({ color: '#d97706', roughness: 0.82 })
-  );
+  const rugTrimMat = new THREE.MeshStandardMaterial({ color: '#c88a1e', roughness: 0.78 });
+  for (const [rw, rd, ry] of [
+    [21.6, 29.6, 0.008],
+    [20.4, 28.4, 0.014],
+  ]) {
+    const innerMat =
+      ry > 0.01
+        ? new THREE.MeshStandardMaterial({ color: '#581316', roughness: 0.92 })
+        : rugTrimMat;
+    const layer = new THREE.Mesh(new THREE.PlaneGeometry(rw, rd), innerMat);
+    layer.rotation.x = -Math.PI / 2;
+    layer.position.y = ry;
+    layer.receiveShadow = true;
+    rugGroup.add(layer);
+  }
+
+  const goldBorder = new THREE.Mesh(new THREE.RingGeometry(8.2, 8.9, 32), rugTrimMat);
   goldBorder.rotation.x = -Math.PI / 2;
-  goldBorder.position.y = 0.015;
+  goldBorder.position.y = 0.02;
   rugGroup.add(goldBorder);
   group.add(rugGroup);
 
   // For Zone 6 (Belfry & Finial Crown, +57m..+64m), render the perspective-scaled Grandfather Clock Hood & Waist below!
   let distantHands = null;
   if (showLowerClockBody) {
-    const mahogany = new THREE.MeshStandardMaterial({ color: '#3b1f14', roughness: 0.72 });
+    const mahogany =
+      mats.mahogany || new THREE.MeshStandardMaterial({ color: '#3b1f14', roughness: 0.72 });
     const brassMat = mats.brass || mats.gold;
     const clockBody = new THREE.Group();
     clockBody.position.set(0, dropY, -1.0);
@@ -1318,8 +1316,14 @@ export function buildGrandfatherClockEnvironment(course, mats) {
   let moonPhaseDisc = null;
   let distantHands = null;
 
-  const walnutDark = new THREE.MeshStandardMaterial({ color: '#2b150d', roughness: 0.78, metalness: 0.08 });
-  const mahogany = new THREE.MeshStandardMaterial({ color: '#432216', roughness: 0.68, metalness: 0.12 });
+  const walnutDark =
+    mats.walnutDark ||
+    new THREE.MeshStandardMaterial({ color: '#2b150d', roughness: 0.78, metalness: 0.08 });
+  const walnutDarkExtrude = mats.walnutDarkExtrude || walnutDark;
+  const mahogany =
+    mats.mahogany ||
+    new THREE.MeshStandardMaterial({ color: '#432216', roughness: 0.68, metalness: 0.12 });
+  const mahoganyExtrude = mats.mahoganyExtrude || mahogany;
   const brassPlateMat = new THREE.MeshStandardMaterial({ color: '#8c6628', roughness: 0.42, metalness: 0.74 });
   const brassMat = mats.brass || mats.gold;
   const goldMat = mats.gold;
@@ -1429,7 +1433,12 @@ export function buildGrandfatherClockEnvironment(course, mats) {
     }
 
     const deckDepth = zone === 'plinth' ? 1.85 : 1.25;
-    const deckMat = zone === 'movement' ? brassPlateMat : zone === 'plinth' ? walnutDark : mahogany;
+    const deckMat =
+      zone === 'movement'
+        ? brassPlateMat
+        : zone === 'plinth'
+        ? walnutDarkExtrude
+        : mahoganyExtrude;
     const caseGeo = new THREE.ExtrudeGeometry(caseShape, {
       depth: deckDepth,
       bevelEnabled: true,
