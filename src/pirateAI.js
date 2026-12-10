@@ -131,15 +131,19 @@ function pickPrimaryTarget(course, piratePhysics) {
   }
 
   // 2. If cup is sealed or closed puzzle gates exist, target nearest relevant unactivated node
+  //    (preferring nodes on the ball's current elevation tier for multi-level courses!)
   const hasClosedGate =
     course.puzzleGates &&
     course.puzzleGates.some((g) => !piratePhysics.openGates.has(g.id));
   if ((piratePhysics.cupSealed || hasClosedGate) && course.puzzleNodes && course.puzzleNodes.length > 0) {
-    // Check bells in order first
+    const curY = piratePhysics.pos.y - 0.19;
+    const isSameTier = (n) => Math.abs((n.y ?? 0) - curY) < 0.85;
+
+    // Check bells in order on the current tier first
     let nextBell = null;
     for (let i = 0; i < course.puzzleNodes.length; i++) {
       const n = course.puzzleNodes[i];
-      if (n.kind === 'bell' && !piratePhysics.activatedNodes.has(i)) {
+      if (n.kind === 'bell' && !piratePhysics.activatedNodes.has(i) && isSameTier(n)) {
         if (!nextBell || (n.order ?? 99) < (nextBell.order ?? 99)) {
           nextBell = { x: n.x, z: n.z, order: n.order ?? 99, kind: 'puzzle' };
         }
@@ -147,21 +151,34 @@ function pickPrimaryTarget(course, piratePhysics) {
     }
     if (nextBell) return nextBell;
 
-    let best = null;
-    let bestD = Infinity;
+    let bestTier = null;
+    let bestTierD = Infinity;
+    let bestAny = null;
+    let bestAnyD = Infinity;
     for (let i = 0; i < course.puzzleNodes.length; i++) {
       const n = course.puzzleNodes[i];
       if (n.kind === 'crystalSwitch') continue;
-      if (piratePhysics.activatedNodes.has(i)) continue;
+      if (n.kind === 'clockWheel') {
+        // Only target a clock wheel if at least one of its gates is currently closed
+        const opensClosed = (n.toggleGateIds || []).some((gid) => !piratePhysics.openGates.has(gid));
+        if (!opensClosed) continue;
+      } else if (piratePhysics.activatedNodes.has(i)) {
+        continue;
+      }
       // Skip unlit braziers unless we have fire element, prefer already-lit fire source
       if (n.kind === 'brazier' && !n.lit && piratePhysics.ballElement !== 'fire') continue;
       const d = Math.hypot(n.x - px, n.z - pz);
-      if (d < bestD) {
-        bestD = d;
-        best = { x: n.x, z: n.z, kind: 'puzzle' };
+      if (isSameTier(n) && d < bestTierD) {
+        bestTierD = d;
+        bestTier = { x: n.x, z: n.z, kind: 'puzzle' };
+      }
+      if (d < bestAnyD) {
+        bestAnyD = d;
+        bestAny = { x: n.x, z: n.z, kind: 'puzzle' };
       }
     }
-    if (best) return best;
+    if (bestTier) return bestTier;
+    if (bestAny) return bestAny;
   }
 
   // 3. Default: the cup!

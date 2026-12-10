@@ -20,6 +20,7 @@ import {
   createGiantClockGear,
   createCopperPipeArch,
   createClockTower,
+  createClockFaceDialTexture,
 } from './proceduralArt.js';
 import { evalMoverState, evalSteamVentState } from './physics.js';
 import { buildPuzzleVisuals } from './puzzleVisuals.js';
@@ -507,39 +508,62 @@ function buildSteamVent(v, mats) {
   return { group, def: v, warnMat, rings };
 }
 
-/** Build paired pneumatic brass intake & exhaust tubes */
+/** Build paired pneumatic brass intake & exhaust tubes (supports gated & hidden tunnels + conduit pipes) */
 function buildPneumaticTube(tb, mats) {
   const group = new THREE.Group();
   const color = tb.color || '#38bdf8';
+  const isHidden = Boolean(tb.hidden);
   const ringMat = new THREE.MeshStandardMaterial({
     color,
     emissive: color,
-    emissiveIntensity: 0.95,
+    emissiveIntensity: isHidden ? 0.15 : 0.95,
     roughness: 0.18,
     metalness: 0.35,
+    transparent: isHidden,
+    opacity: isHidden ? 0.25 : 1.0,
   });
 
-  // Intake funnel (sucks ball in)
+  // Intake funnel (sucks ball in) — hidden tunnels disguise themselves as flush dark-iron medallions until exposed!
   const inGroup = new THREE.Group();
-  const inBase = new THREE.Mesh(new THREE.CylinderGeometry(0.46, 0.56, 0.28, 16), mats.brass);
-  inBase.position.y = 0.14;
-  inBase.castShadow = true;
+  const inBase = new THREE.Mesh(
+    new THREE.CylinderGeometry(0.46, 0.56, isHidden ? 0.08 : 0.28, 16),
+    isHidden ? mats.castIron : mats.brass
+  );
+  inBase.position.y = isHidden ? 0.04 : 0.14;
+  inBase.castShadow = !isHidden;
   inGroup.add(inBase);
 
   const inHollow = new THREE.Mesh(new THREE.CircleGeometry(0.38, 16), mats.cupInner);
   inHollow.rotation.x = -Math.PI / 2;
-  inHollow.position.y = 0.285;
+  inHollow.position.y = isHidden ? 0.085 : 0.285;
   inGroup.add(inHollow);
 
-  const inCollar = new THREE.Mesh(new THREE.TorusGeometry(0.48, 0.065, 8, 18), ringMat);
+  const inCollar = new THREE.Mesh(new THREE.TorusGeometry(0.46, isHidden ? 0.04 : 0.065, 8, 18), ringMat);
   inCollar.rotation.x = Math.PI / 2;
-  inCollar.position.y = 0.28;
+  inCollar.position.y = isHidden ? 0.085 : 0.28;
   inGroup.add(inCollar);
 
   const inSpinRing = new THREE.Mesh(new THREE.TorusGeometry(0.32, 0.035, 6, 14), ringMat);
   inSpinRing.rotation.x = Math.PI / 2;
-  inSpinRing.position.y = 0.34;
+  inSpinRing.position.y = isHidden ? 0.14 : 0.34;
   inGroup.add(inSpinRing);
+
+  // Optional locked brass iris hatch lid when requiresGateId is set
+  let hatchLid = null;
+  if (tb.requiresGateId) {
+    hatchLid = new THREE.Group();
+    const disc = new THREE.Mesh(new THREE.CylinderGeometry(0.43, 0.44, 0.07, 12), mats.castIron);
+    disc.position.y = isHidden ? 0.1 : 0.3;
+    hatchLid.add(disc);
+    const crossA = new THREE.Mesh(new THREE.BoxGeometry(0.76, 0.09, 0.09), mats.brass);
+    crossA.position.y = isHidden ? 0.11 : 0.31;
+    hatchLid.add(crossA);
+    const crossB = new THREE.Mesh(new THREE.BoxGeometry(0.09, 0.09, 0.76), mats.brass);
+    crossB.position.y = isHidden ? 0.11 : 0.31;
+    hatchLid.add(crossB);
+    inGroup.add(hatchLid);
+  }
+
   inGroup.position.set(tb.inX, tb.inY, tb.inZ);
   group.add(inGroup);
 
@@ -548,26 +572,57 @@ function buildPneumaticTube(tb, mats) {
   const [ox, oz] = tb.outDir || [0, -1];
   const outAngle = Math.atan2(ox, oz);
 
-  const outBase = new THREE.Mesh(new THREE.CylinderGeometry(0.42, 0.52, 0.45, 14), mats.copper);
+  const outBase = new THREE.Mesh(new THREE.CylinderGeometry(0.4, 0.5, 0.44, 14), mats.copper);
   outBase.position.y = 0.22;
   outBase.castShadow = true;
   outGroup.add(outBase);
 
-  const nozzle = new THREE.Mesh(new THREE.CylinderGeometry(0.32, 0.36, 0.65, 14), mats.brass);
+  const nozzle = new THREE.Mesh(new THREE.CylinderGeometry(0.3, 0.35, 0.62, 14), mats.brass);
   nozzle.rotation.x = Math.PI / 2;
-  nozzle.position.set(0, 0.32, 0.32);
+  nozzle.position.set(0, 0.31, 0.31);
   nozzle.castShadow = true;
   outGroup.add(nozzle);
 
-  const outCollar = new THREE.Mesh(new THREE.TorusGeometry(0.35, 0.06, 8, 16), ringMat);
-  outCollar.position.set(0, 0.32, 0.64);
+  const outCollar = new THREE.Mesh(new THREE.TorusGeometry(0.34, 0.055, 8, 16), ringMat);
+  outCollar.position.set(0, 0.31, 0.62);
   outGroup.add(outCollar);
 
   outGroup.position.set(tb.outX, tb.outY, tb.outZ);
   outGroup.rotation.y = outAngle;
   group.add(outGroup);
 
-  return { group, inSpinRing };
+  // Optional glowing holographic aether path arc for hidden tunnels (revealed by Light Ball!)
+  // or physical curved copper conduit pipe if tb.showPipe is set!
+  let hiddenArcMat = null;
+  let hiddenArcMesh = null;
+  if (isHidden || tb.showPipe) {
+    const pStart = new THREE.Vector3(tb.inX, tb.inY + 0.16, tb.inZ);
+    const pEnd = new THREE.Vector3(tb.outX, tb.outY + 0.25, tb.outZ);
+    const mid = pStart.clone().lerp(pEnd, 0.5);
+    mid.y = isHidden ? Math.min(tb.inY, tb.outY) + (tb.arcY ?? 1.4) : Math.max(tb.inY, tb.outY) + (tb.arcY ?? 0.9);
+    if (tb.arcX !== undefined) mid.x = tb.arcX;
+    if (tb.arcZ !== undefined) mid.z = tb.arcZ;
+    const curve = new THREE.QuadraticBezierCurve3(pStart, mid, pEnd);
+    if (tb.showPipe) {
+      const pipeGeo = new THREE.TubeGeometry(curve, 24, 0.22, 10, false);
+      const pipeMesh = new THREE.Mesh(pipeGeo, mats.copper);
+      pipeMesh.castShadow = true;
+      group.add(pipeMesh);
+    } else {
+      const arcGeo = new THREE.TubeGeometry(curve, 26, 0.075, 8, false);
+      hiddenArcMat = new THREE.MeshBasicMaterial({
+        color,
+        transparent: true,
+        opacity: 0,
+        depthWrite: false,
+      });
+      hiddenArcMesh = new THREE.Mesh(arcGeo, hiddenArcMat);
+      hiddenArcMesh.visible = false;
+      group.add(hiddenArcMesh);
+    }
+  }
+
+  return { group, def: tb, inSpinRing, ringMat, hatchLid, isHidden, hiddenArcMat, hiddenArcMesh };
 }
 
 /** Build bouncy Pirate Powder Keg / Rum Barrel bumper with glowing brass hoops */
@@ -708,8 +763,8 @@ function buildWindmill(m, mats) {
   return { root, hub };
 }
 
-/** Build Swinging Ship's Anchor / Cannonball Pendulum on a weathered timber gallows frame */
-function buildPendulum(m, mats) {
+/** Build Swinging Ship's Anchor / Cannonball Pendulum OR Steampunk Brass Grand Clock Pendulum */
+function buildPendulum(m, mats, isSteampunk = false) {
   const root = new THREE.Group();
   root.position.set(m.x, m.y, m.z);
 
@@ -723,59 +778,77 @@ function buildPendulum(m, mats) {
   const frame = new THREE.Group();
   if (axis === 'z') frame.rotation.y = Math.PI / 2;
 
-  // Twin timber support posts on outside edges of swing
+  const postMat = isSteampunk ? mats.castIron : mats.darkWood;
+  const trimMat = isSteampunk ? mats.brass : mats.iron;
+
+  // Twin support posts on outside edges of swing
   for (const sx of [-span, span]) {
-    const post = new THREE.Mesh(new THREE.BoxGeometry(0.24, pivotH + 0.25, 0.24), mats.darkWood);
+    const post = new THREE.Mesh(new THREE.BoxGeometry(0.24, pivotH + 0.25, 0.24), postMat);
     post.position.set(sx, (pivotH + 0.25) * 0.5, 0);
     post.castShadow = true;
     post.receiveShadow = true;
     frame.add(post);
 
-    const ironBand = new THREE.Mesh(new THREE.BoxGeometry(0.28, 0.14, 0.28), mats.iron);
+    const ironBand = new THREE.Mesh(new THREE.BoxGeometry(0.3, 0.16, 0.3), trimMat);
     ironBand.position.set(sx, pivotH - 0.12, 0);
     frame.add(ironBand);
   }
 
   // Overhead crossbeam
-  const beam = new THREE.Mesh(new THREE.BoxGeometry(span * 2 + 0.6, 0.24, 0.28), mats.darkWood);
+  const beam = new THREE.Mesh(new THREE.BoxGeometry(span * 2 + 0.6, 0.24, 0.28), postMat);
   beam.position.set(0, pivotH + 0.08, 0);
   beam.castShadow = true;
   frame.add(beam);
 
   // Brass axle ring at pivot
-  const pivotCap = new THREE.Mesh(new THREE.CylinderGeometry(0.14, 0.14, 0.36, 12), mats.gold);
+  const pivotCap = new THREE.Mesh(new THREE.CylinderGeometry(0.16, 0.16, 0.38, 14), mats.brass || mats.gold);
   pivotCap.rotation.x = Math.PI / 2;
   pivotCap.position.set(0, pivotH, 0);
   frame.add(pivotCap);
 
-  // Swinging arm + heavy iron pirate anchor/wrecking-ball bob
+  // Swinging arm + bob
   const swingGroup = new THREE.Group();
   swingGroup.position.set(0, pivotH, 0);
 
-  // Chain / iron rod
-  const rod = new THREE.Mesh(new THREE.CylinderGeometry(0.045, 0.045, armLen, 8), mats.iron);
+  const rod = new THREE.Mesh(
+    new THREE.CylinderGeometry(0.05, 0.05, armLen, 8),
+    isSteampunk ? mats.brass : mats.iron
+  );
   rod.position.y = -armLen * 0.5;
   rod.castShadow = true;
   swingGroup.add(rod);
 
-  // Heavy black iron cannonball-anchor bob with gold pirate band & flukes
   const bobGroup = new THREE.Group();
   bobGroup.position.y = -armLen;
 
-  const sphere = new THREE.Mesh(new THREE.SphereGeometry(bobR * 0.88, 16, 14), mats.iron);
-  sphere.castShadow = true;
-  bobGroup.add(sphere);
+  if (isSteampunk) {
+    // Gleaming lenticular Victorian brass clock pendulum disc!
+    const disc = new THREE.Mesh(new THREE.CylinderGeometry(bobR * 1.04, bobR * 1.04, bobR * 0.42, 22), mats.brass);
+    disc.rotation.x = Math.PI / 2;
+    disc.castShadow = true;
+    bobGroup.add(disc);
 
-  const goldBand = new THREE.Mesh(new THREE.TorusGeometry(bobR * 0.86, 0.055, 8, 20), mats.gold);
-  goldBand.rotation.x = Math.PI / 2;
-  bobGroup.add(goldBand);
+    const rim = new THREE.Mesh(new THREE.TorusGeometry(bobR * 0.96, 0.06, 8, 22), mats.gold);
+    bobGroup.add(rim);
 
-  // Anchor flukes flaring out on the sides of the bob
-  const flukeArc = new THREE.Mesh(new THREE.TorusGeometry(bobR * 0.92, 0.065, 7, 14, Math.PI), mats.iron);
-  flukeArc.rotation.z = Math.PI;
-  flukeArc.position.y = 0.08;
-  flukeArc.castShadow = true;
-  bobGroup.add(flukeArc);
+    const boss = new THREE.Mesh(new THREE.SphereGeometry(bobR * 0.42, 12, 10), mats.copper);
+    boss.scale.set(1, 1, 0.65);
+    bobGroup.add(boss);
+  } else {
+    const sphere = new THREE.Mesh(new THREE.SphereGeometry(bobR * 0.88, 16, 14), mats.iron);
+    sphere.castShadow = true;
+    bobGroup.add(sphere);
+
+    const goldBand = new THREE.Mesh(new THREE.TorusGeometry(bobR * 0.86, 0.055, 8, 20), mats.gold);
+    goldBand.rotation.x = Math.PI / 2;
+    bobGroup.add(goldBand);
+
+    const flukeArc = new THREE.Mesh(new THREE.TorusGeometry(bobR * 0.92, 0.065, 7, 14, Math.PI), mats.iron);
+    flukeArc.rotation.z = Math.PI;
+    flukeArc.position.y = 0.08;
+    flukeArc.castShadow = true;
+    bobGroup.add(flukeArc);
+  }
 
   swingGroup.add(bobGroup);
   frame.add(swingGroup);
@@ -916,6 +989,305 @@ function buildHauntedShipHull(mats) {
   return { group, lanterns };
 }
 
+/** Build Monumental 4-Level Open-Cutaway Victorian Grand Clocktower Chassis for Steampunk Hole 18 */
+function buildGrandClockStructure(course, mats) {
+  const group = new THREE.Group();
+  const animGears = [];
+  const lanterns = [];
+  const belfryBells = [];
+
+  const mahogany = new THREE.MeshStandardMaterial({ color: '#3b1f14', roughness: 0.72, metalness: 0.14 });
+  const darkBronze = new THREE.MeshStandardMaterial({ color: '#2b241d', roughness: 0.52, metalness: 0.68 });
+  const warmGlow = new THREE.MeshStandardMaterial({
+    color: '#fef08a',
+    emissive: '#f59e0b',
+    emissiveIntensity: 1.55,
+    roughness: 0.15,
+  });
+  const aetherTeal = new THREE.MeshStandardMaterial({
+    color: '#5eead4',
+    emissive: '#0d9488',
+    emissiveIntensity: 1.15,
+    roughness: 0.2,
+  });
+
+  // Helper to construct a decorative toothed brass cogwheel in any orientation
+  const makeGearMesh = (radius, thickness, teeth, mat, hubMat) => {
+    const g = new THREE.Group();
+    const rim = new THREE.Mesh(new THREE.TorusGeometry(radius * 0.86, thickness * 0.55, 8, 24), mat);
+    rim.rotation.x = Math.PI / 2;
+    g.add(rim);
+    const hub = new THREE.Mesh(new THREE.CylinderGeometry(radius * 0.25, radius * 0.28, thickness * 1.25, 14), hubMat);
+    g.add(hub);
+    for (let i = 0; i < 6; i++) {
+      const a = (i / 6) * Math.PI * 2;
+      const spoke = new THREE.Mesh(new THREE.BoxGeometry(radius * 0.12, thickness * 0.72, radius * 1.66), mat);
+      spoke.rotation.y = a;
+      g.add(spoke);
+    }
+    for (let i = 0; i < teeth; i++) {
+      const a = (i / teeth) * Math.PI * 2;
+      const tooth = new THREE.Mesh(new THREE.BoxGeometry(radius * 0.15, thickness * 0.9, radius * 0.24), mat);
+      tooth.position.set(Math.sin(a) * radius * 0.98, 0, Math.cos(a) * radius * 0.98);
+      tooth.rotation.y = a;
+      g.add(tooth);
+    }
+    return g;
+  };
+
+  // ---- 1. STEPPED MAHOGANY & CAST-IRON GRAND CLOCK CHASSIS UNDER ALL 4 LEVELS ----
+  // Level 1 Pendulum Vault base plinth (z: 8.8..18.6, y = 0)
+  const lvl1Base = new THREE.Mesh(new THREE.BoxGeometry(11.6, 2.2, 10.2), mahogany);
+  lvl1Base.position.set(0, -1.44, 13.7);
+  lvl1Base.castShadow = true;
+  lvl1Base.receiveShadow = true;
+  group.add(lvl1Base);
+
+  const lvl1Trim = new THREE.Mesh(new THREE.BoxGeometry(11.9, 0.22, 10.5), mats.brass);
+  lvl1Trim.position.set(0, -0.36, 13.7);
+  group.add(lvl1Trim);
+
+  // Under-chasm structural brass girder frame & sump floor (holds the submerged spinning gears!)
+  const sumpFloor = new THREE.Mesh(new THREE.BoxGeometry(14.2, 0.9, 34.0), darkBronze);
+  sumpFloor.position.set(0, -1.4, -2.5);
+  sumpFloor.receiveShadow = true;
+  group.add(sumpFloor);
+
+  // Exposed horizontal submerged gears gleaming beneath the Level 1->2 & Level 2->3 chasms!
+  const submergedSpecs = [
+    { x: -1.6, y: -0.68, z: 7.5, r: 1.9, omega: 0.55 },
+    { x: 1.9, y: -0.68, z: 7.2, r: 1.65, omega: -0.64 },
+    { x: -2.4, y: -0.68, z: -5.0, r: 2.0, omega: 0.48 },
+    { x: 2.3, y: -0.68, z: -5.2, r: 1.85, omega: -0.52 },
+  ];
+  for (const sp of submergedSpecs) {
+    const g = makeGearMesh(sp.r, 0.22, 14, mats.brass, mats.copper);
+    g.position.set(sp.x, sp.y, sp.z);
+    group.add(g);
+    animGears.push({ mesh: g, axis: 'y', omega: sp.omega });
+  }
+
+  // Level 2 Escapement Mezzanine mahogany & iron chassis (z: -3.2..6.2, y = 1.6)
+  const lvl2Base = new THREE.Mesh(new THREE.BoxGeometry(13.2, 2.6, 9.5), mahogany);
+  lvl2Base.position.set(0, -0.04, 1.5);
+  lvl2Base.castShadow = true;
+  lvl2Base.receiveShadow = true;
+  group.add(lvl2Base);
+
+  const lvl2Trim = new THREE.Mesh(new THREE.BoxGeometry(13.5, 0.22, 9.8), mats.brass);
+  lvl2Trim.position.set(0, 1.25, 1.5);
+  group.add(lvl2Trim);
+
+  // Level 3 Great Clock Face octagonal drum housing (center = (0, -12.2), y = 3.2)
+  const drumGeo = new THREE.CylinderGeometry(5.85, 6.2, 3.8, 8);
+  drumGeo.rotateY(Math.PI / 8);
+  const lvl3Drum = new THREE.Mesh(drumGeo, mahogany);
+  lvl3Drum.position.set(0, 0.96, -12.2);
+  lvl3Drum.castShadow = true;
+  lvl3Drum.receiveShadow = true;
+  group.add(lvl3Drum);
+
+  const bezelRingGeo = new THREE.CylinderGeometry(5.98, 5.98, 0.26, 8);
+  bezelRingGeo.rotateY(Math.PI / 8);
+  const lvl3Bezel = new THREE.Mesh(bezelRingGeo, mats.brass);
+  lvl3Bezel.position.set(0, 2.86, -12.2);
+  group.add(lvl3Bezel);
+
+  // ---- 2. THE ILLUMINATED GREAT CLOCK FACE DIAL OVERLAY (LEVEL 3, y = 3.2) ----
+  const dialTex = createClockFaceDialTexture();
+  const dialMat = new THREE.MeshStandardMaterial({
+    map: dialTex,
+    roughness: 0.48,
+    metalness: 0.16,
+    polygonOffset: true,
+    polygonOffsetFactor: -1,
+    polygonOffsetUnits: -1,
+  });
+  const dialDisc = new THREE.Mesh(new THREE.CircleGeometry(5.04, 48), dialMat);
+  dialDisc.rotation.x = -Math.PI / 2;
+  dialDisc.position.set(0, 3.208, -12.2);
+  dialDisc.receiveShadow = true;
+  group.add(dialDisc);
+
+  // Glowing golden brass inlay rim & 8 jewel studs framing the clock dial
+  const dialRim = new THREE.Mesh(new THREE.TorusGeometry(5.04, 0.036, 8, 48), mats.gold);
+  dialRim.rotation.x = Math.PI / 2;
+  dialRim.position.set(0, 3.214, -12.2);
+  group.add(dialRim);
+
+  for (let i = 0; i < 8; i++) {
+    const a = (i / 8) * Math.PI * 2 + Math.PI / 8;
+    const stud = new THREE.Mesh(new THREE.OctahedronGeometry(0.16, 0), warmGlow);
+    stud.position.set(Math.cos(a) * 5.42, 3.74, -12.2 + Math.sin(a) * 5.42);
+    group.add(stud);
+  }
+
+  // ---- 3. LEVEL 4 BELFRY CROWN PEDESTAL & MONUMENTAL GOTHIC CLOCK PEDIMENT ----
+  const lvl4Base = new THREE.Mesh(new THREE.BoxGeometry(8.0, 5.4, 5.2), mahogany);
+  lvl4Base.position.set(0, 1.76, -23.0);
+  lvl4Base.castShadow = true;
+  lvl4Base.receiveShadow = true;
+  group.add(lvl4Base);
+
+  const lvl4Trim = new THREE.Mesh(new THREE.BoxGeometry(8.3, 0.24, 5.5), mats.gold);
+  lvl4Trim.position.set(0, 4.46, -23.0);
+  group.add(lvl4Trim);
+
+  // Grand Belfry Crown Arch & Twin Gilded Spires behind the Cup (z = -25.45)
+  const pediment = new THREE.Group();
+  pediment.position.set(0, 4.8, -25.45);
+
+  for (const side of [-1, 1]) {
+    const pillar = new THREE.Mesh(new THREE.BoxGeometry(0.75, 4.4, 0.75), mahogany);
+    pillar.position.set(side * 2.55, 2.1, 0);
+    pillar.castShadow = true;
+    pediment.add(pillar);
+
+    const brassBand = new THREE.Mesh(new THREE.BoxGeometry(0.86, 0.22, 0.86), mats.brass);
+    brassBand.position.set(side * 2.55, 3.9, 0);
+    pediment.add(brassBand);
+
+    const spire = new THREE.Mesh(new THREE.ConeGeometry(0.56, 2.2, 6), mats.gold);
+    spire.position.set(side * 2.55, 5.4, 0);
+    spire.castShadow = true;
+    pediment.add(spire);
+
+    const orb = new THREE.Mesh(new THREE.SphereGeometry(0.22, 12, 10), warmGlow);
+    orb.position.set(side * 2.55, 6.62, 0);
+    pediment.add(orb);
+  }
+
+  // Sweeping gilded belfry arch over the cup sanctuary
+  const crownArch = new THREE.Mesh(new THREE.TorusGeometry(2.55, 0.26, 10, 28, Math.PI), mats.brass);
+  crownArch.position.set(0, 3.6, 0);
+  crownArch.castShadow = true;
+  pediment.add(crownArch);
+
+  const keystoneFinial = new THREE.Mesh(new THREE.ConeGeometry(0.42, 1.5, 6), mats.gold);
+  keystoneFinial.position.set(0, 6.85, 0);
+  pediment.add(keystoneFinial);
+
+  // Three golden decorative belfry chime bells silhouetted inside the arch
+  for (const [bx, by, sc] of [[-1.05, 5.1, 0.82], [0, 5.55, 1.05], [1.05, 5.1, 0.82]]) {
+    const bPivot = new THREE.Group();
+    bPivot.position.set(bx, by, 0);
+    const bMesh = new THREE.Mesh(new THREE.CylinderGeometry(0.16 * sc, 0.36 * sc, 0.48 * sc, 14), mats.gold);
+    bMesh.position.y = -0.28 * sc;
+    bMesh.castShadow = true;
+    bPivot.add(bMesh);
+    const clapper = new THREE.Mesh(new THREE.SphereGeometry(0.09 * sc, 8, 8), darkBronze);
+    clapper.position.y = -0.52 * sc;
+    bPivot.add(clapper);
+    pediment.add(bPivot);
+    belfryBells.push({ pivot: bPivot, phase: bx * 1.7 });
+  }
+
+  // Colossal spinning Golden Sunburst Crown Gear majestically framed behind the pediment!
+  const crownGearMount = new THREE.Group();
+  crownGearMount.position.set(0, 4.2, -0.75);
+  crownGearMount.rotation.x = Math.PI / 2;
+  const crownGear = makeGearMesh(3.4, 0.24, 18, mats.gold, mats.copper);
+  crownGearMount.add(crownGear);
+  pediment.add(crownGearMount);
+  animGears.push({ mesh: crownGear, axis: 'y', omega: 0.34 });
+
+  const belfryLight = new THREE.PointLight('#fbbf24', 3.4, 15.5, 1.4);
+  belfryLight.position.set(0, 3.8, 1.6);
+  pediment.add(belfryLight);
+
+  group.add(pediment);
+
+  // ---- 4. EXPOSED VERTICAL INTERLOCKING FLANK GEARS & CUTAWAY CLOCK CASE RIBS ----
+  const flankGears = [
+    { x: -6.2, y: 0.4, z: 13.8, r: 2.1, omega: 0.55 },
+    { x: 6.2, y: 0.4, z: 13.8, r: 2.1, omega: -0.55 },
+    { x: -7.1, y: 1.5, z: 3.4, r: 2.4, omega: -0.45 },
+    { x: -7.1, y: 1.9, z: -0.8, r: 1.95, omega: 0.55 },
+    { x: 7.1, y: 1.5, z: 3.4, r: 2.4, omega: 0.45 },
+    { x: 7.1, y: 1.9, z: -0.8, r: 1.95, omega: -0.55 },
+    { x: -6.3, y: 3.3, z: -12.2, r: 2.25, omega: 0.42 },
+    { x: 6.3, y: 3.3, z: -12.2, r: 2.25, omega: -0.42 },
+  ];
+  for (const fg of flankGears) {
+    const mount = new THREE.Group();
+    mount.position.set(fg.x, fg.y, fg.z);
+    mount.rotation.z = Math.PI / 2;
+    const g = makeGearMesh(fg.r, 0.22, 14, mats.brass, mats.copper);
+    mount.add(g);
+    group.add(mount);
+    animGears.push({ mesh: g, axis: 'y', omega: fg.omega });
+  }
+
+  // Open-cutaway arched mahogany & brass ribs + warm hanging Victorian gas lanterns along flanks
+  const ribSpecs = [
+    { z: 16.5, x: 5.85, y: 0.0, light: true },
+    { z: 10.6, x: 5.85, y: 0.0, light: false },
+    { z: 4.5, x: 6.65, y: 1.6, light: false },
+    { z: -2.2, x: 6.65, y: 1.6, light: true },
+    { z: -12.2, x: 5.75, y: 3.2, light: false },
+    { z: -22.2, x: 4.05, y: 4.8, light: false },
+  ];
+
+  for (let i = 0; i < ribSpecs.length; i++) {
+    const rs = ribSpecs[i];
+    for (const side of [-1, 1]) {
+      const rib = new THREE.Group();
+      rib.position.set(side * rs.x, rs.y, rs.z);
+
+      const post = new THREE.Mesh(new THREE.BoxGeometry(0.36, 2.35, 0.36), mahogany);
+      post.position.set(0, 1.15, 0);
+      post.rotation.z = -side * 0.1;
+      post.castShadow = true;
+      rib.add(post);
+
+      const cap = new THREE.Mesh(new THREE.BoxGeometry(0.44, 0.18, 0.44), mats.brass);
+      cap.position.set(-side * 0.12, 2.28, 0);
+      rib.add(cap);
+
+      const arm = new THREE.Mesh(new THREE.BoxGeometry(0.85, 0.14, 0.14), darkBronze);
+      arm.position.set(-side * 0.42, 2.34, 0);
+      rib.add(arm);
+
+      const lPivot = new THREE.Group();
+      lPivot.position.set(-side * 0.76, 2.28, 0);
+      const chain = new THREE.Mesh(new THREE.CylinderGeometry(0.02, 0.02, 0.38, 5), darkBronze);
+      chain.position.y = -0.19;
+      lPivot.add(chain);
+      const glass = new THREE.Mesh(
+        new THREE.CylinderGeometry(0.15, 0.11, 0.32, 6),
+        i % 2 === 0 ? warmGlow : aetherTeal
+      );
+      glass.position.y = -0.48;
+      lPivot.add(glass);
+      const hood = new THREE.Mesh(new THREE.ConeGeometry(0.2, 0.14, 6), mats.brass);
+      hood.position.y = -0.3;
+      lPivot.add(hood);
+
+      if (rs.light && side === (i === 0 ? -1 : 1)) {
+        const pt = new THREE.PointLight(i === 0 ? '#fbbf24' : '#38bdf8', 2.8, 15.0, 1.45);
+        pt.position.set(0, -0.5, 0);
+        lPivot.add(pt);
+      }
+
+      rib.add(lPivot);
+      lanterns.push({ pivot: lPivot, phase: i * 1.3 + side });
+      group.add(rib);
+    }
+  }
+
+  // Hanging ornate brass clock counterweights suspended underneath Tier 1 South edge!
+  for (const [wx, wy, h] of [[-3.2, -3.2, 2.4], [0, -3.6, 2.8], [3.2, -3.0, 2.2]]) {
+    const chain = new THREE.Mesh(new THREE.CylinderGeometry(0.035, 0.035, h + 1.2, 6), mats.brass);
+    chain.position.set(wx, wy + h * 0.5 + 0.6, 17.6);
+    group.add(chain);
+    const weight = new THREE.Mesh(new THREE.CylinderGeometry(0.36, 0.36, 1.35, 12), mats.gold);
+    weight.position.set(wx, wy, 17.6);
+    group.add(weight);
+  }
+
+  return { group, animGears, lanterns, belfryBells };
+}
+
 /** Build a falling haunted ship wreckage obstacle mesh (barrel, beam, crate, or keg) */
 function buildFallingObstacleMesh(obs, mats) {
   const root = new THREE.Group();
@@ -1035,13 +1407,21 @@ export function buildCourseDiorama(course, mats, openedChestIndices = new Set())
   const fallingRefs = [];
   const torchProps = [];
   let ghostLanterns = [];
+  let clockAnimGears = [];
+  let clockBelfryBells = [];
   let cupSurface = null;
 
-  // 1. Floating island base — OR open-cutaway Haunted Ghost Galleon Hull!
+  // 1. Floating island base — OR open-cutaway Haunted Ghost Galleon Hull — OR Grand Clocktower!
   if (course.hauntedShip) {
     const ship = buildHauntedShipHull(mats);
     root.add(ship.group);
     ghostLanterns = ship.lanterns;
+  } else if (course.grandClock) {
+    const clock = buildGrandClockStructure(course, mats);
+    root.add(clock.group);
+    ghostLanterns = clock.lanterns;
+    clockAnimGears = clock.animGears;
+    clockBelfryBells = clock.belfryBells;
   } else {
     root.add(buildFloatingIslandBase(course.island, course.cup, mats, course.id));
   }
@@ -1347,22 +1727,37 @@ export function buildCourseDiorama(course, mats, openedChestIndices = new Set())
     } else if (m.kind === 'turnstile') {
       const pivot = new THREE.Group();
       pivot.position.set(m.x, m.y, m.z);
+      const isClockHands = m.style === 'clockHands' || isSteampunk;
 
-      // Wooden ship's capstan drum with iron & brass hoops
+      // Central hub (gilded clockwork spindle for steampunk vs wooden ship capstan)
       const hubPost = new THREE.Mesh(
-        new THREE.CylinderGeometry(0.24, 0.3, m.h + 0.24, 14),
-        mats.darkWood
+        new THREE.CylinderGeometry(0.26, 0.34, m.h + 0.26, 16),
+        isClockHands ? mats.castIron : mats.darkWood
       );
-      hubPost.position.y = (m.h + 0.24) * 0.5;
+      hubPost.position.y = (m.h + 0.26) * 0.5;
       hubPost.castShadow = true;
       pivot.add(hubPost);
 
       const capRing = new THREE.Mesh(
-        new THREE.CylinderGeometry(0.28, 0.28, 0.1, 14),
-        mats.gold
+        new THREE.CylinderGeometry(0.32, 0.32, 0.12, 16),
+        isClockHands ? mats.brass : mats.gold
       );
-      capRing.position.y = m.h + 0.24;
+      capRing.position.y = m.h + 0.26;
       pivot.add(capRing);
+
+      if (isClockHands) {
+        const jewel = new THREE.Mesh(
+          new THREE.OctahedronGeometry(0.18, 0),
+          new THREE.MeshStandardMaterial({
+            color: '#f59e0b',
+            emissive: '#d97706',
+            emissiveIntensity: 1.15,
+            roughness: 0.15,
+          })
+        );
+        jewel.position.y = m.h + 0.44;
+        pivot.add(jewel);
+      }
 
       const armPasses = m.arms === 4 ? 2 : 1;
       for (let p = 0; p < armPasses; p++) {
@@ -1371,20 +1766,32 @@ export function buildCourseDiorama(course, mats, openedChestIndices = new Set())
 
         const bar = new THREE.Mesh(
           new THREE.BoxGeometry(m.len * 2, m.h * 0.72, m.thick),
-          mats.movingGate
+          isClockHands ? mats.castIron : mats.movingGate
         );
         bar.position.y = m.h * 0.45;
         bar.castShadow = true;
         bar.receiveShadow = true;
         barGroup.add(bar);
 
-        // Brass tips at both ends of capstan spar
+        if (isClockHands) {
+          const goldSpine = new THREE.Mesh(
+            new THREE.BoxGeometry(m.len * 1.92, m.h * 0.26, m.thick + 0.05),
+            mats.gold
+          );
+          goldSpine.position.y = m.h * 0.66;
+          barGroup.add(goldSpine);
+        }
+
+        // Brass / cathedral spade tips at both ends
         for (const endSign of [-1, 1]) {
           const tip = new THREE.Mesh(
-            new THREE.BoxGeometry(0.16, m.h * 0.78, m.thick + 0.04),
+            isClockHands
+              ? new THREE.OctahedronGeometry(m.thick * 0.85, 0)
+              : new THREE.BoxGeometry(0.16, m.h * 0.78, m.thick + 0.04),
             mats.gold
           );
           tip.position.set(endSign * (m.len - 0.08), m.h * 0.45, 0);
+          if (isClockHands) tip.scale.set(1.4, 1.15, 0.85);
           barGroup.add(tip);
         }
         pivot.add(barGroup);
@@ -1397,7 +1804,7 @@ export function buildCourseDiorama(course, mats, openedChestIndices = new Set())
       root.add(wm.root);
       moverRefs.push({ def: m, mesh: wm.hub });
     } else if (m.kind === 'pendulum') {
-      const pend = buildPendulum(m, mats);
+      const pend = buildPendulum(m, mats, isSteampunk);
       root.add(pend.root);
       moverRefs.push({ def: m, mesh: pend.swingGroup, axis: pend.axis });
     } else if (m.kind === 'gear') {
@@ -1518,6 +1925,10 @@ export function buildCourseDiorama(course, mats, openedChestIndices = new Set())
     // Smoothly expose invisible aether walls when Light Ball is glowing (or flash on bump)
     for (const [, hw] of hiddenWallRefs) {
       const ud = hw.userData;
+      if (ud.smashed) {
+        hw.visible = false;
+        continue;
+      }
       if (ud.bumpFlash > 0.001) {
         ud.bumpFlash = Math.max(0, ud.bumpFlash - dt * 1.1);
       }
@@ -1559,13 +1970,39 @@ export function buildCourseDiorama(course, mats, openedChestIndices = new Set())
       }
     }
 
-    // Animate Steampunk pneumatic tube vortex rings & animated scenery
+    // Animate Steampunk pneumatic tube vortex rings, hidden tunnel reveals & gated iris hatches
     for (const tr of tubeRefs) {
-      tr.inSpinRing.position.y = 0.3 + Math.sin(realTime * 4.5) * 0.05;
-      tr.inSpinRing.scale.setScalar(0.92 + Math.sin(realTime * 4.5) * 0.1);
+      const unlocked = !tr.def.requiresGateId || openGateIdSet.has(tr.def.requiresGateId);
+      if (tr.hatchLid) {
+        tr.hatchLid.visible = !unlocked;
+      }
+      if (tr.isHidden) {
+        const reveal = Math.max(0.16, lightBallStrength);
+        tr.ringMat.opacity = reveal;
+        tr.ringMat.emissiveIntensity = unlocked ? 0.15 + lightBallStrength * 1.45 : 0.05;
+        if (tr.hiddenArcMesh && tr.hiddenArcMat) {
+          const showArc = lightBallStrength > 0.03;
+          tr.hiddenArcMesh.visible = showArc;
+          tr.hiddenArcMat.opacity = lightBallStrength * (0.45 + Math.sin(realTime * 5.2) * 0.15);
+        }
+      }
+      tr.inSpinRing.visible = unlocked;
+      if (unlocked) {
+        const baseRingY = tr.isHidden ? 0.14 : 0.3;
+        tr.inSpinRing.position.y = baseRingY + Math.sin(realTime * 4.5) * 0.05;
+        tr.inSpinRing.scale.setScalar(0.92 + Math.sin(realTime * 4.5) * 0.1);
+      }
     }
     for (const sp of steampunkAnimProps) {
       sp.userData.update?.(realTime);
+    }
+
+    // Animate Grand Clocktower exposed interlocking gears & decorative belfry bells
+    for (const cg of clockAnimGears) {
+      cg.mesh.rotation[cg.axis] = realTime * cg.omega;
+    }
+    for (const bb of clockBelfryBells) {
+      bb.pivot.rotation.z = Math.sin(realTime * 1.6 + bb.phase) * 0.11;
     }
 
     // Sway haunted ship ghostly lanterns
@@ -1612,7 +2049,12 @@ export function buildCourseDiorama(course, mats, openedChestIndices = new Set())
     for (let mi = 0; mi < moverRefs.length; mi++) {
       const mr = moverRefs[mi];
       if (mr.smashed) continue;
-      const isFrozen = frozenMoverSet.has(mi);
+      const isOffByGate = Boolean(mr.def.offGateId && openGateIdSet.has(mr.def.offGateId));
+      const isFrozen = frozenMoverSet.has(mi) || isOffByGate;
+      if (isOffByGate && mr.def.kind === 'piston') {
+        mr.mesh.position.set(mr.def.x, mr.def.y, mr.def.z);
+        continue;
+      }
       const isCrystalRetracted = Boolean(mr.def.crystalColor && activeCrystalState === mr.def.crystalColor);
 
       if (mr.def.kind === 'gate') {
@@ -1805,8 +2247,16 @@ export function buildCourseDiorama(course, mats, openedChestIndices = new Set())
 
   const flashHiddenWall = (wallIdx) => {
     const hw = hiddenWallRefs.get(wallIdx);
-    if (hw && hw.userData) {
+    if (hw && hw.userData && !hw.userData.smashed) {
       hw.userData.bumpFlash = 1.0;
+    }
+  };
+
+  const smashHiddenWall = (wallIdx) => {
+    const hw = hiddenWallRefs.get(wallIdx);
+    if (hw && hw.userData) {
+      hw.userData.smashed = true;
+      hw.visible = false;
     }
   };
 
@@ -1883,6 +2333,12 @@ export function buildCourseDiorama(course, mats, openedChestIndices = new Set())
         frozenMoverTargetAngles.set(idx, phys.frozenMoverAngles.get(idx));
       }
     }
+    for (const [wi, hw] of hiddenWallRefs) {
+      if (hw?.userData) {
+        hw.userData.smashed = Boolean(phys.destroyedWalls?.has(wi));
+        if (hw.userData.smashed) hw.visible = false;
+      }
+    }
     activeCrystalState = phys.crystalState || 'blue';
     setOpenGates(phys.openGates);
     puzzleVis.syncFromPhysics(phys);
@@ -1904,6 +2360,7 @@ export function buildCourseDiorama(course, mats, openedChestIndices = new Set())
     setCrystalState,
     setLightBallActive,
     flashHiddenWall,
+    smashHiddenWall,
     setOpenGates,
     syncPirates,
     syncFromPhysics,

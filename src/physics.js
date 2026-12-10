@@ -264,6 +264,7 @@ export class GolfPhysics {
     this.solvedGroups = new Set();
     this.destroyedBumpers = new Set();
     this.destroyedMovers = new Set();
+    this.destroyedWalls = new Set();
     this.activeFallingObstacles = new Set();
     this.destroyedFallingObstacles = new Set();
     this.pirates = [];
@@ -376,6 +377,7 @@ export class GolfPhysics {
     this.solvedGroups.clear();
     this.destroyedBumpers.clear();
     this.destroyedMovers.clear();
+    this.destroyedWalls.clear();
     this.activeFallingObstacles.clear();
     this.destroyedFallingObstacles.clear();
     this.throwState = null;
@@ -1191,11 +1193,33 @@ export class GolfPhysics {
   resolveWalls() {
     let anyHit = false;
     const walls = this.course.walls;
+    const isCannon = this.activeBallType === 'cannon';
     for (let i = 0; i < walls.length; i++) {
+      if (this.destroyedWalls.has(i)) continue;
       const w = walls[i];
       const h = w.h ?? 0.48;
       const halfThick = (w.thick ?? 0.22) * 0.5;
       if (this.pos.y + BALL_RADIUS < w.y - 0.05 || this.pos.y - BALL_RADIUS > w.y + h) continue;
+
+      // Cannon Ball blasts straight through invisible walls!
+      if (w.hidden && isCannon) {
+        const sx = w.x2 - w.x1;
+        const sz = w.z2 - w.z1;
+        const lenSq = sx * sx + sz * sz;
+        const t =
+          lenSq > 1e-6
+            ? Math.max(0, Math.min(1, ((this.pos.x - w.x1) * sx + (this.pos.z - w.z1) * sz) / lenSq))
+            : 0;
+        const cx = w.x1 + sx * t;
+        const cz = w.z1 + sz * t;
+        if (Math.hypot(this.pos.x - cx, this.pos.z - cz) < BALL_RADIUS + halfThick) {
+          this.destroyedWalls.add(i);
+          this.vel.x *= 0.94;
+          this.vel.z *= 0.94;
+          this.cb.onCannonSmash?.('wall', i, new THREE.Vector3(cx, w.y + h * 0.5, cz));
+          continue;
+        }
+      }
 
       const hit = this.collideSegment2D(
         w.x1, w.z1, w.x2, w.z2,
@@ -1231,8 +1255,8 @@ export class GolfPhysics {
       const halfThick = (g.thick ?? 0.28) * 0.5;
       if (this.pos.y + BALL_RADIUS < g.y - 0.05 || this.pos.y - BALL_RADIUS > g.y + h) continue;
 
-      // Cannon/Bomb Ball synergy: blasts directly through any puzzle barrier or cracked wall!
-      if (isCannon) {
+      // Cannon Ball blasts through cracked stone walls, but bounces off armored metal switch walls!
+      if (isCannon && g.kind === 'crackedWall') {
         const sx = g.x2 - g.x1;
         const sz = g.z2 - g.z1;
         const lenSq = sx * sx + sz * sz;
@@ -1268,6 +1292,9 @@ export class GolfPhysics {
         anyHit = true;
         if (hit.impactSpeed > 0.05) {
           this.cb.onWallHit?.(hit.impactSpeed, false, this.pos.clone());
+          if (isCannon && g.kind !== 'crackedWall') {
+            this.cb.onCannonBlockedBySwitchWall?.(g, this.pos.clone());
+          }
         }
       }
     }
@@ -1325,7 +1352,7 @@ export class GolfPhysics {
           this.wheelInside.delete(i);
         } else if (dist < wheelCenterDist && !this.wheelInside.has(i) && !this.wheelCooldowns.has(i)) {
           this.wheelInside.add(i);
-          this.wheelCooldowns.set(i, 0.45);
+          this.wheelCooldowns.set(i, 1.2);
           const opened = [];
           const closed = [];
           for (const gid of n.toggleGateIds || []) {
@@ -1799,6 +1826,7 @@ export class GolfPhysics {
       // Retracted gates & raised pendulums move out of the ball's path when frozen;
       // halted turnstiles stay physically solid on the course!
       if (isFrozen && m.kind !== 'turnstile') continue;
+      if (m.offGateId && this.openGates.has(m.offGateId)) continue;
       if (m.crystalColor && this.crystalState === m.crystalColor) continue;
       const st =
         isFrozen && m.kind === 'turnstile'
@@ -2169,18 +2197,26 @@ export class GolfPhysics {
     if (!tubes || tubes.length === 0 || this.tubeCooldown > 0) return;
     for (let i = 0; i < tubes.length; i++) {
       const tb = tubes[i];
+      if (tb.requiresGateId && !this.openGates.has(tb.requiresGateId)) continue;
       if (Math.abs(this.pos.y - (tb.inY + BALL_RADIUS)) > 0.45) continue;
       const d = Math.hypot(this.pos.x - tb.inX, this.pos.z - tb.inZ);
       if (d < (tb.r ?? 0.55)) {
         const [ox, oz] = tb.outDir || [0, -1];
         const spd = tb.launchSpeed ?? 5.6;
+        const outVy = tb.outVy ?? 0.8;
         this.pos.set(tb.outX + ox * 0.42, tb.outY + BALL_RADIUS + 0.04, tb.outZ + oz * 0.42);
-        this.vel.set(ox * spd, 0.8, oz * spd);
+        this.vel.set(ox * spd, outVy, oz * spd);
         this.spinY = 0;
         this.grounded = false;
         this.restTimer = 0;
         this.tubeCooldown = 0.9;
-        this.cb.onTubeTransport?.(i, new THREE.Vector3(tb.inX, tb.inY + 0.25, tb.inZ), this.pos.clone(), tb.color || '#38bdf8');
+        this.cb.onTubeTransport?.(
+          i,
+          new THREE.Vector3(tb.inX, tb.inY + 0.25, tb.inZ),
+          this.pos.clone(),
+          tb.color || '#38bdf8',
+          tb
+        );
         break;
       }
     }
@@ -2673,6 +2709,8 @@ export class GolfPhysics {
     sim.destroyedMovers = new Set(this.destroyedMovers);
     sim.activeFallingObstacles = new Set(this.activeFallingObstacles);
     sim.destroyedFallingObstacles = new Set(this.destroyedFallingObstacles);
+    sim.tubeCooldown = this.tubeCooldown;
+    sim.steamVentCooldown = this.steamVentCooldown;
     sim.isHiddenOnTee = this.isHiddenOnTee;
     sim.wasKnockedByOpponent = this.wasKnockedByOpponent;
     return sim;

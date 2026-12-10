@@ -569,6 +569,7 @@ const LIGHTNING_INTRO_RETURN_TIME = 1.15;
 const LIGHT_BALL_DURATION = 60.0;
 let lightBallTimeRemaining = 0;
 let lightBallFadeToastShown = false;
+let hasShownCannonSwitchWallMsg = false;
 let lightningRestartPending = false;
 let lightningRestartTimer = null;
 let lightningIntroTimer = 0;
@@ -1145,6 +1146,10 @@ const physics = new GolfPhysics({
       } else if (chest.item === 'light') {
         showToast('🔦 Light Ball recharged! Equip it to expose invisible walls.', 2400, 'info');
       }
+    } else if (chest.item === 'light' && specialBalls.light === 'active') {
+      lightBallTimeRemaining = LIGHT_BALL_DURATION;
+      lightBallFadeToastShown = false;
+      showToast('🔦 Light Ball recharged for 60s!', 2200, 'gold');
     }
     updateSpecialHud();
     saveRoundProgress(currentHoleIdx);
@@ -1217,9 +1222,14 @@ const physics = new GolfPhysics({
     for (const g of currentCourse.puzzleGates || []) {
       labelMap[g.id] = g.label || g.id;
     }
+    for (const s of currentCourse.surfaces || []) {
+      if (s.reversibleId) {
+        labelMap[s.reversibleId] = s.label || 'Conveyor Belt';
+      }
+    }
     const parts = [];
-    if (info.opened.length) parts.push(`Opened ${info.opened.map((id) => labelMap[id]).join(' & ')}`);
-    if (info.closed.length) parts.push(`Closed ${info.closed.map((id) => labelMap[id]).join(' & ')}`);
+    if (info.opened.length) parts.push(`Activated ${info.opened.map((id) => labelMap[id] || id).join(' & ')}`);
+    if (info.closed.length) parts.push(`Closed ${info.closed.map((id) => labelMap[id] || id).join(' & ')}`);
     const wheelLabel = node.label || 'Clock Wheel';
     const allOpen = (currentCourse.puzzleGates || []).every((g) => physics.openGates.has(g.id));
     if (allOpen) {
@@ -1291,12 +1301,22 @@ const physics = new GolfPhysics({
       currentDiorama?.smashBumper(index);
     } else if (kind === 'falling') {
       currentDiorama?.smashFallingObstacle(index);
+    } else if (kind === 'wall') {
+      currentDiorama?.smashHiddenWall(index);
     } else {
       currentDiorama?.smashMover(index);
     }
     audio.playCannonSmash();
     particles.emitCannonSmash(pos);
     shakeIntensity = 0.34;
+  },
+  onCannonBlockedBySwitchWall(gate, pos) {
+    particles.emitPuzzleBurst(pos, '#94a3b8');
+    shakeIntensity = Math.max(shakeIntensity, 0.16);
+    if (!hasShownCannonSwitchWallMsg) {
+      hasShownCannonSwitchWallMsg = true;
+      showToast("🛡️ Cannon Balls can't blast through metal switch walls!", 3000, 'info');
+    }
   },
   onHiddenWallHit(wallIdx, pos) {
     currentDiorama?.flashHiddenWall(wallIdx);
@@ -1310,11 +1330,19 @@ const physics = new GolfPhysics({
     particles.emitPuzzleBurst(pos, '#e2e8f0');
     shakeIntensity = Math.max(shakeIntensity, 0.14);
   },
-  onTubeTransport(tubeIdx, inPos, outPos, color) {
+  onTubeTransport(tubeIdx, inPos, outPos, color, tb = null) {
+    ballTrailPts.length = 0;
     audio.playZeldaSecret();
     particles.emitPuzzleBurst(inPos, color || '#38bdf8');
     particles.emitPuzzleBurst(outPos, color || '#38bdf8');
     shakeIntensity = Math.max(shakeIntensity, 0.16);
+    if (tb?.label) {
+      showToast(
+        tb.hidden ? `🌀 Secret Tunnel: ${tb.label}!` : `💨 ${tb.label}!`,
+        2300,
+        tb.hidden ? 'gold' : 'info'
+      );
+    }
   },
   onGroundBounce(strength01, surfType, pos) {
     if (surfType === 'sand') {
@@ -1523,6 +1551,27 @@ const piratePhysics = new GolfPhysics({
     if (vsTurn === 'pirate') currentDiorama?.setCrystalState(state);
     audio.playCrystalToggle(state === 'red');
     particles.emitPuzzleBurst(pos, state === 'red' ? '#f43f5e' : '#38bdf8');
+  },
+  onClockWheelTurn(index, node, pos) {
+    if (vsTurn === 'pirate') {
+      currentDiorama?.puzzleVis?.turnClockWheel(index);
+      currentDiorama?.setOpenGates(piratePhysics.openGates);
+      for (const gid of node.toggleGateIds || []) {
+        currentDiorama?.puzzleVis?.setGateOpen(gid, piratePhysics.openGates.has(gid));
+      }
+    }
+    audio.playSwitchClick();
+    particles.emitPuzzleBurst(pos, node.color || '#f59e0b');
+  },
+  onSteamVentHit(ventIdx, pos) {
+    audio.playWindShift();
+    particles.emitPuzzleBurst(pos, '#e2e8f0');
+  },
+  onTubeTransport(tubeIdx, inPos, outPos, color) {
+    pirateTrailPts.length = 0;
+    audio.playZeldaSecret();
+    particles.emitPuzzleBurst(inPos, color || '#38bdf8');
+    particles.emitPuzzleBurst(outPos, color || '#38bdf8');
   },
   onBellRing(index, node, correct, progress, pos) {
     if (correct) {
@@ -1878,7 +1927,7 @@ const swipe = new SwipeController(canvas, camera, scene, {
   },
   onZoom(delta) {
     holeIntroPan = null;
-    camState.targetDistance = THREE.MathUtils.clamp(camState.targetDistance + delta, 6.5, 28);
+    camState.targetDistance = THREE.MathUtils.clamp(camState.targetDistance + delta, 6.5, 36);
   },
   onStrike({ vx, vz, speed, power01, spinY, hopVy, ballType = 'standard' }) {
     if (mode !== 'playing') return;
@@ -2296,11 +2345,13 @@ function loadHole(index, instantCam = false, { isReplay = false } = {}) {
       endYaw: intro.endYaw,
       endPitch: intro.endPitch ?? currentCourse.camera.pitch,
       endDistance: intro.endDistance ?? currentCourse.camera.distance,
-      endLook: new THREE.Vector3(
-        currentCourse.tee.x * 0.72 + currentCourse.cup.x * 0.28,
-        Math.max(0, currentCourse.tee.y) + 0.1,
-        currentCourse.tee.z * 0.72 + currentCourse.cup.z * 0.28
-      ),
+      endLook: Array.isArray(intro.endLook)
+        ? new THREE.Vector3(intro.endLook[0], intro.endLook[1], intro.endLook[2])
+        : new THREE.Vector3(
+            currentCourse.tee.x * 0.72 + currentCourse.cup.x * 0.28,
+            Math.max(0, currentCourse.tee.y) + 0.1,
+            currentCourse.tee.z * 0.72 + currentCourse.cup.z * 0.28
+          ),
     };
   }
 
@@ -3407,28 +3458,41 @@ function animate(now) {
     ballMesh.material = targetMat;
   }
 
-  // Course-wide invisible wall illumination whenever the Light Ball is equipped (fades out after 60s!)
+  // Course-wide invisible wall illumination whenever the Light Ball is equipped (fades out after 60s and deactivates!)
   const isLightEquipped = visualBallType === 'light';
   let lightStrength = 0;
   if (isLightEquipped && specialBalls.light === 'active') {
     if (mode === 'playing' && !isPaused && !isUnlockModalOpen && lightBallTimeRemaining > 0) {
       lightBallTimeRemaining = Math.max(0, lightBallTimeRemaining - realDt);
-      if (lightBallTimeRemaining === 0 && !lightBallFadeToastShown) {
-        lightBallFadeToastShown = true;
-        showToast('🔦 Light Ball faded — remember where the walls are!', 2800, 'info');
+      if (lightBallTimeRemaining === 0) {
+        // Light Ball has faded — deactivate it completely from the scene!
+        specialBalls.light = 'used';
+        if (armedBall === 'light') {
+          armedBall = null;
+          swipe.ballMode = 'standard';
+        }
+        if (physics.activeBallType === 'light') {
+          physics.activeBallType = 'standard';
+        }
+        if (!lightBallFadeToastShown) {
+          lightBallFadeToastShown = true;
+          showToast('🔦 Light Ball faded — remember where the walls are!', 2800, 'info');
+        }
+        updateSpecialHud();
+        updateBottomHint();
       }
     }
-    if (lightBallTimeRemaining > 10) {
-      lightStrength = 1.0;
-    } else if (lightBallTimeRemaining > 0) {
-      const fade = lightBallTimeRemaining / 10;
-      const flicker = 0.78 + 0.22 * Math.sin(realTime * 18);
-      lightStrength = fade * flicker;
-    } else {
-      lightStrength = 0;
-    }
-    if (armedBall === 'light' && mode === 'playing') {
-      invToggleSub.textContent = lightBallTimeRemaining > 0 ? `${Math.ceil(lightBallTimeRemaining)}s` : 'FADED';
+    if (specialBalls.light === 'active') {
+      if (lightBallTimeRemaining > 10) {
+        lightStrength = 1.0;
+      } else if (lightBallTimeRemaining > 0) {
+        const fade = lightBallTimeRemaining / 10;
+        const flicker = 0.78 + 0.22 * Math.sin(realTime * 18);
+        lightStrength = fade * flicker;
+      }
+      if (armedBall === 'light' && mode === 'playing') {
+        invToggleSub.textContent = `${Math.ceil(lightBallTimeRemaining)}s`;
+      }
     }
   } else if (isLightEquipped) {
     lightStrength = 1.0;
@@ -3787,11 +3851,22 @@ function animate(now) {
       Math.min(1, realDt * 4.5)
     );
   } else if (camFocusPhys.state === 'ready') {
-    // Frame ball + gentle lead toward the cup so sightline is crystal clear
-    const leadX = camFocusPhys.pos.x * 0.72 + currentCourse.cup.x * 0.28;
-    const leadZ = camFocusPhys.pos.z * 0.72 + currentCourse.cup.z * 0.28;
+    // Frame ball + capped gentle lead toward the cup so sightline stays clear even on giant multi-level courses
+    let ldx = (currentCourse.cup.x - camFocusPhys.pos.x) * 0.28;
+    let ldz = (currentCourse.cup.z - camFocusPhys.pos.z) * 0.28;
+    const leadLen = Math.hypot(ldx, ldz);
+    const maxLead = 5.2;
+    if (leadLen > maxLead) {
+      const k = maxLead / leadLen;
+      ldx *= k;
+      ldz *= k;
+    }
     camState.targetLook.lerp(
-      new THREE.Vector3(leadX, Math.max(0, camFocusPhys.pos.y) + 0.1, leadZ),
+      new THREE.Vector3(
+        camFocusPhys.pos.x + ldx,
+        Math.max(0, camFocusPhys.pos.y) + 0.1,
+        camFocusPhys.pos.z + ldz
+      ),
       Math.min(1, realDt * 3.5)
     );
   }
@@ -3875,6 +3950,7 @@ window.__fingerGolf = {
     },
   }),
   getAnalyticsStats: () => getAnalyticsSessionStats(),
+  selectRealm: (id) => selectRealm(id),
   loadHole: (idx) => startPlaying(idx, { allowLocked: true }),
   startVsMode: (idx = 0, showVsIntro = false) => startVsMode(idx, { showVsIntro }),
   armBall: (type) => armSpecialBall(type),

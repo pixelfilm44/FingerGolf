@@ -48,11 +48,12 @@ function buildFloorSwitch(n) {
   bezel.receiveShadow = true;
   group.add(bezel);
 
-  // Depressible glowing sun plate
+  // Depressible glowing pressure plate (custom color or default cyan)
+  const plateColor = n.color || '#38bdf8';
   const plateMat = new THREE.MeshStandardMaterial({
-    color: '#38bdf8',
-    emissive: '#0284c7',
-    emissiveIntensity: 0.85,
+    color: plateColor,
+    emissive: plateColor,
+    emissiveIntensity: 0.72,
     roughness: 0.35,
   });
   const plate = new THREE.Mesh(new THREE.CylinderGeometry(r * 0.86, r * 0.9, 0.09, 8), plateMat);
@@ -605,18 +606,29 @@ function buildCursedSeal(n) {
 function buildPuzzleGate(g, mats) {
   if (g.kind === 'bridge') {
     const group = new THREE.Group();
+    const bridgeColor = g.color || '#eab308';
     const bridgeMat = new THREE.MeshStandardMaterial({
-      color: '#eab308',
-      emissive: '#ca8a04',
-      emissiveIntensity: 0.55,
-      roughness: 0.4,
+      color: bridgeColor,
+      emissive: bridgeColor,
+      emissiveIntensity: 0.48,
+      roughness: 0.36,
+      metalness: 0.38,
       transparent: true,
-      opacity: 0.92,
+      opacity: 0.94,
     });
     const deck = new THREE.Mesh(new THREE.BoxGeometry(g.w, 0.2, g.d), bridgeMat);
     deck.position.set(g.x, (g.y0 ?? 0) - 0.1, g.z);
     deck.receiveShadow = true;
+    deck.castShadow = true;
     group.add(deck);
+
+    // Sleek brass side edge rails & cross-ribs so drawbridges look unmistakably mechanical
+    const railMat = mats.brass || mats.gold;
+    for (const side of [-1, 1]) {
+      const rail = new THREE.Mesh(new THREE.BoxGeometry(0.11, 0.16, g.d + 0.04), railMat);
+      rail.position.set(g.x + side * (g.w * 0.5 - 0.055), (g.y0 ?? 0) + 0.03, g.z);
+      group.add(rail);
+    }
 
     const open = Boolean(g.openInitially);
     group.visible = open;
@@ -632,13 +644,14 @@ function buildPuzzleGate(g, mats) {
   const thick = g.thick ?? 0.28;
 
   const isCracked = g.kind === 'crackedWall';
+  // Switch walls are heavy armored steel/iron metal with a glowing color-coded circuit band
   const bodyMat = new THREE.MeshStandardMaterial({
-    color: isCracked ? '#57534e' : g.color || '#334155',
-    emissive: isCracked ? '#7c2d12' : g.color || '#0ea5e9',
-    emissiveIntensity: isCracked ? 0.35 : g.color ? 0.65 : 0.28,
-    roughness: g.color ? 0.38 : 0.78,
-    metalness: g.color ? 0.45 : 0.1,
-    flatShading: true,
+    color: isCracked ? '#57534e' : '#4b5563',
+    emissive: isCracked ? '#7c2d12' : '#111827',
+    emissiveIntensity: isCracked ? 0.35 : 0.22,
+    roughness: isCracked ? 0.78 : 0.26,
+    metalness: isCracked ? 0.1 : 0.88,
+    flatShading: isCracked,
   });
 
   const body = new THREE.Mesh(new THREE.BoxGeometry(thick, h, len), bodyMat);
@@ -647,11 +660,11 @@ function buildPuzzleGate(g, mats) {
   body.receiveShadow = true;
   group.add(body);
 
-  // Glowing rune trim or molten fissure cracks
+  // Glowing color-coded circuit trim or molten fissure cracks
   const trimMat = new THREE.MeshBasicMaterial({
-    color: isCracked ? '#fb923c' : '#38bdf8',
+    color: isCracked ? '#fb923c' : g.color || '#38bdf8',
   });
-  const trim = new THREE.Mesh(new THREE.BoxGeometry(thick + 0.04, 0.09, len * 0.94), trimMat);
+  const trim = new THREE.Mesh(new THREE.BoxGeometry(thick + 0.05, 0.11, len * 0.94), trimMat);
   trim.position.set(0, h * 0.52, 0);
   group.add(trim);
 
@@ -664,7 +677,20 @@ function buildPuzzleGate(g, mats) {
       group.add(crack);
     }
   } else {
-    const cap = new THREE.Mesh(new THREE.BoxGeometry(thick + 0.06, 0.08, len + 0.06), mats.gold);
+    // Armored vertical steel ribs & brushed steel top cap so switch walls look unmistakably metal
+    const ribMat = new THREE.MeshStandardMaterial({
+      color: '#94a3b8',
+      roughness: 0.22,
+      metalness: 0.92,
+    });
+    const ribCount = Math.max(2, Math.round(len / 0.7));
+    for (let ri = 0; ri < ribCount; ri++) {
+      const rz = -len * 0.4 + (ribCount > 1 ? (ri / (ribCount - 1)) * (len * 0.8) : 0);
+      const rib = new THREE.Mesh(new THREE.BoxGeometry(thick + 0.04, h + 0.02, 0.08), ribMat);
+      rib.position.set(0, h * 0.5, rz);
+      group.add(rib);
+    }
+    const cap = new THREE.Mesh(new THREE.BoxGeometry(thick + 0.07, 0.08, len + 0.06), ribMat);
     cap.position.set(0, h + 0.02, 0);
     group.add(cap);
   }
@@ -1056,6 +1082,7 @@ export function buildPuzzleVisuals(course, mats) {
         ref.group.visible = isOpen;
       } else {
         ref.group.position.y = (ref.baseY ?? 0) - ref.anim * ((ref.h ?? 0.8) + 0.14);
+        ref.group.visible = !isOpen;
       }
     }
 

@@ -969,6 +969,110 @@ export function createSteampunkFlagTexture() {
   return tex;
 }
 
+/** High-resolution ornate Victorian Grand Clock Face dial texture with Roman numerals */
+export function createClockFaceDialTexture() {
+  const size = 1024;
+  const canvas = document.createElement('canvas');
+  canvas.width = size;
+  canvas.height = size;
+  const ctx = canvas.getContext('2d');
+  const cx = size * 0.5;
+  const cy = size * 0.5;
+  const R = size * 0.485;
+
+  // Deep clockwork emerald-slate enamel center so white & glowing balls pop with high contrast
+  const bgGrad = ctx.createRadialGradient(cx, cy, R * 0.04, cx, cy, R);
+  bgGrad.addColorStop(0, '#2a4d42');
+  bgGrad.addColorStop(0.54, '#1b3830');
+  bgGrad.addColorStop(0.72, '#132822');
+  bgGrad.addColorStop(0.73, '#f3e3be');
+  bgGrad.addColorStop(0.92, '#dfca96');
+  bgGrad.addColorStop(0.94, '#b8862b');
+  bgGrad.addColorStop(1.0, '#784e16');
+  ctx.fillStyle = bgGrad;
+  ctx.beginPath();
+  ctx.arc(cx, cy, R, 0, Math.PI * 2);
+  ctx.fill();
+
+  // Subtle sunburst guilloche rays inside enamel face
+  ctx.save();
+  ctx.translate(cx, cy);
+  for (let i = 0; i < 24; i++) {
+    ctx.rotate((Math.PI * 2) / 24);
+    ctx.beginPath();
+    ctx.moveTo(R * 0.12, 0);
+    ctx.lineTo(R * 0.71, 0);
+    ctx.strokeStyle = i % 2 === 0 ? 'rgba(245, 200, 90, 0.14)' : 'rgba(255, 255, 255, 0.05)';
+    ctx.lineWidth = i % 2 === 0 ? 4 : 2;
+    ctx.stroke();
+  }
+  ctx.restore();
+
+  // Ornate concentric brass inlay rings
+  const rings = [
+    { r: R * 0.94, w: 12, col: '#d4a246' },
+    { r: R * 0.725, w: 10, col: '#b8862b' },
+    { r: R * 0.685, w: 4, col: 'rgba(251, 191, 36, 0.55)' },
+    { r: R * 0.46, w: 5, col: 'rgba(212, 162, 70, 0.35)' },
+    { r: R * 0.22, w: 6, col: 'rgba(251, 191, 36, 0.48)' },
+  ];
+  for (const rg of rings) {
+    ctx.beginPath();
+    ctx.arc(cx, cy, rg.r, 0, Math.PI * 2);
+    ctx.strokeStyle = rg.col;
+    ctx.lineWidth = rg.w;
+    ctx.stroke();
+  }
+
+  // 60 precision minute ticks around the chapter ring
+  for (let m = 0; m < 60; m++) {
+    const ang = (m / 60) * Math.PI * 2 - Math.PI / 2;
+    const isHour = m % 5 === 0;
+    const r0 = isHour ? R * 0.89 : R * 0.905;
+    const r1 = R * 0.935;
+    ctx.beginPath();
+    ctx.moveTo(cx + Math.cos(ang) * r0, cy + Math.sin(ang) * r0);
+    ctx.lineTo(cx + Math.cos(ang) * r1, cy + Math.sin(ang) * r1);
+    ctx.strokeStyle = isHour ? '#2c1c0c' : 'rgba(44, 28, 12, 0.55)';
+    ctx.lineWidth = isHour ? 7 : 3;
+    ctx.stroke();
+  }
+
+  // Bold Victorian Roman Numerals (XII at top = North = -Z)
+  const numerals = ['XII', 'I', 'II', 'III', 'IV', 'V', 'VI', 'VII', 'VIII', 'IX', 'X', 'XI'];
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  for (let h = 0; h < 12; h++) {
+    const ang = (h / 12) * Math.PI * 2 - Math.PI / 2;
+    const nr = R * 0.815;
+    const nx = cx + Math.cos(ang) * nr;
+    const ny = cy + Math.sin(ang) * nr;
+    ctx.save();
+    ctx.translate(nx, ny);
+    ctx.rotate(ang + Math.PI / 2);
+    ctx.font = h % 3 === 0 ? 'bold 58px Georgia, serif' : 'bold 46px Georgia, serif';
+    ctx.fillStyle = h % 3 === 0 ? '#1b140d' : '#3a2815';
+    ctx.fillText(numerals[h], 0, 2);
+    ctx.restore();
+  }
+
+  // Decorative inner compass/gear ticks at cardinal hours (12, 3, 6, 9)
+  for (let c = 0; c < 4; c++) {
+    const ang = (c / 4) * Math.PI * 2 - Math.PI / 2;
+    const gx = cx + Math.cos(ang) * R * 0.62;
+    const gy = cy + Math.sin(ang) * R * 0.62;
+    ctx.fillStyle = '#fbbf24';
+    ctx.beginPath();
+    ctx.arc(gx, gy, 11, 0, Math.PI * 2);
+    ctx.fill();
+  }
+
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.anisotropy = 8;
+  return tex;
+}
+
 /** Iridescent emerald-gold celestial texture for the weather-defying Magic Ball */
 export function createMagicBallTexture() {
   const size = 256;
@@ -1112,8 +1216,8 @@ export function setupLighting(scene) {
   sun.castShadow = true;
   sun.shadow.mapSize.set(2048, 2048);
   sun.shadow.camera.near = 2;
-  sun.shadow.camera.far = 85;
-  const d = 26;
+  sun.shadow.camera.far = 92;
+  const d = 30;
   sun.shadow.camera.left = -d;
   sun.shadow.camera.right = d;
   sun.shadow.camera.top = d;

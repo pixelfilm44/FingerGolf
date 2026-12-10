@@ -917,138 +917,643 @@ export const STEAMPUNK_COURSES = [
   },
 
   // =========================================================================
-  // HOLE 18: Grand Clockwork Labyrinth (Par 5) — 3-Circuit Intricate Maze!
+  // HOLE 18: The Grand Chronometer (Par 10) — 4-Level Monumental Clocktower!
+  // Ascend from the Pendulum Vault (y=0) -> Escapement Mezzanine (y=1.6)
+  // -> The Great Clock Face Dial (y=3.2) -> The Belfry Crown (y=4.8)
+  // using color-coded clock switches, fuse kegs, sequential midnight chimes,
+  // invisible watch-crystal walls, drawbridges, and 4 hidden clockwork tunnels!
   // =========================================================================
   {
     id: 18,
     theme: 'steampunk',
-    name: 'Grand Clockwork Maze',
-    par: 5,
-    hint: 'Trace the colored doors through the Grand Clockwork Maze! Each button flips its matching color doors.',
-    tee: { x: 0, y: 0, z: 7.8 },
-    cup: { x: 0, y: 0, z: -8.0, radius: 0.36 },
-    camera: { yaw: 0.24, pitch: 0.80, distance: 22.8, target: [0, 0.2, -0.1] },
-    island: { cx: 0, cz: -0.1, rx: 7.6, rz: 12.6, baseY: -0.22 },
+    name: 'The Grand Chronometer',
+    par: 10,
+    grandClock: true,
+    cupSealed: true,
+    hint: 'Ascend all 4 levels of the Grand Clock! Flip colored gear-switches, grab the Light Ball to expose hidden tunnels & walls, and chime Bells I-II-III at the Clock Face to unseal the Belfry Cup!',
+    tee: { x: 0, y: 0, z: 16.8 },
+    cup: { x: 0, y: 4.8, z: -23.7, radius: 0.36 },
+    camera: { yaw: 0.24, pitch: 0.66, distance: 25.0, target: [0, 3.0, -11.5] },
+    cameraIntro: {
+      holdDuration: 1.15,
+      twistDuration: 1.85,
+      endYaw: 0.22,
+      endPitch: 0.72,
+      endDistance: 21.5,
+      endLook: [0, 0.4, 13.4],
+    },
+    island: { cx: 0, cz: -3.2, rx: 9.0, rz: 24.5, baseY: -0.9 },
     surfaces: [
-      { type: 'green', x: 0, z: -0.1, w: 8.4, d: 18.4, y0: 0, y1: 0 },
+      // ---- ABYSSAL COOLANT & GEAR SUMP (beneath Tier 1->2 & Tier 2->3 chasms) ----
+      { type: 'water', x: 0, z: 7.5, w: 13.6, d: 3.4, y0: -0.55, y1: -0.55 },
+      { type: 'water', x: 0, z: -5.0, w: 13.6, d: 4.4, y0: -0.55, y1: -0.55 },
+      { type: 'water', x: 0, z: -19.1, w: 10.6, d: 3.8, y0: -0.55, y1: -0.55 },
+
+      // ---- LEVEL 1: THE PENDULUM VAULT (y = 0.0, z: 9.0..18.2) ----
+      { type: 'green', x: 0, z: 13.6, w: 10.8, d: 9.2, y0: 0, y1: 0 },
+      { type: 'fast', x: 0, z: 13.2, w: 2.3, d: 4.6, y0: 0, y1: 0 },
+
+      // ---- LEVEL 1 -> LEVEL 2 WEST CLOCKWORK ESCALATOR RAMP (y: 0.0 -> 1.6) ----
+      { type: 'wood', x: -4.2, z: 7.5, w: 2.4, d: 3.0, y0: 1.6, y1: 0, slopeAxis: 'z' },
+      {
+        type: 'boost',
+        x: -4.2,
+        z: 7.5,
+        w: 1.9,
+        d: 3.0,
+        y0: 1.6,
+        y1: 0,
+        slopeAxis: 'z',
+        boostDir: [0, -1],
+        boostForce: 15.2,
+      },
+
+      // ---- LEVEL 2: THE ESCAPEMENT GEARWORKS MEZZANINE (y = 1.6, z: -3.0..6.0) ----
+      // West Wing (Mainspring Foundry)
+      { type: 'green', x: -4.2, z: 1.5, w: 4.0, d: 9.0, y0: 1.6, y1: 1.6 },
+      {
+        type: 'conveyor',
+        label: 'West Conveyor',
+        x: -4.7,
+        z: 1.5,
+        w: 2.2,
+        d: 3.8,
+        y0: 1.6,
+        y1: 1.6,
+        conveyorDir: [0, 1],
+        conveyorSpeed: 5.8,
+        reversibleId: 'h18_cyan_conv',
+      },
+      // Center Chamber (Escapement Axle)
+      { type: 'green', x: 0, z: 0.8, w: 4.4, d: 7.6, y0: 1.6, y1: 1.6 },
+      // East Wing (Piston & Foundry Gallery)
+      { type: 'green', x: 4.2, z: 1.5, w: 4.0, d: 9.0, y0: 1.6, y1: 1.6 },
+      { type: 'fast', x: 4.2, z: 1.8, w: 1.7, d: 4.4, y0: 1.6, y1: 1.6 },
+
+      // ---- LEVEL 2 -> LEVEL 3 CENTER ESCALATOR RAMP (y: 1.6 -> 3.2, after Violet Bridge) ----
+      { type: 'wood', x: 0, z: -5.6, w: 2.4, d: 2.8, y0: 3.2, y1: 1.6, slopeAxis: 'z' },
+      {
+        type: 'boost',
+        x: 0,
+        z: -5.6,
+        w: 1.9,
+        d: 2.8,
+        y0: 3.2,
+        y1: 1.6,
+        slopeAxis: 'z',
+        boostDir: [0, -1],
+        boostForce: 15.6,
+      },
+
+      // ---- LEVEL 3: THE GREAT CLOCK FACE DIAL (y = 3.2, Regular Octagon centered at (0, -12.2)) ----
+      {
+        type: 'green',
+        x: 0,
+        z: -12.2,
+        w: 10.4,
+        d: 10.4,
+        y0: 3.2,
+        y1: 3.2,
+        poly: [
+          [-2.15, -7.0],
+          [2.15, -7.0],
+          [5.2, -10.05],
+          [5.2, -14.35],
+          [2.15, -17.4],
+          [-2.15, -17.4],
+          [-5.2, -14.35],
+          [-5.2, -10.05],
+        ],
+      },
+
+      // ---- LEVEL 3 -> LEVEL 4 GOLDEN BELFRY ESCALATOR RAMP (y: 3.2 -> 4.8, after Golden Bridge) ----
+      { type: 'wood', x: 0, z: -19.6, w: 2.4, d: 2.4, y0: 4.8, y1: 3.2, slopeAxis: 'z' },
+      {
+        type: 'boost',
+        x: 0,
+        z: -19.6,
+        w: 1.9,
+        d: 2.4,
+        y0: 4.8,
+        y1: 3.2,
+        slopeAxis: 'z',
+        boostDir: [0, -1],
+        boostForce: 16.5,
+      },
+
+      // ---- LEVEL 4: THE BELFRY CROWN SANCTUARY (y = 4.8, z: -25.0..-20.8) ----
+      {
+        type: 'green',
+        x: 0,
+        z: -22.9,
+        w: 7.2,
+        d: 4.2,
+        y0: 4.8,
+        y1: 4.8,
+        poly: [
+          [-3.6, -20.8],
+          [3.6, -20.8],
+          [3.6, -23.4],
+          [1.8, -25.0],
+          [-1.8, -25.0],
+          [-3.6, -23.4],
+        ],
+      },
     ],
     walls: [
-      // Outer perimeter (x: -4.2..4.2, z: 9.1..-9.3)
-      { x1: -4.2, z1: 9.1, x2: 4.2, z2: 9.1, y: 0 },
-      { x1: -4.2, z1: 9.1, x2: -4.2, z2: -9.3, y: 0 },
-      { x1: 4.2, z1: 9.1, x2: 4.2, z2: -9.3, y: 0 },
-      { x1: -4.2, z1: -9.3, x2: 4.2, z2: -9.3, y: 0 },
+      // ==================== LEVEL 1: PENDULUM VAULT (y = 0) ====================
+      { x1: -5.4, z1: 18.2, x2: 5.4, z2: 18.2, y: 0 },
+      { x1: -5.4, z1: 18.2, x2: -5.4, z2: 9.0, y: 0 },
+      { x1: 5.4, z1: 18.2, x2: 5.4, z2: 9.0, y: 0 },
+      // North retaining wall (leaves West Ramp doorway [-5.4..-3.0] open behind Amber Gate)
+      { x1: -3.0, z1: 9.0, x2: 5.4, z2: 9.0, y: 0 },
+      // West ramp guide divider
+      { x1: -2.8, z1: 12.2, x2: -2.8, z2: 9.0, y: 0 },
+      // Small framing rib near SW Light Ball nook
+      { x1: -5.4, z1: 14.6, x2: -3.8, z2: 14.6, y: 0 },
+      // Level 1 INVISIBLE AETHER WALLS guarding Hidden Tunnel #1 (exposed by Light Ball!)
+      { x1: 2.6, z1: 13.4, x2: 2.6, z2: 10.9, y: 0, h: 0.58, hidden: true },
+      { x1: 2.6, z1: 13.4, x2: 4.2, z2: 13.4, y: 0, h: 0.58, hidden: true },
 
-      // ---- ROW 1 DIVIDER (z = 5.0): Separates South Lobby from 3 Corridors ----
-      // Doorways: West [-4.2..-1.6], Center [-1.2..1.2] (blocked by wall), East [1.6..4.2]
-      { x1: -1.6, z1: 5.0, x2: 1.6, z2: 5.0, y: 0 },
+      // West Escalator Ramp tall side walls (y: 0..2.15)
+      { x1: -5.4, z1: 9.0, x2: -5.4, z2: 6.0, y: 0, h: 2.15 },
+      { x1: -3.0, z1: 9.0, x2: -3.0, z2: 6.0, y: 0, h: 2.15 },
 
-      // ---- VERTICAL CORRIDOR WALLS (West / Center / East) ----
-      // Left spine at x = -1.5 (z = 5.0 to -5.2, with cross-gap at z = -1.4..-3.2)
-      { x1: -1.5, z1: 5.0, x2: -1.5, z2: -1.2, y: 0 },
-      { x1: -1.5, z1: -3.4, x2: -1.5, z2: -5.4, y: 0 },
+      // ==================== LEVEL 2: ESCAPEMENT MEZZANINE (y = 1.6) ====================
+      // Outer perimeter
+      { x1: -6.2, z1: 6.0, x2: -6.2, z2: -3.0, y: 1.6 },
+      { x1: -6.2, z1: 6.0, x2: -5.4, z2: 6.0, y: 1.6 },
+      { x1: -3.0, z1: 6.0, x2: -2.2, z2: 6.0, y: 1.6 },
+      { x1: -2.2, z1: 6.0, x2: -2.2, z2: 4.6, y: 1.6 },
+      { x1: -2.2, z1: 4.6, x2: 2.2, z2: 4.6, y: 1.6 },
+      { x1: 2.2, z1: 4.6, x2: 2.2, z2: 6.0, y: 1.6 },
+      { x1: 2.2, z1: 6.0, x2: 6.2, z2: 6.0, y: 1.6 },
+      { x1: 6.2, z1: 6.0, x2: 6.2, z2: -3.0, y: 1.6 },
+      // North retaining wall (leaves center Violet Bridge doorway [-1.2..+1.2])
+      { x1: -6.2, z1: -3.0, x2: -1.2, z2: -3.0, y: 1.6 },
+      { x1: 1.2, z1: -3.0, x2: 6.2, z2: -3.0, y: 1.6 },
+      // West-to-Center spine (doorway at z: 2.0..0.0 gated by Cyan West Door)
+      { x1: -2.2, z1: 4.6, x2: -2.2, z2: 2.0, y: 1.6 },
+      { x1: -2.2, z1: 0.0, x2: -2.2, z2: -3.0, y: 1.6 },
+      // East-to-Center spine (doorway at z: 2.0..0.0 gated by Amber East Door)
+      { x1: 2.2, z1: 4.6, x2: 2.2, z2: 2.0, y: 1.6 },
+      { x1: 2.2, z1: 0.0, x2: 2.2, z2: -3.0, y: 1.6 },
+      // Level 2 INVISIBLE AETHER BAFFLE shielding NW Violet Alcove (angled cleanly toward East lane!)
+      { x1: -6.2, z1: -1.2, x2: -3.7, z2: -0.7, y: 1.6, h: 0.58, hidden: true },
 
-      // Right spine at x = 1.5 (z = 5.0 to -5.2, with cross-gap at z = 1.4..-0.6)
-      { x1: 1.5, z1: 5.0, x2: 1.5, z2: 1.6, y: 0 },
-      { x1: 1.5, z1: -0.6, x2: 1.5, z2: -5.4, y: 0 },
+      // Center Escalator Ramp tall side walls (y: 1.6..3.75)
+      { x1: -1.2, z1: -4.2, x2: -1.2, z2: -7.0, y: 1.6, h: 2.15 },
+      { x1: 1.2, z1: -4.2, x2: 1.2, z2: -7.0, y: 1.6, h: 2.15 },
 
-      // ---- INTERNAL MAZE BAFFLES ----
-      // West lane mid-divider at z = 1.6 (doorway [-4.2..-1.5] has Cyan Door W2)
-      // East lane upper divider at z = -2.0 (doorway [1.5..4.2] has Amber Door E2)
-      // Center lane bottom wall at z = 2.0 (seals Center except via side cross-passages)
-      { x1: -1.5, z1: 2.0, x2: 1.5, z2: 2.0, y: 0 },
+      // ==================== LEVEL 3: THE GREAT CLOCK FACE (y = 3.2) ====================
+      // South 6-o'clock rim (leaves escalator opening [-1.2..1.2])
+      { x1: -2.15, z1: -7.0, x2: -1.2, z2: -7.0, y: 3.2 },
+      { x1: 1.2, z1: -7.0, x2: 2.15, z2: -7.0, y: 3.2 },
+      // Bouncy brass diagonal clock bezel walls + cardinal walls
+      { x1: 2.15, z1: -7.0, x2: 5.2, z2: -10.05, y: 3.2, bouncy: true },
+      { x1: 5.2, z1: -10.05, x2: 5.2, z2: -14.35, y: 3.2 },
+      { x1: 5.2, z1: -14.35, x2: 2.15, z2: -17.4, y: 3.2, bouncy: true },
+      // North 12-o'clock rim (leaves Golden Belfry opening [-1.2..1.2])
+      { x1: 2.15, z1: -17.4, x2: 1.2, z2: -17.4, y: 3.2 },
+      { x1: -1.2, z1: -17.4, x2: -2.15, z2: -17.4, y: 3.2 },
+      { x1: -2.15, z1: -17.4, x2: -5.2, z2: -14.35, y: 3.2, bouncy: true },
+      { x1: -5.2, z1: -14.35, x2: -5.2, z2: -10.05, y: 3.2 },
+      { x1: -5.2, z1: -10.05, x2: -2.15, z2: -7.0, y: 3.2, bouncy: true },
+      // Level 3 INVISIBLE WATCH-CRYSTAL PARTITIONS (exposed by Light Ball!)
+      { x1: -3.2, z1: -9.8, x2: -1.8, z2: -9.8, y: 3.2, h: 0.56, hidden: true },
+      { x1: 1.8, z1: -9.8, x2: 3.2, z2: -9.8, y: 3.2, h: 0.56, hidden: true },
+      { x1: -1.35, z1: -14.7, x2: 1.35, z2: -14.7, y: 3.2, h: 0.56, hidden: true },
 
-      // ---- ROW 3 DIVIDER (z = -5.4): Separates Maze from North Cup Vault ----
-      // Solid flanks [-4.2..-1.5] and [1.5..4.2]; Center doorway [-1.5..1.5] has Violet Vault Door!
-      { x1: -4.2, z1: -5.4, x2: -1.5, z2: -5.4, y: 0 },
-      { x1: 1.5, z1: -5.4, x2: 4.2, z2: -5.4, y: 0 },
+      // Golden Belfry Escalator tall side walls (y: 3.2..5.35)
+      { x1: -1.2, z1: -18.4, x2: -1.2, z2: -20.8, y: 3.2, h: 2.15 },
+      { x1: 1.2, z1: -18.4, x2: 1.2, z2: -20.8, y: 3.2, h: 2.15 },
 
-      // Hidden aether maze baffles in the lobby & cup approach (exposed by Light Ball!)
-      { x1: -1.4, z1: 6.8, x2: 1.4, z2: 6.8, y: 0, h: 0.56, hidden: true },
+      // ==================== LEVEL 4: THE BELFRY CROWN SANCTUARY (y = 4.8) ====================
+      { x1: -3.6, z1: -20.8, x2: -1.2, z2: -20.8, y: 4.8 },
+      { x1: 1.2, z1: -20.8, x2: 3.6, z2: -20.8, y: 4.8 },
+      { x1: -3.6, z1: -20.8, x2: -3.6, z2: -23.4, y: 4.8 },
+      { x1: 3.6, z1: -20.8, x2: 3.6, z2: -23.4, y: 4.8 },
+      { x1: -3.6, z1: -23.4, x2: -1.8, z2: -25.0, y: 4.8, bouncy: true },
+      { x1: 3.6, z1: -23.4, x2: 1.8, z2: -25.0, y: 4.8, bouncy: true },
+      { x1: -1.8, z1: -25.0, x2: 1.8, z2: -25.0, y: 4.8 },
     ],
     puzzleGates: [
-      // AMBER CIRCUIT (#f59e0b):
-      // - Amber West Entry (z=5.0, West): starts CLOSED -> open to enter West lane!
-      // - Amber East Exit (z=-2.0, East): starts OPEN -> closes when Amber flips
-      { id: 'h18_a1', label: 'Amber West Entry', color: '#f59e0b', kind: 'barrier', x1: -4.1, z1: 5.0, x2: -1.6, z2: 5.0, y: 0, h: 0.68 },
-      { id: 'h18_a2', label: 'Amber East Gate', color: '#f59e0b', kind: 'barrier', x1: 1.6, z1: -2.0, x2: 4.1, z2: -2.0, y: 0, h: 0.68, openInitially: true },
+      // AMBER CIRCUIT (#f59e0b): West Ramp Gate starts CLOSED; Level 2 East Door starts OPEN
+      {
+        id: 'h18_amber_ramp',
+        label: 'Amber Ramp Gate',
+        color: '#f59e0b',
+        kind: 'barrier',
+        x1: -5.3,
+        z1: 9.0,
+        x2: -3.1,
+        z2: 9.0,
+        y: 0,
+        h: 0.68,
+      },
+      {
+        id: 'h18_amber_east2',
+        label: 'Amber East Door',
+        color: '#f59e0b',
+        kind: 'barrier',
+        x1: 2.2,
+        z1: 1.95,
+        x2: 2.2,
+        z2: 0.05,
+        y: 1.6,
+        h: 0.68,
+        openInitially: true,
+      },
 
-      // CYAN CIRCUIT (#38bdf8):
-      // - Cyan East Entry (z=5.0, East): starts CLOSED
-      // - Cyan West Mid-Door (z=1.6, West): starts OPEN -> lets you reach the Violet Button!
-      // - Cyan Cross-Gate (x=1.5, z=1.6..-0.6): starts CLOSED -> shortcut from East to Center
-      { id: 'h18_c1', label: 'Cyan East Entry', color: '#38bdf8', kind: 'barrier', x1: 1.6, z1: 5.0, x2: 4.1, z2: 5.0, y: 0, h: 0.68 },
-      { id: 'h18_c2', label: 'Cyan West Mid-Door', color: '#38bdf8', kind: 'barrier', x1: -4.1, z1: 1.6, x2: -1.6, z2: 1.6, y: 0, h: 0.68, openInitially: true },
-      { id: 'h18_c3', label: 'Cyan East Bridge-Door', color: '#38bdf8', kind: 'barrier', x1: 1.5, z1: 1.5, x2: 1.5, z2: -0.5, y: 0, h: 0.68 },
+      // CYAN CIRCUIT (#38bdf8): Level 2 West-to-Center Door starts CLOSED (+ reverses West Conveyor!)
+      {
+        id: 'h18_cyan_wdoor',
+        label: 'Cyan West Door',
+        color: '#38bdf8',
+        kind: 'barrier',
+        x1: -2.2,
+        z1: 1.95,
+        x2: -2.2,
+        z2: 0.05,
+        y: 1.6,
+        h: 0.68,
+      },
 
-      // VIOLET CIRCUIT (#a855f7):
-      // - Violet West-to-Center Door (x=-1.5, z=-1.3..-3.3): starts CLOSED
-      // - Violet Grand Cup Vault (z=-5.4, Center): starts CLOSED
-      { id: 'h18_v1', label: 'Violet Center Passage', color: '#a855f7', kind: 'barrier', x1: -1.5, z1: -1.3, x2: -1.5, z2: -3.3, y: 0, h: 0.68 },
-      { id: 'h18_v2', label: 'Violet Cup Vault', color: '#a855f7', kind: 'barrier', x1: -1.45, z1: -5.4, x2: 1.45, z2: -5.4, y: 0, h: 0.68 },
+      // CRACKED BRASS BULKHEAD in Level 2 East Foundry (blast with Fuse Keg or Cannon Ball!)
+      {
+        id: 'h18_east_crack',
+        label: 'Foundry Bulkhead',
+        kind: 'crackedWall',
+        x1: 2.3,
+        z1: -0.7,
+        x2: 6.1,
+        z2: -0.7,
+        y: 1.6,
+        h: 0.68,
+      },
+
+      // VIOLET CIRCUIT (#a855f7): Level 2 -> Level 3 Grand Drawbridge & Archway Gate
+      {
+        id: 'h18_violet_gate',
+        label: 'Violet Clock Gate',
+        color: '#a855f7',
+        kind: 'barrier',
+        x1: -1.15,
+        z1: -3.0,
+        x2: 1.15,
+        z2: -3.0,
+        y: 1.6,
+        h: 0.68,
+      },
+      {
+        id: 'h18_violet_bridge',
+        label: 'Violet Drawbridge',
+        color: '#a855f7',
+        kind: 'bridge',
+        x: 0,
+        z: -3.6,
+        w: 2.4,
+        d: 1.28,
+        y0: 1.6,
+        y1: 1.6,
+      },
+
+      // GOLDEN MIDNIGHT CIRCUIT (#facc15): Level 3 -> Level 4 Belfry Crown Gate & Drawbridge
+      {
+        id: 'h18_belfry_gate',
+        label: 'Belfry Crown Gate',
+        color: '#facc15',
+        kind: 'barrier',
+        x1: -1.15,
+        z1: -17.4,
+        x2: 1.15,
+        z2: -17.4,
+        y: 3.2,
+        h: 0.72,
+      },
+      {
+        id: 'h18_belfry_bridge',
+        label: 'Golden Belfry Bridge',
+        color: '#facc15',
+        kind: 'bridge',
+        x: 0,
+        z: -17.9,
+        w: 2.4,
+        d: 1.08,
+        y0: 3.2,
+        y1: 3.2,
+      },
     ],
     puzzleNodes: [
-      // 1. AMBER BUTTON (South-West Lobby) -> Flips Amber Doors (opens West Entry!)
+      // 0. AMBER WHEEL (Level 1 SE) -> Opens West Ramp Gate up to Level 2!
       {
         kind: 'clockWheel',
-        label: 'Amber Button',
+        label: 'Amber Gear-Switch',
         color: '#f59e0b',
-        x: -2.8,
+        x: 4.0,
         y: 0,
-        z: 7.1,
+        z: 16.0,
         r: 0.64,
-        toggleGateIds: ['h18_a1', 'h18_a2'],
+        toggleGateIds: ['h18_amber_ramp', 'h18_amber_east2'],
       },
-      // 2. CYAN BUTTON (South-East Lobby) -> Flips Cyan Doors (if pressed, opens East Entry & Cross-Gate, closes West Mid-Door — press again to reverse!)
+      // 1. CYAN WHEEL #1 (Level 2 West Landing) -> Reverses West Conveyor & opens Cyan West Door!
       {
         kind: 'clockWheel',
-        label: 'Cyan Button',
+        label: 'Cyan Gear-Switch',
         color: '#38bdf8',
-        x: 2.8,
-        y: 0,
-        z: 7.1,
-        r: 0.64,
-        toggleGateIds: ['h18_c1', 'h18_c2', 'h18_c3'],
+        x: -5.0,
+        y: 1.6,
+        z: 4.7,
+        r: 0.62,
+        toggleGateIds: ['h18_cyan_conv', 'h18_cyan_wdoor'],
       },
-      // 3. VIOLET BUTTON (North-West Chamber, reached via West Corridor!) -> Opens Violet Passage into Center & Violet Cup Vault!
+      // 2. CYAN WHEEL #2 (Level 2 Center Chamber) -> Paired Cyan control from Center/East side!
       {
         kind: 'clockWheel',
-        label: 'Violet Button',
+        label: 'Cyan Relay Switch',
+        color: '#38bdf8',
+        x: 0.0,
+        y: 1.6,
+        z: 3.4,
+        r: 0.58,
+        toggleGateIds: ['h18_cyan_conv', 'h18_cyan_wdoor'],
+      },
+      // 3. AMBER WHEEL #2 (Level 2 East Gallery) -> Paired Amber control so East arrivals can never lock out!
+      {
+        kind: 'clockWheel',
+        label: 'Amber Relay Switch',
+        color: '#f59e0b',
+        x: 3.2,
+        y: 1.6,
+        z: 4.6,
+        r: 0.58,
+        toggleGateIds: ['h18_amber_ramp', 'h18_amber_east2'],
+      },
+      // 4. VIOLET MAINSPRING PLATE (Level 2 NW Alcove) -> Permanently Opens Violet Clock Gate & Raises Violet Drawbridge to Level 3!
+      {
+        kind: 'floorSwitch',
+        label: 'Violet Mainspring Switch',
         color: '#a855f7',
-        x: -2.85,
-        y: 0,
-        z: -3.6,
+        x: -3.2,
+        y: 1.6,
+        z: -2.0,
         r: 0.64,
-        toggleGateIds: ['h18_v1', 'h18_v2'],
+        action: {
+          openGateIds: ['h18_violet_gate', 'h18_violet_bridge'],
+          message: '⚙️ Violet Mainspring Engaged! Grand Clock Drawbridge Raised!',
+        },
+      },
+      // 5. FUSE KEG (Level 2 East Foundry) -> Blasts open Cracked Brass Bulkhead to Hidden Tunnel #2 & Cannon Chest!
+      {
+        kind: 'fuseKeg',
+        x: 4.8,
+        y: 1.6,
+        z: 0.25,
+        r: 0.48,
+        action: {
+          openGateIds: ['h18_east_crack'],
+          wallShatter: true,
+          message: '💥 Foundry Bulkhead Blasted! Secret Chute & Cannon Chest Exposed!',
+        },
+      },
+      // 6-8. THREE CLOCKTOWER CHIME BELLS (Level 3 Great Clock Face: 9 -> 3 -> 12 o'clock!)
+      {
+        kind: 'bell',
+        order: 1,
+        group: 'h18_midnight_chime',
+        x: -3.7,
+        y: 3.2,
+        z: -12.2,
+        r: 0.56,
+      },
+      {
+        kind: 'bell',
+        order: 2,
+        group: 'h18_midnight_chime',
+        x: 3.7,
+        y: 3.2,
+        z: -12.2,
+        r: 0.56,
+      },
+      {
+        kind: 'bell',
+        order: 3,
+        group: 'h18_midnight_chime',
+        x: 0.0,
+        y: 3.2,
+        z: -15.9,
+        r: 0.56,
+        action: {
+          openGateIds: ['h18_belfry_gate', 'h18_belfry_bridge'],
+          freezeMoverIndices: [5],
+          unsealCup: true,
+          message: '🔔 MIDNIGHT CHIME! Clock Hands Frozen & Belfry Crown Unsealed!',
+        },
+      },
+      // 9. EMERALD PRESSURE VALVE (Level 4 West Belfry Ledge) -> Shuts off Belfry Steam Vent!
+      {
+        kind: 'floorSwitch',
+        color: '#10b981',
+        x: -2.7,
+        y: 4.8,
+        z: -21.8,
+        r: 0.52,
+        action: {
+          openGateIds: ['h18_belfry_valve'],
+          message: '⚙️ Belfry Steam Valve Closed! Clear Shot to the Cup!',
+        },
       },
     ],
     runeLines: [
-      { color: '#f59e0b', points: [[-2.8, 0, 7.1], [-2.8, 0, 5.0]] },
-      { color: '#38bdf8', points: [[2.8, 0, 7.1], [2.8, 0, 5.0]] },
-      { color: '#a855f7', points: [[-2.85, 0, -3.6], [-1.5, 0, -2.3], [0, 0, -2.3], [0, 0, -5.4]] },
+      // Amber circuit trace (Level 1)
+      { color: '#f59e0b', points: [[4.0, 0, 16.0], [1.6, 0, 14.5], [-4.2, 0, 14.5], [-4.2, 0, 9.0]] },
+      // Cyan circuit trace (Level 2)
+      { color: '#38bdf8', points: [[-5.0, 1.6, 4.7], [-4.7, 1.6, 3.8], [-2.2, 1.6, 1.0], [0.0, 1.6, 3.4]] },
+      // Violet circuit trace (Level 2 NW -> Center Drawbridge)
+      { color: '#a855f7', points: [[-3.2, 1.6, -2.0], [-2.2, 1.6, -1.0], [-2.2, 1.6, 1.0], [0, 1.6, -3.0]] },
+      // Midnight Chime sequence trace (Level 3 Clock Face: I -> II -> III -> Belfry Gate)
+      {
+        color: '#facc15',
+        points: [
+          [-3.7, 3.2, -12.2],
+          [0, 3.2, -9.2],
+          [3.7, 3.2, -12.2],
+          [0, 3.2, -15.9],
+          [0, 3.2, -17.4],
+        ],
+      },
+      // Emerald steam valve trace (Level 4)
+      { color: '#10b981', points: [[-2.7, 4.8, -21.8], [0, 4.8, -22.5]] },
+    ],
+    tubes: [
+      // HIDDEN TUNNEL #1: Level 1 East Secret Alcove (behind invisible walls!) -> Level 2 East Wing
+      {
+        id: 'tube_secret_e1',
+        label: 'Hidden Pendulum Bypass',
+        hidden: true,
+        inX: 4.3,
+        inY: 0,
+        inZ: 10.1,
+        outX: 4.8,
+        outY: 1.6,
+        outZ: 5.2,
+        outDir: [0, -1],
+        launchSpeed: 5.0,
+        r: 0.54,
+        color: '#10b981',
+        arcY: 2.2,
+      },
+      // HIDDEN TUNNEL #2: Level 2 NE Secret Room (behind Cracked Brass Bulkhead!) -> Level 3 Clock Face (4 o'clock)
+      {
+        id: 'tube_secret_2to3',
+        label: 'Mainspring Foundry Chute',
+        showPipe: true,
+        inX: 4.9,
+        inY: 1.6,
+        inZ: -1.9,
+        outX: 4.0,
+        outY: 3.2,
+        outZ: -10.6,
+        outDir: [-0.94, 0.34],
+        launchSpeed: 4.5,
+        r: 0.54,
+        color: '#f97316',
+        arcX: 6.4,
+        arcY: 2.9,
+      },
+      // HIDDEN TUNNEL #3: Level 3 Watchmaker's Cross-Dial Shortcut (9:30 behind Bell I -> 2:30 straight into Bell II!)
+      {
+        id: 'tube_dial_cross',
+        label: "Watchmaker's Cross-Dial Tunnel",
+        hidden: true,
+        inX: -4.35,
+        inY: 3.2,
+        inZ: -13.95,
+        outX: 4.35,
+        outY: 3.2,
+        outZ: -13.95,
+        outDir: [-0.28, 0.96],
+        launchSpeed: 4.6,
+        r: 0.48,
+        color: '#fde047',
+        arcY: 1.6,
+      },
+      // HIDDEN TUNNEL #4: Gated Belfry Spire Express (Level 3 11-o'clock, unlocked at Midnight! -> Level 4 East Belfry Ledge)
+      {
+        id: 'tube_belfry_express',
+        label: 'Secret Belfry Spire Conduit',
+        hidden: true,
+        requiresGateId: 'h18_belfry_gate',
+        inX: -2.9,
+        inY: 3.2,
+        inZ: -15.6,
+        outX: 2.6,
+        outY: 4.8,
+        outZ: -21.7,
+        outDir: [-0.62, -0.78],
+        launchSpeed: 4.6,
+        r: 0.5,
+        color: '#a855f7',
+        arcY: 5.8,
+      },
     ],
     chests: [
-      { x: 0, y: 0, z: 5.9, r: 0.5, item: 'light', rot: 0 },
+      // Level 1 SW: Light Ball to reveal all invisible watch-crystal walls & hidden tunnels!
+      { x: -4.1, y: 0, z: 16.4, r: 0.52, item: 'light', rot: 0.45 },
+      // Level 2 NW: Curve Ball for bending around the Clock Face & Bells!
+      { x: -5.1, y: 1.6, z: -2.1, r: 0.5, item: 'curve', rot: 0.4 },
+      // Level 2 NE Secret Vault (behind Cracked Wall): Cannon Ball!
+      { x: 3.2, y: 1.6, z: -1.9, r: 0.5, item: 'cannon', rot: -0.4 },
+      // Level 3 SW Dial: Light Ball Recharge for the Great Clock Face!
+      { x: -2.4, y: 3.2, z: -8.5, r: 0.48, item: 'light', rot: 0.3 },
     ],
     steamVents: [
-      { x: 0, y: 0, z: -3.8, r: 0.95, freq: 1.5, phase: 0, duty: 0.48, pushX: 4.5, pushY: 11.0, pushZ: 2.2 },
+      // Level 2 West Wing timed vent (skirt east edge or time it — tuned to stay inside Level 2!)
+      { x: -5.5, y: 1.6, z: 0.1, r: 0.85, freq: 1.35, phase: 0.3, duty: 0.44, pushX: 3.4, pushY: 5.6, pushZ: 2.2 },
+      // Level 4 Belfry Crown final guard vent (shut off by Emerald Valve at West ledge!)
+      {
+        x: 0,
+        y: 4.8,
+        z: -22.5,
+        r: 0.88,
+        freq: 1.45,
+        phase: 0.5,
+        duty: 0.48,
+        pushX: 4.2,
+        pushY: 6.2,
+        pushZ: 3.0,
+        offGateId: 'h18_belfry_valve',
+      },
     ],
     bumpers: [
-      { x: -1.8, y: 0, z: -7.5, r: 0.4, bounce: 1.25 },
-      { x: 1.8, y: 0, z: -7.5, r: 0.4, bounce: 1.25 },
+      // Level 1 twin brass pendulum flankers
+      { x: -2.2, y: 0, z: 15.2, r: 0.38, bounce: 1.25 },
+      { x: 2.2, y: 0, z: 15.2, r: 0.38, bounce: 1.25 },
+      // Level 4 Belfry Crown final cup guards
+      { x: -1.55, y: 4.8, z: -22.5, r: 0.38, bounce: 1.25 },
+      { x: 1.55, y: 4.8, z: -22.5, r: 0.38, bounce: 1.25 },
     ],
     movers: [
-      { kind: 'gear', x: -2.85, y: 0, z: 3.3, r: 1.1, omega: 2.5, phase: 0 },
-      { kind: 'piston', x: -4.0, y: 0, z: -6.8, dirX: 1, dirZ: 0, strokeLen: 2.6, w: 0.68, h: 0.56, d: 0.78, freq: 1.9, phase: 0, kickForce: 11.5 },
+      // 0: Level 1 Grand Brass Clock Pendulum
+      {
+        kind: 'pendulum',
+        x: 0,
+        y: 0,
+        z: 13.2,
+        axis: 'x',
+        armLen: 2.4,
+        pivotHeight: 2.68,
+        bobRadius: 0.45,
+        maxAngle: 0.9,
+        freq: 1.35,
+        phase: 0,
+        frameSpan: 3.1,
+      },
+      // 1: Level 1 Mainspring Floor Gear
+      { kind: 'gear', x: 0, y: 0, z: 10.7, r: 1.25, omega: 2.3, phase: 0 },
+      // 2 & 3: Level 2 Center Counter-Rotating Escapement Gears
+      { kind: 'gear', x: -0.9, y: 1.6, z: 1.2, r: 1.15, omega: 2.4, phase: 0 },
+      { kind: 'gear', x: 0.9, y: 1.6, z: -0.4, r: 1.15, omega: -2.4, phase: 0.4 },
+      // 4: Level 2 East Gallery Spring-Loaded Steam Piston
+      {
+        kind: 'piston',
+        x: 5.95,
+        y: 1.6,
+        z: 2.2,
+        dirX: -1,
+        dirZ: 0,
+        strokeLen: 2.55,
+        w: 0.68,
+        h: 0.56,
+        d: 0.78,
+        freq: 1.85,
+        phase: 0.4,
+        kickForce: 11.2,
+      },
+      // 5: Level 3 Great Clock Face Giant Cathedral Clock Hands (frozen at 45° X when Midnight Chime rings!)
+      {
+        kind: 'turnstile',
+        style: 'clockHands',
+        x: 0,
+        y: 3.2,
+        z: -12.2,
+        len: 2.35,
+        thick: 0.26,
+        h: 0.54,
+        omega: 0.78,
+        arms: 4,
+        phase: 0.35,
+      },
     ],
     scenery: [
-      { type: 'clockTower', x: -5.6, y: -0.1, z: -8.2, scale: 1.35, rot: 0.3 },
-      { type: 'clockTower', x: 5.6, y: -0.1, z: -8.2, scale: 1.35, rot: -0.3 },
-      { type: 'smokestack', x: -5.6, y: -0.1, z: 4.5, scale: 1.3 },
-      { type: 'smokestack', x: 5.2, y: -0.1, z: 4.5, scale: 1.3 },
-      { type: 'pipeArch', x: 0, y: 0.2, z: -1.4, scale: 1.4 },
-      { type: 'giantGear', x: -5.0, y: 0.5, z: -1.6, scale: 1.5, rot: 0.4 },
-      { type: 'giantGear', x: 5.0, y: 0.5, z: -1.6, scale: 1.5, rot: -0.4 },
+      { type: 'smokestack', x: -7.4, y: -0.4, z: 14.5, scale: 1.25 },
+      { type: 'smokestack', x: 7.4, y: -0.4, z: 14.5, scale: 1.25 },
+      { type: 'boiler', x: -7.8, y: 1.0, z: 1.4, scale: 1.15, rot: 0.4 },
+      { type: 'boiler', x: 7.8, y: 1.0, z: 1.4, scale: 1.15, rot: -0.4 },
+      { type: 'pipeArch', x: 0, y: 1.6, z: -3.0, scale: 1.15 },
+      { type: 'pipeArch', x: 0, y: 3.2, z: -17.4, scale: 1.15 },
+      { type: 'gaslamp', x: -4.2, y: 4.8, z: -24.5, scale: 1.0 },
+      { type: 'gaslamp', x: 4.2, y: 4.8, z: -24.5, scale: 1.0 },
     ],
   },
 ];
