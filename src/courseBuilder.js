@@ -442,10 +442,15 @@ function buildFloorGear(m, mats) {
   innerDisc.receiveShadow = true;
   group.add(innerDisc);
 
-  const hub = new THREE.Mesh(new THREE.CylinderGeometry(r * 0.24, r * 0.26, 0.075, 14), mats.copper);
-  hub.position.y = 0.038;
+  const hub = new THREE.Mesh(new THREE.CylinderGeometry(0.21, 0.25, 0.22, 14), mats.copper);
+  hub.position.y = 0.11;
+  hub.castShadow = true;
   hub.receiveShadow = true;
   group.add(hub);
+
+  const hubCap = new THREE.Mesh(new THREE.CylinderGeometry(0.12, 0.12, 0.05, 6), mats.brass);
+  hubCap.position.y = 0.235;
+  group.add(hubCap);
 
   const teethCount = 14;
   for (let i = 0; i < teethCount; i++) {
@@ -2491,7 +2496,7 @@ export function buildCourseDiorama(course, mats, openedChestIndices = new Set())
       } else if (mr.def.kind === 'gear') {
         if (!isFrozen) {
           const st = evalMoverState(mr.def, courseTime);
-          mr.mesh.rotation.y = -st.angle;
+          mr.mesh.rotation.y = st.angle;
         }
       } else if (mr.def.kind === 'piston' || mr.def.kind === 'cannonCarriage' || mr.def.kind === 'cuckooHammer') {
         if (!isFrozen) {
