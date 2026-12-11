@@ -2493,6 +2493,7 @@ function selectRealm(realmId) {
   updateTitleButtons();
   updateBestBanner();
   loadHole(currentHoleIdx, true);
+  audio.playRealmSelect(activeRealmId);
 }
 
 function updateTitleButtons() {
@@ -2617,6 +2618,10 @@ function loadHole(index, instantCam = false, { isReplay = false, fromChute = fal
   // Apply hole's time-of-day, lighting, wet turf sheen, clouds, water & 3D weather FX
   applyAtmosphere(scene, renderer, lighting, skyDome, clouds, mats, currentCourse.weather);
   weatherSys.loadCourse(currentCourse);
+  audio.setMusicTheme(
+    currentCourse.theme === 'steampunk' ? 'steampunk' : 'pirate',
+    currentCourse.grandfatherClock?.zone || null
+  );
   audio.setWeatherAmbience(currentCourse.weather?.rain || 0, currentCourse.weather?.wind?.mph || 0);
 
   // Swap 3D diorama
@@ -2869,7 +2874,13 @@ function startVsMode(holeIndex = 0, { showVsIntro = true, fromChute = false } = 
     resetVoyageLoot();
     resetPirateVoyageLoot();
   }
+  const safeHoleIndex = Math.max(0, Math.min(COURSES.length - 1, holeIndex));
+  const targetVsCourse = COURSES[safeHoleIndex] || currentCourse;
   audio.unlock();
+  audio.setMusicTheme(
+    targetVsCourse?.theme === 'steampunk' ? 'steampunk' : 'pirate',
+    targetVsCourse?.grandfatherClock?.zone || null
+  );
   audio.setMusicDucked(false);
   audio.startMusic();
   titleScreen.classList.add('hidden');
@@ -2890,7 +2901,6 @@ function startVsMode(holeIndex = 0, { showVsIntro = true, fromChute = false } = 
   hud.classList.remove('hidden');
 
   mode = 'playing';
-  const safeHoleIndex = Math.max(0, Math.min(COURSES.length - 1, holeIndex));
   if (fromTitle) {
     trackGameStarted({
       gameMode: 'vs',
@@ -2915,7 +2925,12 @@ function startPlaying(
     ? Math.max(0, Math.min(COURSES.length - 1, holeIndex))
     : Math.max(0, Math.min(getMaxUnlockedHoleIdx(), holeIndex));
   const fromTitle = mode === 'title';
+  const targetCourse = COURSES[safeHoleIndex] || currentCourse;
   audio.unlock();
+  audio.setMusicTheme(
+    targetCourse?.theme === 'steampunk' ? 'steampunk' : 'pirate',
+    targetCourse?.grandfatherClock?.zone || null
+  );
   audio.setMusicDucked(false);
   audio.startMusic();
   titleScreen.classList.add('hidden');
@@ -4421,6 +4436,9 @@ window.__fingerGolf = {
     useShortcutTee: Boolean(physics.useShortcutTee),
     pirateShip: currentCourse.pirateShip || null,
     grandfatherClock: currentCourse.grandfatherClock || null,
+    musicTheme: audio._musicTheme,
+    clockZone: audio._clockZone,
+    musicPlaying: Boolean(audio.music?.playing),
     openedChestsOnHole: Array.from(getOpenedChestsForHole(currentCourse.id)),
     uncommittedHoleChests: Array.from(uncommittedHoleLoot.chestIndices),
     cupPos: currentCourse.cup,

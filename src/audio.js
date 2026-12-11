@@ -5,7 +5,7 @@
  * water splashes, metallic cup rim clinks, slow-mo tension, and victory fanfares!
  */
 
-import { AdventureScore } from './music.js';
+import { AdventureScore, SteampunkClockScore } from './music.js';
 
 export class ProceduralAudio {
   constructor() {
@@ -13,6 +13,10 @@ export class ProceduralAudio {
     this.muted = false;
     this.noiseBuffer = null;
     this.music = null;
+    this.pirateMusic = null;
+    this.steampunkMusic = null;
+    this._musicTheme = 'pirate';
+    this._clockZone = 'plinth';
     this._musicWanted = false;
     this._musicDucked = false;
     this._slowMoActive = false;
@@ -104,9 +108,13 @@ export class ProceduralAudio {
     this.windGain.connect(this.ctx.destination);
     windSrc.start();
 
-    this.music = new AdventureScore(this.ctx, this.noiseBuffer);
-    this.music.setMuted(this.muted);
-    this.music.setDucked(this._musicDucked || this._slowMoActive);
+    this.pirateMusic = new AdventureScore(this.ctx, this.noiseBuffer);
+    this.steampunkMusic = new SteampunkClockScore(this.ctx, this.noiseBuffer);
+    this.steampunkMusic.setZone(this._clockZone);
+    this.pirateMusic.setMuted(this.muted);
+    this.steampunkMusic.setMuted(this.muted);
+    this._syncMusicDucking();
+    this.music = this._musicTheme === 'steampunk' ? this.steampunkMusic : this.pirateMusic;
     if (this._musicWanted) {
       this.music.start();
     }
@@ -157,9 +165,43 @@ export class ProceduralAudio {
     }
   }
 
+  _syncMusicDucking() {
+    this.pirateMusic?.setDucked(this._musicDucked || this._slowMoActive);
+    this.steampunkMusic?.setDucked(this._musicDucked, this._slowMoActive);
+  }
+
+  /** Switch background music & clock ticking soundscape between 'pirate' and 'steampunk' */
+  setMusicTheme(theme = 'pirate', clockZone = null) {
+    const nextTheme = theme === 'steampunk' ? 'steampunk' : 'pirate';
+    if (clockZone) {
+      this._clockZone = clockZone;
+      this.steampunkMusic?.setZone(clockZone);
+    }
+    if (nextTheme === this._musicTheme) {
+      if (this.ctx) {
+        this.music = this._musicTheme === 'steampunk' ? this.steampunkMusic : this.pirateMusic;
+      }
+      return;
+    }
+
+    const prevMusic = this.music;
+    this._musicTheme = nextTheme;
+    prevMusic?.stop();
+
+    if (this.ctx) {
+      this.music = this._musicTheme === 'steampunk' ? this.steampunkMusic : this.pirateMusic;
+      this.music.setMuted(this.muted);
+      this._syncMusicDucking();
+      if (this._musicWanted) {
+        this.music.start();
+      }
+    }
+  }
+
   setMuted(muted) {
     this.muted = muted;
-    this.music?.setMuted(muted);
+    this.pirateMusic?.setMuted(muted);
+    this.steampunkMusic?.setMuted(muted);
     if (muted && this.ctx) {
       this.rollGain?.gain.setTargetAtTime(0, this.ctx.currentTime, 0.04);
       this.slowMoGain?.gain.setTargetAtTime(0, this.ctx.currentTime, 0.04);
@@ -170,27 +212,29 @@ export class ProceduralAudio {
     }
   }
 
-  /** Start the background adventure instrumental score */
+  /** Start the active realm's background instrumental score (+ Grandfather Clock ticking on Steampunk) */
   startMusic() {
     this._musicWanted = true;
     this.unlock();
+    this.music = this._musicTheme === 'steampunk' ? this.steampunkMusic : this.pirateMusic;
     if (this.music) {
       this.music.setMuted(this.muted);
-      this.music.setDucked(this._musicDucked || this._slowMoActive);
+      this._syncMusicDucking();
       this.music.start();
     }
   }
 
-  /** Smoothly stop the background adventure score */
+  /** Smoothly stop the background score & clock ticking */
   stopMusic() {
     this._musicWanted = false;
-    this.music?.stop();
+    this.pirateMusic?.stop();
+    this.steampunkMusic?.stop();
   }
 
   /** Duck the score volume gently during modals, pause, or victory fanfares */
   setMusicDucked(ducked) {
     this._musicDucked = ducked;
-    this.music?.setDucked(this._musicDucked || this._slowMoActive);
+    this._syncMusicDucking();
   }
 
   /** Set ambient rain & wind levels for the current hole */
@@ -281,7 +325,7 @@ export class ProceduralAudio {
   /** Toggle dramatic slow-mo shimmer hum */
   setSlowMo(active) {
     this._slowMoActive = active;
-    this.music?.setDucked(this._musicDucked || this._slowMoActive);
+    this._syncMusicDucking();
     if (!this.ctx || !this.slowMoGain || this.muted) return;
     const t = this.ctx.currentTime;
     this.slowMoGain.gain.setTargetAtTime(active ? 0.055 : 0, t, 0.14);
@@ -1319,6 +1363,94 @@ export class ProceduralAudio {
       wg.connect(this.ctx.destination);
       w.start(t + 0.18);
       w.stop(t + 0.56);
+    }
+  }
+
+  /** Tactile realm-card preview chime on the Title Screen (Tick-Tock + Westminster Bell vs Ship's Bell) */
+  playRealmSelect(theme = 'pirate') {
+    this.vibrate(10);
+    if (this.muted) return;
+    this.unlock();
+    if (!this.ctx) return;
+    const t = this.ctx.currentTime;
+
+    if (theme === 'steampunk') {
+      // Crisp Grandfather Clock TICK -> TOCK + warm Westminster brass chime
+      [0, 0.22].forEach((offset, idx) => {
+        const start = t + offset;
+        const isTick = idx === 0;
+        if (this.noiseBuffer) {
+          const click = this.ctx.createBufferSource();
+          click.buffer = this.noiseBuffer;
+          const bp = this.ctx.createBiquadFilter();
+          bp.type = 'bandpass';
+          bp.frequency.setValueAtTime(isTick ? 2800 : 2100, start);
+          bp.Q.value = 3.5;
+          const cg = this.ctx.createGain();
+          cg.gain.setValueAtTime(0.2, start);
+          cg.gain.exponentialRampToValueAtTime(0.001, start + 0.02);
+          click.connect(bp);
+          bp.connect(cg);
+          cg.connect(this.ctx.destination);
+          click.start(start);
+          click.stop(start + 0.024);
+        }
+        const wood = this.ctx.createOscillator();
+        wood.type = 'triangle';
+        wood.frequency.setValueAtTime(isTick ? 340 : 265, start);
+        wood.frequency.exponentialRampToValueAtTime(isTick ? 175 : 136, start + 0.06);
+        const wg = this.ctx.createGain();
+        wg.gain.setValueAtTime(0.18, start);
+        wg.gain.exponentialRampToValueAtTime(0.001, start + 0.07);
+        wood.connect(wg);
+        wg.connect(this.ctx.destination);
+        wood.start(start);
+        wood.stop(start + 0.075);
+      });
+
+      // Golden Westminster chime A4 -> E5
+      [440, 659.25].forEach((freq, idx) => {
+        const start = t + 0.04 + idx * 0.18;
+        const osc = this.ctx.createOscillator();
+        osc.type = 'sine';
+        osc.frequency.setValueAtTime(freq, start);
+        const g = this.ctx.createGain();
+        g.gain.setValueAtTime(0.001, start);
+        g.gain.linearRampToValueAtTime(0.12, start + 0.01);
+        g.gain.exponentialRampToValueAtTime(0.001, start + 0.55);
+        osc.connect(g);
+        g.connect(this.ctx.destination);
+        osc.start(start);
+        osc.stop(start + 0.58);
+      });
+    } else {
+      // Nautical wooden helm tock + gleaming ship's bell D5
+      const helm = this.ctx.createOscillator();
+      helm.type = 'triangle';
+      helm.frequency.setValueAtTime(280, t);
+      helm.frequency.exponentialRampToValueAtTime(145, t + 0.08);
+      const hg = this.ctx.createGain();
+      hg.gain.setValueAtTime(0.18, t);
+      hg.gain.exponentialRampToValueAtTime(0.001, t + 0.09);
+      helm.connect(hg);
+      hg.connect(this.ctx.destination);
+      helm.start(t);
+      helm.stop(t + 0.1);
+
+      [587.33, 880].forEach((freq, idx) => {
+        const start = t + 0.05 + idx * 0.09;
+        const osc = this.ctx.createOscillator();
+        osc.type = 'sine';
+        osc.frequency.setValueAtTime(freq, start);
+        const g = this.ctx.createGain();
+        g.gain.setValueAtTime(0.001, start);
+        g.gain.linearRampToValueAtTime(0.13, start + 0.01);
+        g.gain.exponentialRampToValueAtTime(0.001, start + 0.45);
+        osc.connect(g);
+        g.connect(this.ctx.destination);
+        osc.start(start);
+        osc.stop(start + 0.48);
+      });
     }
   }
 }
