@@ -15,9 +15,455 @@ export function createRng(seed = 1337) {
   };
 }
 
-// ============================================================
-// 1. PROCEDURAL TEXTURES & NORMAL MAPS
-// ============================================================
+// Shared live lighting uniforms for translucent woven cloth (sails, flags & pennants)
+export const CLOTH_SHADER_UNIFORMS = {
+  uClothLightDir: { value: new THREE.Vector3(-0.36, 0.32, -0.88).normalize() },
+  uClothLightColor: { value: new THREE.Color('#e2f1ff') },
+  uClothSkyColor: { value: new THREE.Color('#183661') },
+  uClothFlash: { value: 0.0 },
+};
+
+/**
+ * Create a physically shaded woven cloth material (MeshPhysicalMaterial + subsurface backlight transmission)
+ * Keeps full Three.js shadow casting/receiving, fog, bump relief, sheen, and ship-lantern point lights.
+ */
+export function createClothMaterial({
+  map = null,
+  bumpMap = null,
+  bumpScale = 0.036,
+  color = '#ffffff',
+  roughness = 0.66,
+  metalness = 0.03,
+  sheen = 0.52,
+  sheenRoughness = 0.68,
+  sheenColor = '#fff6e5',
+  translucency = 0.44,
+  alphaTest = 0,
+} = {}) {
+  const mat = new THREE.MeshPhysicalMaterial({
+    map,
+    bumpMap,
+    bumpScale,
+    color,
+    roughness,
+    metalness,
+    sheen,
+    sheenRoughness,
+    sheenColor: new THREE.Color(sheenColor),
+    side: THREE.DoubleSide,
+    alphaTest,
+  });
+
+  const uTranslucency = { value: translucency };
+  mat.userData.uTranslucency = uTranslucency;
+  mat.userData.baseRoughness = roughness;
+
+  mat.customProgramCacheKey = () => 'realistic-woven-cloth-v1';
+  mat.onBeforeCompile = (shader) => {
+    shader.uniforms.uClothLightDir = CLOTH_SHADER_UNIFORMS.uClothLightDir;
+    shader.uniforms.uClothLightColor = CLOTH_SHADER_UNIFORMS.uClothLightColor;
+    shader.uniforms.uClothSkyColor = CLOTH_SHADER_UNIFORMS.uClothSkyColor;
+    shader.uniforms.uClothFlash = CLOTH_SHADER_UNIFORMS.uClothFlash;
+    shader.uniforms.uClothTranslucency = uTranslucency;
+
+    shader.fragmentShader = shader.fragmentShader
+      .replace(
+        '#include <common>',
+        /* glsl */ `
+        #include <common>
+        uniform vec3 uClothLightDir;
+        uniform vec3 uClothLightColor;
+        uniform vec3 uClothSkyColor;
+        uniform float uClothFlash;
+        uniform float uClothTranslucency;
+        `
+      )
+      .replace(
+        '#include <opaque_fragment>',
+        /* glsl */ `
+        // Thin woven fabric subsurface backlight transmission & grazing sea-sky fiber scatter
+        vec3 clothLightView = normalize((viewMatrix * vec4(normalize(uClothLightDir), 0.0)).xyz);
+        vec3 clothViewDir = normalize(vViewPosition);
+        float backAlign = clamp(dot(clothViewDir, -clothLightView) * 0.58 + 0.42, 0.0, 1.0);
+        float thinWrap = 0.38 + 0.62 * (1.0 - abs(dot(normal, clothLightView)) * 0.45);
+        float sssCloth = pow(backAlign, 2.1) * thinWrap;
+        float grazeFiber = pow(1.0 - clamp(abs(dot(normal, clothViewDir)), 0.0, 1.0), 2.8);
+
+        vec3 flashTint = mix(uClothLightColor, vec3(0.82, 0.92, 1.0), clamp(uClothFlash, 0.0, 1.0));
+        float flashBoost = 1.0 + uClothFlash * 1.35;
+        vec3 transmitted = diffuseColor.rgb * flashTint * (sssCloth * 0.62 + grazeFiber * 0.24) * uClothTranslucency * flashBoost;
+        vec3 skyRim = diffuseColor.rgb * uClothSkyColor * grazeFiber * 0.18 * uClothTranslucency;
+        outgoingLight += transmitted + skyRim;
+
+        #include <opaque_fragment>
+        `
+      );
+  };
+
+  return mat;
+}
+
+let _sharedFlagBumpTex = null;
+/** Crisp woven wool-bunting & heavy linen cross-hatch bump map shared by flags & pennants */
+export function createFlagClothBumpTexture() {
+  if (_sharedFlagBumpTex) return _sharedFlagBumpTex;
+  const size = 256;
+  const canvas = document.createElement('canvas');
+  canvas.width = size;
+  canvas.height = size;
+  const ctx = canvas.getContext('2d');
+  const img = ctx.createImageData(size, size);
+  const rng = createRng(4177);
+
+  for (let y = 0; y < size; y++) {
+    const v = (y / size) * Math.PI * 2;
+    for (let x = 0; x < size; x++) {
+      const u = (x / size) * Math.PI * 2;
+      // Orthogonal warp & weft thread interlock + soft diagonal cloth fold micro-ripples
+      const warp = Math.sin(x * 1.57) * 26;
+      const weft = Math.sin(y * 1.57) * 26;
+      const twill = Math.sin((x + y) * 0.78) * 12;
+      const crease =
+        Math.sin(u * 3.0 + v * 2.0 + Math.sin(v * 3.0) * 0.7) * 18 +
+        Math.cos(u * 5.0 - v * 4.0) * 10;
+      const slub = (rng() - 0.5) * 16;
+      const val = Math.max(0, Math.min(255, Math.round(128 + warp + weft + twill + crease + slub)));
+      const idx = (y * size + x) * 4;
+      img.data[idx] = val;
+      img.data[idx + 1] = val;
+      img.data[idx + 2] = val;
+      img.data[idx + 3] = 255;
+    }
+  }
+  ctx.putImageData(img, 0, 0);
+
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.wrapS = THREE.RepeatWrapping;
+  tex.wrapT = THREE.RepeatWrapping;
+  tex.anisotropy = 4;
+  _sharedFlagBumpTex = tex;
+  return tex;
+}
+
+/** Paint fine woven fabric grain, reinforced canvas hoist sleeve, brass grommets & stitched hem onto a flag canvas */
+function paintFlagFabricDetails(ctx, w, h, {
+  headerWidth = 24,
+  headerColor = '#d8cbb0',
+  stitchColor = 'rgba(255, 236, 179, 0.52)',
+  hemInset = 8,
+  seed = 701,
+} = {}) {
+  const rng = createRng(seed);
+
+  // 1. Woven warp & weft linen thread texture across entire banner
+  for (let y = 0; y < h; y += 3) {
+    ctx.fillStyle = y % 6 === 0 ? 'rgba(255, 252, 240, 0.04)' : 'rgba(0, 0, 0, 0.055)';
+    ctx.fillRect(0, y, w, 1.5);
+  }
+  for (let x = 0; x < w; x += 4) {
+    ctx.fillStyle = x % 8 === 0 ? 'rgba(255, 250, 235, 0.03)' : 'rgba(0, 0, 0, 0.04)';
+    ctx.fillRect(x, 0, 1.5, h);
+  }
+  // Subtle salt-spray & weathered fabric mottling toward the fly end
+  const flyWear = ctx.createLinearGradient(0, 0, w, 0);
+  flyWear.addColorStop(0, 'rgba(0, 0, 0, 0.14)');
+  flyWear.addColorStop(0.12, 'rgba(255, 255, 255, 0.03)');
+  flyWear.addColorStop(0.75, 'rgba(0, 0, 0, 0.02)');
+  flyWear.addColorStop(1, 'rgba(0, 0, 0, 0.22)');
+  ctx.fillStyle = flyWear;
+  ctx.fillRect(0, 0, w, h);
+
+  for (let i = 0; i < 1800; i++) {
+    const px = rng() * w;
+    const py = rng() * h;
+    ctx.fillStyle = rng() > 0.5 ? 'rgba(255,248,225,0.045)' : 'rgba(0,0,0,0.065)';
+    ctx.fillRect(px, py, 2, 2);
+  }
+
+  // 2. Double-stitched perimeter hem thread lines
+  ctx.save();
+  ctx.strokeStyle = stitchColor;
+  ctx.lineWidth = 1.6;
+  ctx.setLineDash([6, 5]);
+  ctx.strokeRect(hemInset, hemInset, w - hemInset * 2, h - hemInset * 2);
+  ctx.setLineDash([]);
+  ctx.restore();
+
+  // 3. Heavy reinforced sailcloth hoist header sleeve along left edge (x = 0..headerWidth)
+  const hGrad = ctx.createLinearGradient(0, 0, headerWidth, 0);
+  hGrad.addColorStop(0, '#afa084');
+  hGrad.addColorStop(0.45, headerColor);
+  hGrad.addColorStop(0.88, '#c2b293');
+  hGrad.addColorStop(1, '#7c6e56');
+  ctx.fillStyle = hGrad;
+  ctx.fillRect(0, 0, headerWidth, h);
+
+  // Hoist seam double-stitching
+  ctx.save();
+  ctx.strokeStyle = 'rgba(52, 38, 22, 0.65)';
+  ctx.lineWidth = 1.5;
+  ctx.setLineDash([5, 4]);
+  ctx.beginPath();
+  ctx.moveTo(headerWidth - 4, 4);
+  ctx.lineTo(headerWidth - 4, h - 4);
+  ctx.moveTo(headerWidth - 8, 4);
+  ctx.lineTo(headerWidth - 8, h - 4);
+  ctx.stroke();
+  ctx.restore();
+
+  // 4. Upper & lower metallic brass grommet eyelets punched into hoist header
+  for (const gy of [24, h - 24]) {
+    const gx = headerWidth * 0.5;
+    ctx.fillStyle = 'rgba(15, 18, 22, 0.45)';
+    ctx.beginPath();
+    ctx.arc(gx + 1, gy + 1.5, 8.5, 0, Math.PI * 2);
+    ctx.fill();
+
+    const ringGrad = ctx.createLinearGradient(gx - 8, gy - 8, gx + 8, gy + 8);
+    ringGrad.addColorStop(0, '#fef08a');
+    ringGrad.addColorStop(0.45, '#d97706');
+    ringGrad.addColorStop(1, '#78350f');
+    ctx.fillStyle = ringGrad;
+    ctx.beginPath();
+    ctx.arc(gx, gy, 8, 0, Math.PI * 2);
+    ctx.fill();
+
+    ctx.fillStyle = '#14171c';
+    ctx.beginPath();
+    ctx.arc(gx, gy, 4.1, 0, Math.PI * 2);
+    ctx.fill();
+  }
+}
+
+/**
+ * High-resolution weathered nautical flax sailcloth diffuse & bump textures.
+ * Includes vertical stitched cloth panels, double reef-bands with brass cringles,
+ * corner reinforcement tabling patches, bolt-rope hems, and optional pirate crimson band.
+ */
+const _sailclothCache = new Map();
+export function createSailclothTextures({ crimsonStripe = false } = {}) {
+  const cacheKey = crimsonStripe ? 'pirate' : 'plain';
+  if (_sailclothCache.has(cacheKey)) return _sailclothCache.get(cacheKey);
+
+  const size = 512;
+  const diff = document.createElement('canvas');
+  diff.width = size;
+  diff.height = size;
+  const ctx = diff.getContext('2d');
+
+  const bump = document.createElement('canvas');
+  bump.width = size;
+  bump.height = size;
+  const bCtx = bump.getContext('2d');
+
+  const rng = createRng(crimsonStripe ? 8821 : 6421);
+
+  // Base warm unbleached flax canvas gradient (sun-bleached aloft, salt-weathered near foot)
+  const baseGrad = ctx.createLinearGradient(0, 0, 0, size);
+  baseGrad.addColorStop(0, '#f4ead2');
+  baseGrad.addColorStop(0.48, '#ede0c2');
+  baseGrad.addColorStop(0.85, '#e2d0ad');
+  baseGrad.addColorStop(1, '#d3be97');
+  ctx.fillStyle = baseGrad;
+  ctx.fillRect(0, 0, size, size);
+
+  bCtx.fillStyle = '#808080';
+  bCtx.fillRect(0, 0, size, size);
+
+  // 8 vertical tailored sailcloth panels ("cloths") with subtle tonal variation & puckered seam shading
+  const panels = 8;
+  const pw = size / panels;
+  for (let i = 0; i < panels; i++) {
+    const x0 = i * pw;
+    const toneShift = (i % 2 === 0 ? 1 : -1) * 0.025 + (rng() - 0.5) * 0.02;
+    if (toneShift > 0) {
+      ctx.fillStyle = `rgba(255, 250, 236, ${toneShift.toFixed(3)})`;
+    } else {
+      ctx.fillStyle = `rgba(74, 52, 28, ${(-toneShift).toFixed(3)})`;
+    }
+    ctx.fillRect(x0, 0, pw, size);
+
+    // Subtle pillowed cloth tension gradient between stitched vertical seams
+    const pGrad = ctx.createLinearGradient(x0, 0, x0 + pw, 0);
+    pGrad.addColorStop(0, 'rgba(68, 48, 26, 0.14)');
+    pGrad.addColorStop(0.14, 'rgba(255, 252, 242, 0.05)');
+    pGrad.addColorStop(0.5, 'rgba(255, 255, 255, 0)');
+    pGrad.addColorStop(0.86, 'rgba(255, 252, 242, 0.04)');
+    pGrad.addColorStop(1, 'rgba(68, 48, 26, 0.16)');
+    ctx.fillStyle = pGrad;
+    ctx.fillRect(x0, 0, pw, size);
+
+    const bpGrad = bCtx.createLinearGradient(x0, 0, x0 + pw, 0);
+    bpGrad.addColorStop(0, 'rgba(30, 30, 30, 0.38)');
+    bpGrad.addColorStop(0.15, 'rgba(225, 225, 225, 0.18)');
+    bpGrad.addColorStop(0.85, 'rgba(225, 225, 225, 0.18)');
+    bpGrad.addColorStop(1, 'rgba(30, 30, 30, 0.38)');
+    bCtx.fillStyle = bpGrad;
+    bCtx.fillRect(x0, 0, pw, size);
+  }
+
+  // Optional iconic weathered Pirate Galleon crimson broad-band & subtle crossed-compass emblem
+  if (crimsonStripe) {
+    ctx.save();
+    const bandY = size * 0.37;
+    const bandH = size * 0.23;
+    const cGrad = ctx.createLinearGradient(0, bandY, 0, bandY + bandH);
+    cGrad.addColorStop(0, '#8f1d1d');
+    cGrad.addColorStop(0.5, '#b22424');
+    cGrad.addColorStop(1, '#7f1919');
+    ctx.globalAlpha = 0.84;
+    ctx.fillStyle = cGrad;
+    ctx.fillRect(10, bandY, size - 20, bandH);
+
+    // Thin flanking charcoal-gold pirate pin-stripes above & below crimson band
+    ctx.fillStyle = '#29221e';
+    ctx.fillRect(10, bandY - 12, size - 20, 6);
+    ctx.fillRect(10, bandY + bandH + 6, size - 20, 6);
+    ctx.restore();
+  }
+
+  // Reinforced triangular corner clew/earring patches & perimeter bolt-rope tabling hem
+  ctx.fillStyle = 'rgba(182, 156, 116, 0.34)';
+  bCtx.fillStyle = 'rgba(215, 215, 215, 0.25)';
+  const patch = 74;
+  for (const [cx, cy, dx, dy] of [
+    [0, 0, 1, 1],
+    [size, 0, -1, 1],
+    [0, size, 1, -1],
+    [size, size, -1, -1],
+  ]) {
+    for (const target of [ctx, bCtx]) {
+      target.beginPath();
+      target.moveTo(cx, cy);
+      target.lineTo(cx + dx * patch, cy);
+      target.lineTo(cx, cy + dy * patch);
+      target.closePath();
+      target.fill();
+    }
+  }
+
+  // Horizontal reef-band reinforcement strips with stitched edges & brass reef-cringle grommets
+  for (const ry of [size * 0.24, size * 0.68]) {
+    ctx.fillStyle = 'rgba(196, 173, 134, 0.36)';
+    ctx.fillRect(8, ry - 11, size - 16, 22);
+    bCtx.fillStyle = 'rgba(210, 210, 210, 0.26)';
+    bCtx.fillRect(8, ry - 11, size - 16, 22);
+
+    ctx.strokeStyle = 'rgba(84, 60, 34, 0.45)';
+    ctx.lineWidth = 1.4;
+    ctx.setLineDash([5, 4]);
+    ctx.strokeRect(10, ry - 9, size - 20, 18);
+    ctx.setLineDash([]);
+
+    for (let i = 1; i < panels; i++) {
+      const gx = i * pw;
+      ctx.strokeStyle = 'rgba(168, 121, 52, 0.72)';
+      ctx.lineWidth = 2.2;
+      ctx.beginPath();
+      ctx.arc(gx, ry, 4.2, 0, Math.PI * 2);
+      ctx.stroke();
+
+      ctx.fillStyle = 'rgba(38, 28, 18, 0.65)';
+      ctx.beginPath();
+      ctx.arc(gx, ry, 2.0, 0, Math.PI * 2);
+      ctx.fill();
+    }
+  }
+
+  // Vertical double-stitched panel seams
+  for (let i = 1; i < panels; i++) {
+    const sx = i * pw;
+    ctx.strokeStyle = 'rgba(72, 50, 26, 0.46)';
+    ctx.lineWidth = 2.0;
+    ctx.beginPath();
+    ctx.moveTo(sx, 0);
+    ctx.lineTo(sx, size);
+    ctx.stroke();
+
+    bCtx.strokeStyle = 'rgba(42, 42, 42, 0.65)';
+    bCtx.lineWidth = 2.5;
+    bCtx.beginPath();
+    bCtx.moveTo(sx, 0);
+    bCtx.lineTo(sx, size);
+    bCtx.stroke();
+
+    ctx.save();
+    ctx.strokeStyle = 'rgba(110, 82, 46, 0.44)';
+    ctx.lineWidth = 1.2;
+    ctx.setLineDash([6, 5]);
+    ctx.beginPath();
+    ctx.moveTo(sx - 3.5, 0);
+    ctx.lineTo(sx - 3.5, size);
+    ctx.moveTo(sx + 3.5, 0);
+    ctx.lineTo(sx + 3.5, size);
+    ctx.stroke();
+    ctx.restore();
+  }
+
+  // Braided hemp bolt-rope border around all 4 edges
+  ctx.strokeStyle = '#b08952';
+  ctx.lineWidth = 12;
+  ctx.strokeRect(4, 4, size - 8, size - 8);
+  ctx.strokeStyle = 'rgba(66, 42, 18, 0.48)';
+  ctx.lineWidth = 2;
+  ctx.strokeRect(10, 10, size - 20, size - 20);
+
+  bCtx.strokeStyle = '#dcdcdc';
+  bCtx.lineWidth = 12;
+  bCtx.strokeRect(4, 4, size - 8, size - 8);
+
+  // Fine woven flax warp-and-weft cross-hatch threads & organic sea-weathering flecks
+  for (let y = 0; y < size; y += 4) {
+    ctx.fillStyle = y % 8 === 0 ? 'rgba(255, 252, 240, 0.045)' : 'rgba(52, 36, 18, 0.045)';
+    ctx.fillRect(0, y, size, 1.6);
+    bCtx.fillStyle = y % 8 === 0 ? 'rgba(235, 235, 235, 0.13)' : 'rgba(40, 40, 40, 0.13)';
+    bCtx.fillRect(0, y, size, 1.6);
+  }
+  for (let x = 0; x < size; x += 4) {
+    ctx.fillStyle = x % 8 === 0 ? 'rgba(255, 250, 235, 0.035)' : 'rgba(52, 36, 18, 0.035)';
+    ctx.fillRect(x, 0, 1.6, size);
+    bCtx.fillStyle = x % 8 === 0 ? 'rgba(235, 235, 235, 0.11)' : 'rgba(40, 40, 40, 0.11)';
+    bCtx.fillRect(x, 0, 1.6, size);
+  }
+  for (let i = 0; i < 4200; i++) {
+    const px = rng() * size;
+    const py = rng() * size;
+    const light = rng() > 0.52;
+    ctx.fillStyle = light ? 'rgba(255, 249, 232, 0.06)' : 'rgba(72, 52, 28, 0.065)';
+    ctx.fillRect(px, py, 2.2, 2.2);
+  }
+
+  const map = new THREE.CanvasTexture(diff);
+  map.colorSpace = THREE.SRGBColorSpace;
+  map.anisotropy = 8;
+
+  const bumpMap = new THREE.CanvasTexture(bump);
+  bumpMap.anisotropy = 4;
+
+  const pair = { map, bumpMap };
+  _sailclothCache.set(cacheKey, pair);
+  return pair;
+}
+
+const _sharedSailMatCache = new Map();
+/** Shared cached physically-lit woven sailcloth material */
+export function getSharedSailclothMaterial(crimsonStripe = false) {
+  const key = crimsonStripe ? 'pirate' : 'plain';
+  if (_sharedSailMatCache.has(key)) return _sharedSailMatCache.get(key);
+  const tex = createSailclothTextures({ crimsonStripe });
+  const mat = createClothMaterial({
+    map: tex.map,
+    bumpMap: tex.bumpMap,
+    bumpScale: 0.042,
+    roughness: 0.68,
+    sheen: 0.56,
+    sheenColor: '#fff5df',
+    translucency: 0.48,
+  });
+  _sharedSailMatCache.set(key, mat);
+  return mat;
+}
+
 
 /** Lush tropical island mowed striped golf turf */
 export function createTurfTexture(primary = '#49b563', secondary = '#3ca055') {
@@ -251,49 +697,101 @@ export function createShipRumSlickTexture() {
   return tex;
 }
 
-/** Golden Captain's Shortcut Pennant texture (star compass + golden skull emblem) */
+/** Golden Captain's Shortcut Pennant texture (ornate star compass + embroidered royal brocade) */
 export function createShortcutFlagTexture() {
-  const w = 256;
-  const h = 160;
+  const w = 512;
+  const h = 300;
   const canvas = document.createElement('canvas');
   canvas.width = w;
   canvas.height = h;
   const ctx = canvas.getContext('2d');
 
   const bg = ctx.createLinearGradient(0, 0, w, h);
-  bg.addColorStop(0, '#78350f');
-  bg.addColorStop(0.5, '#b45309');
+  bg.addColorStop(0, '#7c2d12');
+  bg.addColorStop(0.45, '#b45309');
+  bg.addColorStop(0.8, '#92400e');
   bg.addColorStop(1, '#451a03');
   ctx.fillStyle = bg;
   ctx.fillRect(0, 0, w, h);
 
-  ctx.strokeStyle = '#fde047';
-  ctx.lineWidth = 8;
-  ctx.strokeRect(8, 8, w - 16, h - 16);
+  // Rich crimson & burnished-gold border bands
+  ctx.fillStyle = '#fde047';
+  ctx.fillRect(0, 0, w, 18);
+  ctx.fillRect(0, h - 18, w, 18);
+  ctx.fillStyle = '#7f1d1d';
+  ctx.fillRect(0, 18, w, 8);
+  ctx.fillRect(0, h - 26, w, 8);
 
-  // 8-point golden compass star
-  const cx = w * 0.44;
+  // Subtle gold compass ring halo
+  const cx = w * 0.45;
   const cy = h * 0.5;
-  ctx.fillStyle = '#fef08a';
+  ctx.strokeStyle = 'rgba(254, 240, 138, 0.45)';
+  ctx.lineWidth = 4;
+  ctx.beginPath();
+  ctx.arc(cx, cy, 66, 0, Math.PI * 2);
+  ctx.stroke();
+
+  // Dimensional two-tone 8-point golden nautical compass star
+  ctx.save();
+  ctx.translate(cx, cy);
+  ctx.fillStyle = 'rgba(28, 10, 2, 0.42)';
   ctx.beginPath();
   for (let i = 0; i < 16; i++) {
-    const r = i % 2 === 0 ? 44 : 17;
+    const r = i % 2 === 0 ? 88 : 32;
     const a = (i / 16) * Math.PI * 2 - Math.PI / 2;
-    const px = cx + Math.cos(a) * r;
-    const py = cy + Math.sin(a) * r;
+    const px = Math.cos(a) * r + 4;
+    const py = Math.sin(a) * r + 5;
     if (i === 0) ctx.moveTo(px, py);
     else ctx.lineTo(px, py);
   }
   ctx.closePath();
   ctx.fill();
 
+  for (let p = 0; p < 8; p++) {
+    const a0 = (p / 8) * Math.PI * 2 - Math.PI / 2;
+    const aL = a0 - Math.PI / 8;
+    const aR = a0 + Math.PI / 8;
+    const outerR = p % 2 === 0 ? 88 : 64;
+    const innerR = 30;
+
+    ctx.fillStyle = '#fef08a';
+    ctx.beginPath();
+    ctx.moveTo(0, 0);
+    ctx.lineTo(Math.cos(aL) * innerR, Math.sin(aL) * innerR);
+    ctx.lineTo(Math.cos(a0) * outerR, Math.sin(a0) * outerR);
+    ctx.closePath();
+    ctx.fill();
+
+    ctx.fillStyle = '#eab308';
+    ctx.beginPath();
+    ctx.moveTo(0, 0);
+    ctx.lineTo(Math.cos(a0) * outerR, Math.sin(a0) * outerR);
+    ctx.lineTo(Math.cos(aR) * innerR, Math.sin(aR) * innerR);
+    ctx.closePath();
+    ctx.fill();
+  }
+
   ctx.fillStyle = '#78350f';
   ctx.beginPath();
-  ctx.arc(cx, cy, 10, 0, Math.PI * 2);
+  ctx.arc(0, 0, 18, 0, Math.PI * 2);
   ctx.fill();
+  ctx.fillStyle = '#fef9c3';
+  ctx.beginPath();
+  ctx.arc(0, 0, 9, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.restore();
+
+  paintFlagFabricDetails(ctx, w, h, {
+    headerWidth: 34,
+    headerColor: '#e5d3b0',
+    stitchColor: 'rgba(254, 240, 138, 0.58)',
+    hemInset: 12,
+    seed: 719,
+  });
 
   const tex = new THREE.CanvasTexture(canvas);
   tex.colorSpace = THREE.SRGBColorSpace;
+  tex.anisotropy = 8;
   return tex;
 }
 
@@ -687,85 +1185,192 @@ export function createBoostTexture() {
 }
 
 
-/** Jolly Roger pirate pennant canvas texture */
+/** Jolly Roger pirate pennant woven wool-bunting canvas texture */
 export function createJollyRogerTexture() {
-  const w = 256;
-  const h = 144;
+  const w = 512;
+  const h = 288;
   const canvas = document.createElement('canvas');
   canvas.width = w;
   canvas.height = h;
   const ctx = canvas.getContext('2d');
 
-  // Deep pirate black-charcoal banner with crimson border stripe
-  ctx.fillStyle = '#1b1d22';
+  // Deep weathered charcoal-black wool bunting with subtle vignette
+  const bg = ctx.createLinearGradient(0, 0, w, h);
+  bg.addColorStop(0, '#1e2229');
+  bg.addColorStop(0.5, '#15181e');
+  bg.addColorStop(1, '#101217');
+  ctx.fillStyle = bg;
   ctx.fillRect(0, 0, w, h);
 
-  ctx.fillStyle = '#c92a2a';
-  ctx.fillRect(0, 0, w, 14);
-  ctx.fillRect(0, h - 14, w, 14);
-  ctx.fillStyle = '#ffd166';
-  ctx.fillRect(0, 14, w, 4);
-  ctx.fillRect(0, h - 18, w, 4);
+  // Rich pirate crimson & doubloon-gold stitched border stripes
+  ctx.fillStyle = '#b91c1c';
+  ctx.fillRect(0, 0, w, 26);
+  ctx.fillRect(0, h - 26, w, 26);
+  ctx.fillStyle = '#fbbf24';
+  ctx.fillRect(0, 26, w, 6);
+  ctx.fillRect(0, h - 32, w, 6);
 
-  // Crossed bones behind skull (centered slightly left of pennant taper)
-  const cx = w * 0.36;
+  // Dimensional skull & crossed femur bones centered toward hoist side of pennant taper
+  const cx = w * 0.40;
   const cy = h * 0.5;
   ctx.save();
   ctx.translate(cx, cy);
-  ctx.strokeStyle = '#f8f5ec';
-  ctx.lineWidth = 9;
-  ctx.lineCap = 'round';
-  for (const ang of [-0.48, 0.48]) {
+
+  // Subtle fabric drop-shadow under emblem
+  ctx.shadowColor = 'rgba(0, 0, 0, 0.55)';
+  ctx.shadowBlur = 10;
+  ctx.shadowOffsetX = 3;
+  ctx.shadowOffsetY = 4;
+
+  // Crossed femur bones with ivory shading
+  for (const ang of [-0.46, 0.46]) {
     ctx.save();
     ctx.rotate(ang);
+    const boneGrad = ctx.createLinearGradient(0, -10, 0, 10);
+    boneGrad.addColorStop(0, '#fcfaf2');
+    boneGrad.addColorStop(0.65, '#ece4d0');
+    boneGrad.addColorStop(1, '#c8bca2');
+    ctx.strokeStyle = boneGrad;
+    ctx.lineWidth = 17;
+    ctx.lineCap = 'round';
     ctx.beginPath();
-    ctx.moveTo(-38, 0);
-    ctx.lineTo(38, 0);
+    ctx.moveTo(-78, 0);
+    ctx.lineTo(78, 0);
     ctx.stroke();
-    ctx.fillStyle = '#f8f5ec';
-    for (const sx of [-38, 38]) {
+
+    ctx.fillStyle = boneGrad;
+    for (const sx of [-78, 78]) {
       ctx.beginPath();
-      ctx.arc(sx, -5, 5, 0, Math.PI * 2);
-      ctx.arc(sx, 5, 5, 0, Math.PI * 2);
+      ctx.arc(sx, -10, 10.5, 0, Math.PI * 2);
+      ctx.arc(sx, 10, 10.5, 0, Math.PI * 2);
       ctx.fill();
     }
     ctx.restore();
   }
 
-  // Stylized skull cranium
-  ctx.fillStyle = '#fcfaf2';
+  // Sculpted ivory skull cranium + cheekbones + jaw
+  const skullGrad = ctx.createRadialGradient(-10, -24, 6, 0, -6, 56);
+  skullGrad.addColorStop(0, '#fffdf7');
+  skullGrad.addColorStop(0.62, '#efe7d4');
+  skullGrad.addColorStop(1, '#c7baa0');
+  ctx.fillStyle = skullGrad;
   ctx.beginPath();
-  ctx.arc(0, -6, 22, 0, Math.PI * 2);
-  ctx.fill();
-  // Jaw
-  ctx.fillRect(-12, 8, 24, 14);
-
-  // Eye sockets & nose
-  ctx.fillStyle = '#1b1d22';
-  ctx.beginPath();
-  ctx.arc(-8, -6, 5.5, 0, Math.PI * 2);
-  ctx.arc(8, -6, 5.5, 0, Math.PI * 2);
-  ctx.fill();
-  ctx.beginPath();
-  ctx.moveTo(0, 1);
-  ctx.lineTo(-3.5, 8);
-  ctx.lineTo(3.5, 8);
+  ctx.arc(0, -14, 44, Math.PI * 0.92, Math.PI * 2.08);
+  ctx.quadraticCurveTo(45, 10, 26, 20);
+  ctx.lineTo(23, 43);
+  ctx.quadraticCurveTo(0, 49, -23, 43);
+  ctx.lineTo(-26, 20);
+  ctx.quadraticCurveTo(-45, 10, -42, -4);
   ctx.closePath();
   ctx.fill();
 
-  // Teeth slits
-  ctx.strokeStyle = '#1b1d22';
-  ctx.lineWidth = 2;
-  for (const tx of [-6, 0, 6]) {
+  ctx.shadowColor = 'transparent';
+
+  // Brow ridge & temple contour shading
+  ctx.strokeStyle = 'rgba(72, 60, 44, 0.35)';
+  ctx.lineWidth = 2.5;
+  ctx.beginPath();
+  ctx.arc(0, -14, 38, Math.PI * 1.15, Math.PI * 1.85);
+  ctx.stroke();
+
+  // Menacing angled pirate eye sockets & hollow nasal cavity
+  ctx.fillStyle = '#14171d';
+  for (const side of [-1, 1]) {
+    ctx.save();
+    ctx.translate(side * 16.5, -11);
+    ctx.rotate(side * 0.16);
     ctx.beginPath();
-    ctx.moveTo(tx, 13);
-    ctx.lineTo(tx, 22);
+    ctx.ellipse(0, 0, 11.5, 9.5, 0, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.restore();
+  }
+  ctx.beginPath();
+  ctx.moveTo(0, 1);
+  ctx.lineTo(-7.5, 17);
+  ctx.lineTo(0, 14.5);
+  ctx.lineTo(7.5, 17);
+  ctx.closePath();
+  ctx.fill();
+
+  // Grinning teeth separations & jawline shadow
+  ctx.strokeStyle = '#181b22';
+  ctx.lineWidth = 3.2;
+  ctx.beginPath();
+  ctx.moveTo(-21, 29);
+  ctx.quadraticCurveTo(0, 33, 21, 29);
+  ctx.stroke();
+  for (const tx of [-13, -4.5, 4.5, 13]) {
+    ctx.beginPath();
+    ctx.moveTo(tx, 23);
+    ctx.lineTo(tx, 43);
     ctx.stroke();
   }
   ctx.restore();
 
+  paintFlagFabricDetails(ctx, w, h, {
+    headerWidth: 34,
+    headerColor: '#d6c7a9',
+    stitchColor: 'rgba(255, 218, 125, 0.52)',
+    hemInset: 10,
+    seed: 907,
+  });
+
   const tex = new THREE.CanvasTexture(canvas);
   tex.colorSpace = THREE.SRGBColorSpace;
+  tex.anisotropy = 8;
+  return tex;
+}
+
+/** Crimson-and-charcoal Pirate Galleon masthead streamer & stern ensign cloth texture */
+export function createPiratePennantTexture() {
+  const w = 512;
+  const h = 192;
+  const canvas = document.createElement('canvas');
+  canvas.width = w;
+  canvas.height = h;
+  const ctx = canvas.getContext('2d');
+
+  const bg = ctx.createLinearGradient(0, 0, w, 0);
+  bg.addColorStop(0, '#8f1919');
+  bg.addColorStop(0.45, '#b91c1c');
+  bg.addColorStop(1, '#5c1010');
+  ctx.fillStyle = bg;
+  ctx.fillRect(0, 0, w, h);
+
+  // Central charcoal pirate band with gold piping
+  ctx.fillStyle = '#171a21';
+  ctx.fillRect(0, h * 0.25, w, h * 0.5);
+  ctx.fillStyle = '#fbbf24';
+  ctx.fillRect(0, h * 0.23, w, 5);
+  ctx.fillRect(0, h * 0.75 - 3, w, 5);
+
+  // Small golden doubloon star/cross emblem near hoist
+  const cx = w * 0.24;
+  const cy = h * 0.5;
+  ctx.fillStyle = '#fde68a';
+  ctx.beginPath();
+  for (let i = 0; i < 8; i++) {
+    const r = i % 2 === 0 ? 34 : 13;
+    const a = (i / 8) * Math.PI * 2;
+    const px = cx + Math.cos(a) * r;
+    const py = cy + Math.sin(a) * r;
+    if (i === 0) ctx.moveTo(px, py);
+    else ctx.lineTo(px, py);
+  }
+  ctx.closePath();
+  ctx.fill();
+
+  paintFlagFabricDetails(ctx, w, h, {
+    headerWidth: 26,
+    headerColor: '#d0c0a0',
+    stitchColor: 'rgba(253, 224, 71, 0.48)',
+    hemInset: 8,
+    seed: 1231,
+  });
+
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.anisotropy = 8;
   return tex;
 }
 
@@ -1376,6 +1981,10 @@ export function createMaterialLibrary() {
   const shadowTex = createSoftShadowTexture();
   const jollyRogerTex = createJollyRogerTexture();
   const shortcutFlagTex = createShortcutFlagTexture();
+  const piratePennantTex = createPiratePennantTexture();
+  const flagBumpTex = createFlagClothBumpTexture();
+  const sailcloth = getSharedSailclothMaterial(false);
+  const pirateSailcloth = getSharedSailclothMaterial(true);
 
   return {
     turfTex,
@@ -1386,6 +1995,10 @@ export function createMaterialLibrary() {
     shadowTex,
     jollyRogerTex,
     shortcutFlagTex,
+    piratePennantTex,
+    flagBumpTex,
+    sailcloth,
+    pirateSailcloth,
     green: new THREE.MeshStandardMaterial({
       map: turfTex,
       roughness: 0.78,
@@ -1996,45 +2609,95 @@ export function createSteampunkWallTexture() {
 }
 
 
-/** Steampunk brass-gear pennant flag texture */
+/** Steampunk Victorian brass-clockwork gear pennant flag texture */
 export function createSteampunkFlagTexture() {
-  const w = 256;
-  const h = 160;
+  const w = 512;
+  const h = 300;
   const canvas = document.createElement('canvas');
   canvas.width = w;
   canvas.height = h;
   const ctx = canvas.getContext('2d');
 
-  ctx.fillStyle = '#1e293b';
+  const bg = ctx.createLinearGradient(0, 0, w, h);
+  bg.addColorStop(0, '#1e2f44');
+  bg.addColorStop(0.55, '#132032');
+  bg.addColorStop(1, '#0b1320');
+  ctx.fillStyle = bg;
   ctx.fillRect(0, 0, w, h);
 
-  // Gold border trim
-  ctx.strokeStyle = '#f59e0b';
-  ctx.lineWidth = 8;
-  ctx.strokeRect(8, 8, w - 16, h - 16);
-
-  // Brass gear emblem in center
-  const cx = w * 0.48;
-  const cy = h * 0.5;
+  // Burnished copper & brass Victorian border bands
+  ctx.fillStyle = '#b45309';
+  ctx.fillRect(0, 0, w, 22);
+  ctx.fillRect(0, h - 22, w, 22);
   ctx.fillStyle = '#fbbf24';
-  for (let i = 0; i < 8; i++) {
-    const a = (i / 8) * Math.PI * 2;
+  ctx.fillRect(0, 22, w, 6);
+  ctx.fillRect(0, h - 28, w, 6);
+
+  // Dimensional brass clockwork gear & inner escapement spokes
+  const cx = w * 0.44;
+  const cy = h * 0.5;
+  ctx.save();
+  ctx.translate(cx, cy);
+  ctx.shadowColor = 'rgba(0, 0, 0, 0.55)';
+  ctx.shadowBlur = 9;
+  ctx.shadowOffsetX = 3;
+  ctx.shadowOffsetY = 4;
+
+  const gearGrad = ctx.createLinearGradient(-64, -64, 64, 64);
+  gearGrad.addColorStop(0, '#fef08a');
+  gearGrad.addColorStop(0.45, '#f59e0b');
+  gearGrad.addColorStop(1, '#92400e');
+  ctx.fillStyle = gearGrad;
+
+  const teeth = 12;
+  for (let i = 0; i < teeth; i++) {
+    const a = (i / teeth) * Math.PI * 2;
     ctx.save();
-    ctx.translate(cx + Math.cos(a) * 34, cy + Math.sin(a) * 34);
     ctx.rotate(a);
-    ctx.fillRect(-7, -9, 14, 18);
+    ctx.fillRect(-10, -76, 20, 22);
     ctx.restore();
   }
   ctx.beginPath();
-  ctx.arc(cx, cy, 30, 0, Math.PI * 2);
+  ctx.arc(0, 0, 60, 0, Math.PI * 2);
   ctx.fill();
-  ctx.fillStyle = '#1e293b';
+
+  ctx.shadowColor = 'transparent';
+  ctx.fillStyle = '#132032';
   ctx.beginPath();
-  ctx.arc(cx, cy, 13, 0, Math.PI * 2);
+  ctx.arc(0, 0, 42, 0, Math.PI * 2);
   ctx.fill();
+
+  // 4 clockwork wheel spokes + copper hub
+  ctx.strokeStyle = '#fbbf24';
+  ctx.lineWidth = 8;
+  for (let s = 0; s < 4; s++) {
+    const a = (s / 4) * Math.PI;
+    ctx.beginPath();
+    ctx.moveTo(Math.cos(a) * -42, Math.sin(a) * -42);
+    ctx.lineTo(Math.cos(a) * 42, Math.sin(a) * 42);
+    ctx.stroke();
+  }
+  ctx.fillStyle = '#d97706';
+  ctx.beginPath();
+  ctx.arc(0, 0, 17, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.fillStyle = '#fef3c7';
+  ctx.beginPath();
+  ctx.arc(0, 0, 7, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.restore();
+
+  paintFlagFabricDetails(ctx, w, h, {
+    headerWidth: 34,
+    headerColor: '#9a6b48',
+    stitchColor: 'rgba(251, 191, 36, 0.56)',
+    hemInset: 11,
+    seed: 2003,
+  });
 
   const tex = new THREE.CanvasTexture(canvas);
   tex.colorSpace = THREE.SRGBColorSpace;
+  tex.anisotropy = 8;
   return tex;
 }
 
@@ -2799,6 +3462,22 @@ export function applyAtmosphere(scene, renderer, lighting, skyDome, clouds, mats
     ou.uLightColor.value.set(p.sunColor);
   }
 
+  // 5b. Sync Woven Sailcloth & Flag Subsurface Backlight Uniforms with Water & Moon/Sun Direction
+  CLOTH_SHADER_UNIFORMS.uClothLightDir.value
+    .set(p.sunDir[0], Math.max(0.18, p.sunDir[1]), p.sunDir[2])
+    .normalize();
+  CLOTH_SHADER_UNIFORMS.uClothLightColor.value.set(p.sunColor);
+  CLOTH_SHADER_UNIFORMS.uClothSkyColor.value.set(p.skyHorizon);
+  CLOTH_SHADER_UNIFORMS.uClothFlash.value = 0;
+
+  // Dampen cloth roughness slightly in rain so wet canvas catches realistic sea-spray speculars
+  const wetCloth = Math.min(1, rain);
+  for (const cm of [mats.sailcloth, mats.pirateSailcloth]) {
+    if (cm) {
+      cm.roughness = (cm.userData.baseRoughness ?? 0.68) - wetCloth * 0.22;
+    }
+  }
+
   // 6. Wet Slippery Glossy Sheen on Rainy Holes
   const wet = Math.min(1, rain);
   mats.green.roughness = 0.78 - wet * 0.52;
@@ -3402,74 +4081,655 @@ export function createSkullRock(scale = 1, rotY = 0) {
   return group;
 }
 
-/** Tilted Shipwreck Mast with crow's nest and billowing tattered sail */
+/**
+ * Shared inextensible aerodynamic cloth solver for flags, swallowtail streamers & ship ensigns.
+ * Integrates row-by-row arc-length conservation from the mast hoist (ix = 0) to the fly (ix = segX)
+ * so gravity catenary drape in calm air and multi-octave vortex waves in strong wind never stretch like rubber.
+ */
+function createBannerClothSimulator({
+  width = 1.14,
+  height = 0.62,
+  segX = 20,
+  segY = 8,
+  taperAmount = 0.36,
+  swallowtail = 0.0,
+  calmSag = 0.42,
+  texture = null,
+  translucency = 0.48,
+  phase = 0,
+} = {}) {
+  const geo = new THREE.PlaneGeometry(width, height, segX, segY);
+  geo.translate(width * 0.5, 0, 0);
+
+  const pos = geo.attributes.position;
+  const cols = segX + 1;
+  const rows = segY + 1;
+  const restX = new Float32Array(pos.count);
+  const restY = new Float32Array(pos.count);
+  const vSignedArr = new Float32Array(pos.count);
+
+  for (let iy = 0; iy < rows; iy++) {
+    for (let ix = 0; ix < cols; ix++) {
+      const idx = iy * cols + ix;
+      const u = ix / segX;
+      const rawY = pos.getY(idx);
+      const vSigned = THREE.MathUtils.clamp(rawY / Math.max(1e-4, height * 0.5), -1, 1);
+      vSignedArr[idx] = vSigned;
+
+      const taper = 1 - Math.pow(u, 1.12) * taperAmount;
+      // Optional forked pirate swallowtail indentation near the fly tip
+      const forkProfile = Math.max(0, 1 - Math.abs(vSigned) * 1.08);
+      const indent = swallowtail > 0 ? swallowtail * width * Math.pow(u, 2.4) * forkProfile : 0;
+
+      const rx = u * width - indent;
+      const ry = rawY * taper;
+      restX[idx] = rx;
+      restY[idx] = ry;
+      pos.setXYZ(idx, rx, ry, 0);
+    }
+  }
+  geo.computeVertexNormals();
+
+  const mat = createClothMaterial({
+    map: texture || createJollyRogerTexture(),
+    bumpMap: createFlagClothBumpTexture(),
+    bumpScale: 0.032,
+    roughness: 0.63,
+    sheen: 0.58,
+    sheenColor: '#fff5e0',
+    translucency,
+  });
+
+  const mesh = new THREE.Mesh(geo, mat);
+  mesh.castShadow = true;
+  mesh.receiveShadow = true;
+
+  let smoothMph = 0;
+  let initialized = false;
+
+  const updateCloth = (t, mphInput = 0, extraHeadwayMph = 0) => {
+    const targetMph = Math.max(0, mphInput) + extraHeadwayMph;
+    if (!initialized) {
+      smoothMph = targetMph;
+      initialized = true;
+    } else {
+      smoothMph += (targetMph - smoothMph) * 0.08;
+    }
+
+    // Organic multi-frequency sea-breeze gust envelope
+    const gust =
+      0.86 +
+      0.14 * Math.sin(t * 0.92 + phase) +
+      0.09 * Math.sin(t * 2.17 + phase * 1.7) +
+      0.05 * Math.cos(t * 3.61 + phase * 0.6);
+    const effMph = smoothMph * gust;
+    const windFactor = THREE.MathUtils.clamp(effMph / 8.5, 0, 1.15);
+    const normWind = Math.min(1, windFactor);
+
+    const freq1 = 2.25 + effMph * 0.58;
+    const freq2 = 3.85 + effMph * 0.92;
+    const freq3 = 7.4 + effMph * 1.48;
+
+    const amp1 = 0.044 + Math.min(0.14, effMph * 0.0115);
+    const amp2 = 0.016 + Math.min(0.052, effMph * 0.0046);
+    const ampWhip = 0.006 + Math.min(0.044, effMph * 0.0042);
+    const gustLift = Math.sin(t * 1.35 + phase * 1.3) * 0.024 * normWind;
+    const camberSign = Math.sin(t * 0.62 + phase) >= 0 ? 1 : -1;
+
+    const p = geo.attributes.position;
+    for (let iy = 0; iy < rows; iy++) {
+      const rowOffset = iy * cols;
+      const vSigned = vSignedArr[rowOffset];
+      // Lower hem lags slightly behind taut upper hem -> creates realistic diagonal fabric folds!
+      const diagLag = (1 - vSigned) * (0.68 - 0.26 * normWind);
+
+      let prevX = 0;
+      let prevY = restY[rowOffset];
+      let prevZ = (1 - vSigned * vSigned) * 0.011 * normWind;
+      p.setXYZ(rowOffset, prevX, prevY, prevZ);
+
+      for (let ix = 1; ix < cols; ix++) {
+        const idx = rowOffset + ix;
+        const u = ix / segX;
+
+        // Calm gravity catenary sag smoothly lifts horizontal as wind pressure builds
+        const droopAmt = calmSag * (1 - normWind * 0.88);
+        const sagY = -height * droopAmt * Math.pow(u, 1.26) * (1.04 - 0.14 * vSigned);
+        // Subtle vertical accordion gathering of lower cloth folds when hanging slack
+        const slackPleat =
+          (1 - normWind) *
+          height *
+          0.085 *
+          u *
+          (0.5 - 0.5 * vSigned) *
+          (0.6 + 0.4 * Math.sin(u * 6.5 - t * 1.6 + phase));
+        const y = restY[idx] + sagY + slackPleat + gustLift * Math.pow(u, 1.35) * width;
+
+        const w1 = Math.sin(t * freq1 - u * 5.2 - diagLag + phase) * amp1 * Math.pow(u, 1.24);
+        const w2 =
+          Math.sin(t * freq2 - u * 9.4 + vSigned * 1.25 + phase * 1.4) *
+          amp2 *
+          Math.pow(u, 1.62);
+        const whip =
+          Math.sin(t * freq3 - u * 15.2 - vSigned * 0.85) * ampWhip * Math.pow(u, 2.55);
+        const belly =
+          (1 - vSigned * vSigned * 0.5) *
+          Math.sin(u * Math.PI) *
+          (0.012 + 0.026 * normWind) *
+          camberSign;
+        const z = (w1 + w2 + whip + belly) * width;
+
+        // Preserve cloth arc-length relative to rest segment so drooping/waving pulls the fly tip inward realistically
+        const segRestX = Math.max(1e-4, restX[idx] - restX[idx - 1]);
+        const dRestY = restY[idx] - restY[idx - 1];
+        const dyDeflect = (y - prevY) - dRestY;
+        const dzDeflect = z - prevZ;
+        const sqRemain =
+          segRestX * segRestX - dyDeflect * dyDeflect * 0.86 - dzDeflect * dzDeflect * 0.92;
+        const dx = Math.sqrt(Math.max(segRestX * segRestX * 0.24, sqRemain));
+
+        const x = prevX + dx;
+        p.setXYZ(idx, x, y, z);
+        prevX = x;
+        prevY = y;
+        prevZ = z;
+      }
+    }
+
+    p.needsUpdate = true;
+    geo.computeVertexNormals();
+    return { effMph, normWind };
+  };
+
+  return { mesh, geo, mat, updateCloth };
+}
+
+/**
+ * Build a realistic square-rigged billowing galleon canvas sail hung from a yardarm,
+ * with scalloped concave foot, hemp roband ties, reef-point knittles, clew sheet ropes,
+ * and live wind + ocean-swell cloth animation.
+ */
+export function createRiggedSail({
+  width = 6.0,
+  height = 2.8,
+  segX = 18,
+  segY = 10,
+  maxBelly = 0.68,
+  footArch = 0.16,
+  leechFlare = 0.05,
+  crimsonStripe = true,
+  hasReefPoints = true,
+  hasSheetRopes = true,
+  sailMaterial = null,
+  ropeMaterial = null,
+  phase = 0,
+} = {}) {
+  const group = new THREE.Group();
+  const mat = sailMaterial || getSharedSailclothMaterial(crimsonStripe);
+  const rMat =
+    ropeMaterial ||
+    new THREE.MeshStandardMaterial({ color: '#c49a62', roughness: 0.88, metalness: 0.02 });
+
+  // Build subdivided cloth grid with top edge (iy = 0) at y = 0 along the yardarm
+  const sGeo = new THREE.PlaneGeometry(width, height, segX, segY);
+  sGeo.translate(0, -height * 0.5, 0);
+
+  const pos = sGeo.attributes.position;
+  const cols = segX + 1;
+  const rows = segY + 1;
+  const baseX = new Float32Array(pos.count);
+  const baseY = new Float32Array(pos.count);
+  const uSignedArr = new Float32Array(pos.count);
+  const vNormArr = new Float32Array(pos.count);
+
+  for (let iy = 0; iy < rows; iy++) {
+    for (let ix = 0; ix < cols; ix++) {
+      const idx = iy * cols + ix;
+      const u01 = ix / segX;
+      const uSigned = u01 * 2 - 1; // -1..+1
+      const rawY = pos.getY(idx); // 0 at top head -> -height at bottom foot
+      const vNorm = THREE.MathUtils.clamp(-rawY / Math.max(1e-4, height), 0, 1);
+
+      // Classic tall-ship square-sail cut: waisted concave leeches flaring slightly to clew corners + arched concave foot
+      const leechCurve = 1 + vNorm * leechFlare - Math.sin(vNorm * Math.PI) * 0.045;
+      const footScallop = Math.sin(u01 * Math.PI) * height * footArch * Math.pow(vNorm, 1.45);
+
+      const bx = uSigned * (width * 0.5) * leechCurve;
+      const by = -vNorm * height + footScallop;
+
+      baseX[idx] = bx;
+      baseY[idx] = by;
+      uSignedArr[idx] = uSigned;
+      vNormArr[idx] = vNorm;
+      pos.setXYZ(idx, bx, by, 0);
+    }
+  }
+
+  const sailMesh = new THREE.Mesh(sGeo, mat);
+  sailMesh.castShadow = true;
+  sailMesh.receiveShadow = true;
+  group.add(sailMesh);
+
+  // Braided hemp roband lashing loops tying the sail's head bolt-rope onto the wooden yardarm above
+  const robandCount = Math.max(5, Math.min(11, Math.round(width * 1.15)));
+  const robandGeo = new THREE.TorusGeometry(Math.max(0.06, Math.min(0.13, width * 0.013)), 0.018, 5, 10);
+  for (let r = 0; r < robandCount; r++) {
+    const frac = robandCount > 1 ? r / (robandCount - 1) : 0.5;
+    const rx = (frac - 0.5) * width * 0.94;
+    const ring = new THREE.Mesh(robandGeo, rMat);
+    ring.rotation.y = Math.PI / 2;
+    ring.position.set(rx, 0.045, 0.01);
+    group.add(ring);
+  }
+
+  // Optional hanging reef-point knittle cords along the upper reef-band (vNorm ~ 0.25)
+  const reefKnittles = [];
+  if (hasReefPoints) {
+    const knittleCount = Math.max(4, Math.min(8, Math.round(width * 0.85)));
+    const knittleLen = Math.max(0.18, Math.min(0.38, height * 0.12));
+    const knittleGeo = new THREE.CylinderGeometry(0.012, 0.01, knittleLen, 4);
+    knittleGeo.translate(0, -knittleLen * 0.5, 0);
+    for (let k = 0; k < knittleCount; k++) {
+      const uSigned = ((k + 0.5) / knittleCount) * 2 - 1;
+      const kn = new THREE.Mesh(knittleGeo, rMat);
+      group.add(kn);
+      reefKnittles.push({ mesh: kn, uSigned, phaseOff: k * 0.9 });
+    }
+  }
+
+  // Optional taut clew sheet & tack ropes pulling the two lower sail corners aft/downward
+  let sheetLineGeo = null;
+  if (hasSheetRopes) {
+    const sheetPts = new Float32Array(4 * 3);
+    sheetLineGeo = new THREE.BufferGeometry();
+    sheetLineGeo.setAttribute('position', new THREE.BufferAttribute(sheetPts, 3));
+    const sheetLineMat = new THREE.LineBasicMaterial({
+      color: '#bfa06d',
+      transparent: true,
+      opacity: 0.78,
+    });
+    const sheetLines = new THREE.LineSegments(sheetLineGeo, sheetLineMat);
+    sheetLines.frustumCulled = false;
+    group.add(sheetLines);
+  }
+
+  const clewLeftIdx = (rows - 1) * cols;
+  const clewRightIdx = (rows - 1) * cols + (cols - 1);
+  let smoothCrossX = 0;
+  let smoothMph = 4;
+
+  const evalBellyAt = (uSigned, vNorm, t, bellyDepth, leeShift, flutterAmp) => {
+    // Head edge (vNorm === 0) is pinned tightly to the yardarm spar; belly inflates smoothly toward -Z
+    const vertProfile = Math.sin(vNorm * Math.PI * 0.84) * (1 - 0.14 * vNorm);
+    const asymU = THREE.MathUtils.clamp(uSigned - leeShift * vNorm, -1.25, 1.25);
+    const horizProfile = Math.max(0, 1 - asymU * asymU * 0.52);
+    const mainBelly = vertProfile * horizProfile * bellyDepth;
+
+    // Traveling wind ripples across canvas + higher-frequency luffing along outer leeches & arched foot
+    const ripple =
+      Math.sin(t * 2.55 - vNorm * 4.8 - uSigned * 2.1 + phase) *
+      flutterAmp *
+      Math.pow(vNorm, 0.85);
+    const leechMask = Math.pow(Math.abs(uSigned), 2.1) * Math.sin(vNorm * Math.PI * 0.92);
+    const footMask = Math.pow(vNorm, 2.0) * (0.45 + 0.55 * Math.abs(uSigned));
+    const leechFlutter =
+      Math.sin(t * 5.8 - vNorm * 10.5 + uSigned * 3.4 + phase * 1.7) *
+      flutterAmp *
+      0.72 *
+      (leechMask + footMask * 0.65);
+
+    return -(mainBelly + ripple + leechFlutter);
+  };
+
+  const update = (t = 0, wind = null, swellRoll = 0) => {
+    const mph = wind?.mph ?? 0;
+    const targetMph = Math.max(2.5, mph); // Galleon forward headway maintains steady base sail fill
+    smoothMph += (targetMph - smoothMph) * 0.06;
+    const targetCross = wind && mph > 0.5 ? wind.x : 0;
+    smoothCrossX += (targetCross - smoothCrossX) * 0.05;
+
+    const gust =
+      0.88 +
+      0.12 * Math.sin(t * 1.12 + phase) +
+      0.08 * Math.cos(t * 2.04 + phase * 1.5);
+    const windBoost = 0.82 + Math.min(0.42, smoothMph * 0.032);
+    const swellBreath = 1 + Math.sin(t * 0.95 + phase * 0.8) * 0.07 + Math.abs(swellRoll) * 1.4;
+    const bellyDepth = maxBelly * windBoost * gust * swellBreath;
+    const leeShift = smoothCrossX * 0.22 + swellRoll * 1.1;
+    const flutterAmp = (0.028 + Math.min(0.065, smoothMph * 0.0042)) * (0.7 + 0.3 * gust);
+
+    const p = sGeo.attributes.position;
+    for (let i = 0; i < p.count; i++) {
+      const vNorm = vNormArr[i];
+      if (vNorm <= 1e-4) {
+        p.setXYZ(i, baseX[i], baseY[i], 0);
+        continue;
+      }
+      const uSigned = uSignedArr[i];
+      const z = evalBellyAt(uSigned, vNorm, t, bellyDepth, leeShift, flutterAmp);
+      // Inextensible vertical arc-length lift as the canvas belly inflates forward
+      const liftY = (z * z * 0.21) / Math.max(0.75, height) * vNorm;
+      const swayX = (smoothCrossX * 0.06 + swellRoll * 0.45) * height * Math.pow(vNorm, 1.35);
+      p.setXYZ(i, baseX[i] + swayX, baseY[i] + liftY, z);
+    }
+    p.needsUpdate = true;
+    sGeo.computeVertexNormals();
+
+    // Sync hanging reef-point knittles onto the front of the billowing upper reef band
+    if (reefKnittles.length > 0) {
+      const vReef = 0.25;
+      for (const rk of reefKnittles) {
+        const z = evalBellyAt(rk.uSigned, vReef, t, bellyDepth, leeShift, flutterAmp);
+        const liftY = (z * z * 0.21) / Math.max(0.75, height) * vReef;
+        const swayX = (smoothCrossX * 0.06 + swellRoll * 0.45) * height * Math.pow(vReef, 1.35);
+        rk.mesh.position.set(
+          rk.uSigned * (width * 0.48) + swayX,
+          -vReef * height + liftY,
+          z - 0.025
+        );
+        rk.mesh.rotation.x = -0.22 + Math.sin(t * 3.4 + rk.phaseOff + phase) * 0.14;
+        rk.mesh.rotation.z = smoothCrossX * 0.18 + Math.cos(t * 2.7 + rk.phaseOff) * 0.08;
+      }
+    }
+
+    // Update taut clew sheet ropes from animated lower sail corners back to mast/bulwark anchor points
+    if (sheetLineGeo) {
+      const sp = sheetLineGeo.attributes.position;
+      const lx = p.getX(clewLeftIdx);
+      const ly = p.getY(clewLeftIdx);
+      const lz = p.getZ(clewLeftIdx);
+      const rx = p.getX(clewRightIdx);
+      const ry = p.getY(clewRightIdx);
+      const rz = p.getZ(clewRightIdx);
+
+      sp.setXYZ(0, lx, ly, lz);
+      sp.setXYZ(1, -width * 0.44, -height * 1.24, Math.min(0.45, width * 0.16));
+      sp.setXYZ(2, rx, ry, rz);
+      sp.setXYZ(3, width * 0.44, -height * 1.24, Math.min(0.45, width * 0.16));
+      sp.needsUpdate = true;
+    }
+  };
+
+  // Initialize rested wind-filled pose right away
+  update(0, null, 0);
+
+  group.userData.update = update;
+  return { group, mesh: sailMesh, update };
+}
+
+/**
+ * Build a triangular fore-and-aft bowsprit jib / forestay headsail that catches crosswinds
+ * and ocean gusts over the galleon's prow!
+ */
+export function createJibSail({
+  topPoint = new THREE.Vector3(0, 7.2, -10.5),
+  tackPoint = new THREE.Vector3(0, 3.2, -23.2),
+  clewPoint = new THREE.Vector3(0, 3.4, -13.0),
+  segU = 12,
+  segV = 10,
+  maxBelly = 0.55,
+  sailMaterial = null,
+  ropeMaterial = null,
+  phase = 0,
+} = {}) {
+  const group = new THREE.Group();
+  const mat = sailMaterial || getSharedSailclothMaterial(false);
+  const rMat =
+    ropeMaterial ||
+    new THREE.MeshStandardMaterial({ color: '#c49a62', roughness: 0.88 });
+
+  // Forestay cable running from foremast down to bowsprit tack
+  const stayLen = topPoint.distanceTo(tackPoint);
+  const stayMid = topPoint.clone().lerp(tackPoint, 0.5);
+  const stay = new THREE.Mesh(new THREE.CylinderGeometry(0.026, 0.032, stayLen, 5), rMat);
+  stay.position.copy(stayMid);
+  stay.quaternion.setFromUnitVectors(
+    new THREE.Vector3(0, 1, 0),
+    tackPoint.clone().sub(topPoint).normalize()
+  );
+  group.add(stay);
+
+  // Parametric triangular cloth grid: v in [0..1] along forestay (top -> tack), u in [0..1] toward clew
+  const cols = segU + 1;
+  const rows = segV + 1;
+  const vertCount = cols * rows;
+  const positions = new Float32Array(vertCount * 3);
+  const uvs = new Float32Array(vertCount * 2);
+  const basePos = new Float32Array(vertCount * 3);
+  const freeWeight = new Float32Array(vertCount);
+  const indices = [];
+
+  for (let iv = 0; iv < rows; iv++) {
+    const v = iv / segV; // 0 at top -> 1 at luff base
+    const luffPt = new THREE.Vector3().lerpVectors(topPoint, tackPoint, v);
+    // Slight concave roach hollow along the free leech & foot
+    for (let iu = 0; iu < cols; iu++) {
+      const u = iu / segU; // 0 on pinned forestay luff -> 1 at clew corner
+      const idx = iv * cols + iu;
+
+      // Bilinear blend collapsing smoothly at topPoint (v=0) and spanning luffPt -> clewPoint
+      const edgeTarget = new THREE.Vector3().lerpVectors(topPoint, clewPoint, Math.pow(v, 0.92));
+      // When v approaches 1, bottom foot runs from tackPoint (u=0) to clewPoint (u=1)
+      const pt = new THREE.Vector3().lerpVectors(luffPt, edgeTarget, u);
+      // Concave foot/leech arch
+      pt.y += Math.sin(u * Math.PI) * v * 0.22;
+
+      basePos[idx * 3] = pt.x;
+      basePos[idx * 3 + 1] = pt.y;
+      basePos[idx * 3 + 2] = pt.z;
+
+      positions[idx * 3] = pt.x;
+      positions[idx * 3 + 1] = pt.y;
+      positions[idx * 3 + 2] = pt.z;
+
+      uvs[idx * 2] = u * v;
+      uvs[idx * 2 + 1] = 1 - v;
+
+      // Pinned along luff (u = 0) and head peak (v = 0), billowing toward middle belly & fluttering at leech
+      freeWeight[idx] = Math.sin(v * Math.PI * 0.92) * Math.sin(u * Math.PI * 0.78);
+    }
+  }
+
+  for (let iv = 0; iv < segV; iv++) {
+    for (let iu = 0; iu < segU; iu++) {
+      const a = iv * cols + iu;
+      const b = a + 1;
+      const c = a + cols;
+      const d = c + 1;
+      indices.push(a, c, b, b, c, d);
+    }
+  }
+
+  const geo = new THREE.BufferGeometry();
+  geo.setAttribute('position', new THREE.BufferAttribute(positions, 3));
+  geo.setAttribute('uv', new THREE.BufferAttribute(uvs, 2));
+  geo.setIndex(indices);
+  geo.computeVertexNormals();
+
+  const jibMesh = new THREE.Mesh(geo, mat);
+  jibMesh.castShadow = true;
+  group.add(jibMesh);
+
+  let smoothSide = 1;
+  const update = (t = 0, wind = null, swellRoll = 0) => {
+    const mph = wind?.mph ?? 0;
+    const targetSide = wind && mph > 0.5 && Math.abs(wind.x) > 0.08 ? Math.sign(wind.x) : 1;
+    smoothSide += (targetSide - smoothSide) * 0.04;
+
+    const gust = 0.86 + 0.14 * Math.sin(t * 1.35 + phase) + 0.08 * Math.cos(t * 2.4 + phase);
+    const amp = maxBelly * (0.85 + Math.min(0.45, mph * 0.035)) * gust;
+
+    const p = geo.attributes.position;
+    for (let iv = 0; iv < rows; iv++) {
+      const v = iv / segV;
+      for (let iu = 0; iu < cols; iu++) {
+        const u = iu / segU;
+        const idx = iv * cols + iu;
+        const w = freeWeight[idx];
+        const flutter =
+          Math.sin(t * 4.8 - u * 6.4 - v * 4.2 + phase) *
+          0.048 *
+          Math.pow(u, 1.5) *
+          Math.sin(v * Math.PI);
+        const lat = (w * amp + flutter + swellRoll * 0.65 * u * v) * smoothSide;
+        p.setXYZ(
+          idx,
+          basePos[idx * 3] + lat,
+          basePos[idx * 3 + 1] + Math.abs(lat) * 0.06,
+          basePos[idx * 3 + 2] - Math.abs(lat) * 0.14
+        );
+      }
+    }
+    p.needsUpdate = true;
+    geo.computeVertexNormals();
+  };
+
+  update(0, null, 0);
+  group.userData.update = update;
+  return { group, mesh: jibMesh, update };
+}
+
+/**
+ * Forked swallowtail Pirate Masthead Pennant / Stern Ensign that streams in the apparent sea-breeze!
+ */
+export function createShipMastPennant({
+  length = 2.35,
+  height = 0.42,
+  texture = null,
+  headwayMph = 4.5,
+  phase = 0,
+} = {}) {
+  const group = new THREE.Group();
+  const sim = createBannerClothSimulator({
+    width: length,
+    height,
+    segX: 18,
+    segY: 6,
+    taperAmount: 0.46,
+    swallowtail: 0.22,
+    calmSag: 0.26,
+    texture: texture || createPiratePennantTexture(),
+    translucency: 0.52,
+    phase,
+  });
+  group.add(sim.mesh);
+
+  // Default streaming aft (+Z) as the pirate galleon cuts forward (-Z) through the moonlit swells
+  let yaw = -Math.PI * 0.5;
+  let initialized = false;
+
+  const update = (t = 0, wind = null) => {
+    // Combine true wind vector with ship's forward headway apparent breeze (+Z)
+    const hwZ = headwayMph * 0.55;
+    const wx = (wind?.mph > 0.2 ? wind.x * wind.mph : 0) + Math.sin(t * 0.55 + phase) * 0.45;
+    const wz = (wind?.mph > 0.2 ? wind.z * wind.mph : 0) + hwZ;
+    const appMph = Math.hypot(wx, wz);
+
+    sim.updateCloth(t, appMph, 0);
+
+    if (appMph > 0.2) {
+      const targetYaw = Math.atan2(-wz, wx);
+      if (!initialized) {
+        yaw = targetYaw;
+        initialized = true;
+      } else {
+        let diff = targetYaw - yaw;
+        while (diff > Math.PI) diff -= Math.PI * 2;
+        while (diff < -Math.PI) diff += Math.PI * 2;
+        yaw += diff * 0.08;
+      }
+    }
+    group.rotation.y = yaw + Math.sin(t * 2.1 + phase) * 0.04;
+  };
+
+  update(0, null);
+  group.userData.update = update;
+  return group;
+}
+
+/** Tilted Shipwreck Mast with crow's nest, billowing rigged pirate sail, and tattered masthead streamer */
 export function createShipwreckMast(scale = 1, rotY = 0) {
   const group = new THREE.Group();
   const woodMat = getSharedPropWoodMat();
-  const sailMat = new THREE.MeshStandardMaterial({
-    color: '#f5ead6',
-    roughness: 0.72,
-    side: THREE.DoubleSide,
-  });
-  const stripeMat = new THREE.MeshStandardMaterial({
-    color: '#c92a2a',
-    roughness: 0.68,
-    side: THREE.DoubleSide,
-  });
+  const ropeMat = new THREE.MeshStandardMaterial({ color: '#c49a62', roughness: 0.88 });
+  const ironMat = new THREE.MeshStandardMaterial({ color: '#333840', roughness: 0.5, metalness: 0.65 });
 
   const mast = new THREE.Group();
   mast.rotation.z = 0.16;
   mast.rotation.x = -0.08;
 
-  const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.09, 0.15, 3.3, 8), woodMat);
-  pole.position.y = 1.65;
+  const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.085, 0.155, 3.45, 10), woodMat);
+  pole.position.y = 1.72;
   pole.castShadow = true;
   mast.add(pole);
 
-  // Horizontal yardarm
-  const yard = new THREE.Mesh(new THREE.CylinderGeometry(0.055, 0.055, 1.9, 8), woodMat);
-  yard.rotation.z = Math.PI / 2;
-  yard.position.y = 2.1;
-  yard.castShadow = true;
-  mast.add(yard);
-
-  // Billowing curved sail
-  const sailGeo = new THREE.PlaneGeometry(1.65, 1.15, 8, 4);
-  const pos = sailGeo.attributes.position;
-  for (let i = 0; i < pos.count; i++) {
-    const x = pos.getX(i);
-    const y = pos.getY(i);
-    const bulge = Math.cos((x / 0.85) * 1.1) * Math.cos((y / 0.6) * 1.1) * 0.28;
-    pos.setZ(i, bulge);
+  // Rope woolding bands on mast trunk
+  for (const wy of [0.75, 1.45, 2.35]) {
+    const band = new THREE.Mesh(new THREE.TorusGeometry(0.125 - wy * 0.014, 0.022, 5, 12), ropeMat);
+    band.rotation.x = Math.PI / 2;
+    band.position.y = wy;
+    mast.add(band);
   }
-  sailGeo.computeVertexNormals();
-  const sail = new THREE.Mesh(sailGeo, sailMat);
-  sail.position.set(0, 1.54, 0.08);
-  sail.castShadow = true;
-  mast.add(sail);
 
-  // Red horizontal pirate stripe following the curved billowing sail
-  const stripeGeo = new THREE.PlaneGeometry(1.66, 0.2, 8, 1);
-  const sPos = stripeGeo.attributes.position;
-  for (let i = 0; i < sPos.count; i++) {
-    const x = sPos.getX(i);
-    const bulge = Math.cos((x / 0.85) * 1.1) * 0.28 + 0.015;
-    sPos.setZ(i, bulge);
-  }
-  stripeGeo.computeVertexNormals();
-  const stripe = new THREE.Mesh(stripeGeo, stripeMat);
-  stripe.position.set(0, 1.54, 0.08);
-  mast.add(stripe);
+  // Tapered horizontal yardarm spar
+  const yardL = new THREE.Mesh(new THREE.CylinderGeometry(0.036, 0.064, 1.02, 8), woodMat);
+  yardL.rotation.z = Math.PI / 2;
+  yardL.position.set(-0.51, 2.14, 0.06);
+  yardL.castShadow = true;
+  const yardR = new THREE.Mesh(new THREE.CylinderGeometry(0.036, 0.064, 1.02, 8), woodMat);
+  yardR.rotation.z = -Math.PI / 2;
+  yardR.position.set(0.51, 2.14, 0.06);
+  yardR.castShadow = true;
+  mast.add(yardL, yardR);
 
-  // Crow's nest bucket
-  const nest = new THREE.Mesh(new THREE.CylinderGeometry(0.28, 0.2, 0.34, 8), woodMat);
-  nest.position.y = 2.85;
+  // Animated woven pirate sailcloth with scalloped foot, reef knittles & clew ropes
+  const riggedSail = createRiggedSail({
+    width: 1.72,
+    height: 1.22,
+    segX: 14,
+    segY: 8,
+    maxBelly: 0.34,
+    footArch: 0.18,
+    crimsonStripe: true,
+    hasReefPoints: true,
+    hasSheetRopes: true,
+    ropeMaterial: ropeMat,
+    phase: rotY * 2.1 + 0.7,
+  });
+  // Invert Z orientation so sail billows outward (+Z) from the yardarm on shipwreck props
+  riggedSail.group.rotation.y = Math.PI;
+  riggedSail.group.position.set(0, 2.11, 0.08);
+  mast.add(riggedSail.group);
+
+  // Crow's nest bucket with iron hoop
+  const nest = new THREE.Mesh(new THREE.CylinderGeometry(0.29, 0.21, 0.36, 10), woodMat);
+  nest.position.y = 2.92;
   nest.castShadow = true;
   mast.add(nest);
+
+  const hoop = new THREE.Mesh(new THREE.TorusGeometry(0.285, 0.024, 6, 14), ironMat);
+  hoop.rotation.x = Math.PI / 2;
+  hoop.position.y = 3.05;
+  mast.add(hoop);
+
+  // Fluttering swallowtail pirate streamer at the masthead peak
+  const streamer = createShipMastPennant({
+    length: 0.92,
+    height: 0.22,
+    headwayMph: 2.6,
+    phase: rotY + 1.4,
+  });
+  streamer.position.set(0, 3.38, 0);
+  mast.add(streamer);
 
   group.add(mast);
   group.rotation.y = rotY;
   group.scale.setScalar(scale);
+
+  group.userData.update = (t, wind = null) => {
+    riggedSail.update(t, wind, 0);
+    streamer.userData.update?.(t, wind);
+  };
   return group;
 }
 
@@ -3594,82 +4854,125 @@ export function createFloatingClouds() {
   return group;
 }
 
-/** Animated waving Jolly Roger pirate pin flag that rises cleanly when ball approaches cup */
+/** Animated realistic woven pirate/steampunk pin flag with halyard rigging, gravity drape & downwind aerodynamics */
 export function createHoleFlag(jollyRogerTex = null) {
   const group = new THREE.Group();
 
-  // Weathered timber/brass mast pole
-  const poleMat = new THREE.MeshStandardMaterial({ color: '#d8be8a', roughness: 0.36, metalness: 0.35 });
-  const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.032, 0.038, 2.4, 10), poleMat);
-  pole.position.y = 1.2;
+  const poleAssembly = new THREE.Group();
+  group.add(poleAssembly);
+
+  const poleMat = new THREE.MeshStandardMaterial({
+    color: '#d9bf8c',
+    roughness: 0.38,
+    metalness: 0.32,
+  });
+  const brassMat = new THREE.MeshStandardMaterial({
+    color: '#ffd147',
+    roughness: 0.25,
+    metalness: 0.76,
+  });
+  const ropeMat = new THREE.MeshStandardMaterial({
+    color: '#e5d3b0',
+    roughness: 0.86,
+    metalness: 0.02,
+  });
+
+  // Tapered timber/brass pin mast
+  const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.026, 0.04, 2.42, 12), poleMat);
+  pole.position.y = 1.21;
   pole.castShadow = true;
-  group.add(pole);
+  poleAssembly.add(pole);
 
-  // Gleaming gold doubloon finial ball
-  const finial = new THREE.Mesh(
-    new THREE.SphereGeometry(0.078, 12, 12),
-    new THREE.MeshStandardMaterial({ color: '#ffd147', roughness: 0.24, metalness: 0.72 })
-  );
-  finial.position.y = 2.44;
-  group.add(finial);
+  // Lower brass cup-centering ferrule collar & mid-pole halyard cleat
+  const ferrule = new THREE.Mesh(new THREE.CylinderGeometry(0.048, 0.054, 0.14, 12), brassMat);
+  ferrule.position.y = 0.12;
+  poleAssembly.add(ferrule);
 
-  // Subdivided pennant geometry waving in the sea breeze
-  const flagGeo = new THREE.PlaneGeometry(1.08, 0.6, 9, 2);
-  flagGeo.translate(0.54, 0, 0);
-  const pos = flagGeo.attributes.position;
-  for (let i = 0; i < pos.count; i++) {
-    const x = pos.getX(i);
-    const y = pos.getY(i);
-    const taper = 1 - (x / 1.08) * 0.42;
-    pos.setY(i, y * taper);
+  const cleat = new THREE.Mesh(new THREE.BoxGeometry(0.032, 0.12, 0.085), brassMat);
+  cleat.position.set(0, 0.82, 0.032);
+  poleAssembly.add(cleat);
+
+  // Gleaming gold doubloon finial ball & truck collar atop the mast
+  const truck = new THREE.Mesh(new THREE.CylinderGeometry(0.048, 0.036, 0.055, 12), brassMat);
+  truck.position.y = 2.41;
+  poleAssembly.add(truck);
+
+  const finial = new THREE.Mesh(new THREE.SphereGeometry(0.076, 14, 14), brassMat);
+  finial.position.y = 2.47;
+  finial.castShadow = true;
+  poleAssembly.add(finial);
+
+  // Rotating weathercock flag pivot with taut halyard cord & twin brass hoist rings
+  const flagPivot = new THREE.Group();
+  flagPivot.position.set(0, 2.06, 0);
+  poleAssembly.add(flagPivot);
+
+  const halyard = new THREE.Mesh(new THREE.CylinderGeometry(0.008, 0.008, 1.56, 5), ropeMat);
+  halyard.position.set(0.036, -0.44, 0);
+  flagPivot.add(halyard);
+
+  for (const ry of [0.27, -0.27]) {
+    const hoistRing = new THREE.Mesh(new THREE.TorusGeometry(0.038, 0.009, 6, 14), brassMat);
+    hoistRing.rotation.x = Math.PI / 2;
+    hoistRing.position.set(0.006, ry, 0);
+    flagPivot.add(hoistRing);
   }
-  flagGeo.computeVertexNormals();
-  const baseZ = new Float32Array(pos.count);
 
   const tex = jollyRogerTex || createJollyRogerTexture();
-  const flagMat = new THREE.MeshStandardMaterial({
-    map: tex,
-    roughness: 0.58,
-    side: THREE.DoubleSide,
+  const clothSim = createBannerClothSimulator({
+    width: 1.14,
+    height: 0.62,
+    segX: 20,
+    segY: 8,
+    taperAmount: 0.36,
+    swallowtail: 0.0,
+    calmSag: 0.42,
+    texture: tex,
+    translucency: 0.48,
+    phase: 0.35,
   });
-  const flagPivot = new THREE.Group();
-  flagPivot.position.set(0, 2.08, 0);
-  const flagMesh = new THREE.Mesh(flagGeo, flagMat);
-  flagMesh.position.set(0.02, 0, 0);
-  flagMesh.castShadow = true;
-  flagPivot.add(flagMesh);
-  group.add(flagPivot);
+  clothSim.mesh.position.set(0.034, 0, 0);
+  flagPivot.add(clothSim.mesh);
 
   let lift = 0;
   let flagYaw = 0;
+  let yawInitialized = false;
+
   group.userData.update = (t, ballDistToCup, wind = null) => {
     const mph = wind?.mph ?? 0;
-    const waveFreq = 4.6 + mph * 0.55;
-    const waveAmp = 0.065 + Math.min(0.14, mph * 0.0085);
+    const { normWind } = clothSim.updateCloth(t, mph, 0);
 
-    const p = flagGeo.attributes.position;
-    for (let i = 0; i < p.count; i++) {
-      const x = p.getX(i);
-      const wave = Math.sin(t * waveFreq - x * 4.8) * waveAmp * (x / 1.08);
-      p.setZ(i, baseZ[i] + wave);
-    }
-    p.needsUpdate = true;
-    flagGeo.computeVertexNormals();
-
-    // Orient pennant downwind so players can read wind directly from the flag!
-    if (wind && mph > 0.5) {
+    // Orient pennant downwind so players can read live wind directly from the flag, with natural gust oscillation
+    if (wind && mph > 0.35) {
       const targetYaw = Math.atan2(-wind.z, wind.x);
-      let diff = targetYaw - flagYaw;
-      while (diff > Math.PI) diff -= Math.PI * 2;
-      while (diff < -Math.PI) diff += Math.PI * 2;
-      flagYaw += diff * 0.14;
-      flagPivot.rotation.y = flagYaw;
+      if (!yawInitialized) {
+        flagYaw = targetYaw;
+        yawInitialized = true;
+      } else {
+        let diff = targetYaw - flagYaw;
+        while (diff > Math.PI) diff -= Math.PI * 2;
+        while (diff < -Math.PI) diff += Math.PI * 2;
+        flagYaw += diff * 0.11;
+      }
+      const gustYaw =
+        (Math.sin(t * 2.35) * 0.042 + Math.cos(t * 3.9) * 0.022) * (0.35 + 0.65 * normWind);
+      flagPivot.rotation.y = flagYaw + gustYaw;
+
+      // Subtle aerodynamic downwind mast flex in strong breezes/squalls
+      const bend = normWind * 0.034;
+      poleAssembly.rotation.z = -Math.cos(flagYaw) * bend;
+      poleAssembly.rotation.x = Math.sin(flagYaw) * bend;
+    } else {
+      // Gentle sea-air drift when calm (0 mph) while keeping natural gravity drape unmistakable
+      flagPivot.rotation.y = flagYaw + Math.sin(t * 0.75) * 0.08;
+      poleAssembly.rotation.z *= 0.9;
+      poleAssembly.rotation.x *= 0.9;
     }
 
-    const targetLift = ballDistToCup < 1.85 ? 1.55 : 0;
-    lift += (targetLift - lift) * 0.12;
+    // Smoothly lift the entire pin assembly cleanly clear of the cup when the ball approaches
+    const targetLift = ballDistToCup < 1.9 ? 1.62 : 0;
+    lift += (targetLift - lift) * 0.14;
     group.position.y = lift;
-    pole.scale.y = ballDistToCup < 1.3 ? 0.65 : 1.0;
   };
 
   return group;

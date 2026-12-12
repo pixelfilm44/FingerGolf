@@ -1,5 +1,12 @@
 import * as THREE from 'three';
-import { createRng, createHoleFlag } from './proceduralArt.js';
+import {
+  createRng,
+  createHoleFlag,
+  createRiggedSail,
+  createJibSail,
+  createShipMastPennant,
+  getSharedSailclothMaterial,
+} from './proceduralArt.js';
 
 /**
  * Procedural 3D Pirate Galleon Architecture, Cutaway Chutes, Scuppers & Ship Contraptions
@@ -432,8 +439,8 @@ export function buildShipWheelMover(m, mats) {
 
   const woodMat = mats.darkWood;
   const brassMat = mats.brass || mats.gold;
-  const sailMat = new THREE.MeshStandardMaterial({ color: '#f5ead2', roughness: 0.58, side: THREE.DoubleSide });
-  const crimsonMat = new THREE.MeshStandardMaterial({ color: '#b91c1c', roughness: 0.55 });
+  const sailMat = mats.pirateSailcloth || getSharedSailclothMaterial(true);
+  const ropeMat = new THREE.MeshStandardMaterial({ color: '#c49a62', roughness: 0.88 });
 
   // Twin carved oak helm binnacle posts flanking the fairway tunnel
   for (const sx of [-1.22, 1.22]) {
@@ -490,7 +497,21 @@ export function buildShipWheelMover(m, mats) {
     hub.add(knob);
   }
 
-  // 4 broad canvas-wrapped helm paddles matching exact physics bladeLen & bladeWidth
+  // 4 broad cambered sailcloth-wrapped helm paddles matching exact physics bladeLen & bladeWidth
+  const paddleLen = m.bladeLen * 0.72;
+  const paddleGeo = new THREE.PlaneGeometry(paddleLen, m.bladeWidth, 10, 5);
+  const pPos = paddleGeo.attributes.position;
+  for (let i = 0; i < pPos.count; i++) {
+    const u = pPos.getX(i) / Math.max(1e-4, paddleLen * 0.5);
+    const v = pPos.getY(i) / Math.max(1e-4, m.bladeWidth * 0.5);
+    // Cambered wind-filled sail pocket pinned tighter near the wooden spar edge (v -> -1)
+    const sparPin = 0.35 + 0.65 * Math.max(0, (v + 1) * 0.5);
+    const camber = (1 - u * u * 0.45) * (1 - v * v * 0.35) * 0.075 * sparPin;
+    pPos.setZ(i, camber);
+  }
+  paddleGeo.computeVertexNormals();
+
+  const lashingGeo = new THREE.TorusGeometry(0.068, 0.014, 5, 10);
   for (let k = 0; k < 4; k++) {
     const arm = new THREE.Group();
     arm.rotation.z = (k * Math.PI) / 2;
@@ -500,20 +521,20 @@ export function buildShipWheelMover(m, mats) {
     spar.castShadow = true;
     arm.add(spar);
 
-    const paddle = new THREE.Mesh(
-      new THREE.BoxGeometry(m.bladeLen * 0.72, m.bladeWidth, 0.045),
-      sailMat
-    );
-    paddle.position.set(m.bladeLen * 0.6, 0.04, 0.02);
+    const paddle = new THREE.Mesh(paddleGeo, sailMat);
+    paddle.position.set(m.bladeLen * 0.6, 0.045, 0.032);
     paddle.castShadow = true;
+    paddle.receiveShadow = true;
     arm.add(paddle);
 
-    const stripe = new THREE.Mesh(
-      new THREE.BoxGeometry(m.bladeLen * 0.72, 0.075, 0.05),
-      crimsonMat
-    );
-    stripe.position.set(m.bladeLen * 0.6, -0.08, 0.022);
-    arm.add(stripe);
+    // Hemp roband lashings tying the sailcloth blade onto the wooden helm spar
+    for (let r = 0; r < 4; r++) {
+      const rx = m.bladeLen * (0.3 + r * 0.2);
+      const lash = new THREE.Mesh(lashingGeo, ropeMat);
+      lash.rotation.y = Math.PI / 2;
+      lash.position.set(rx, -0.01, 0.01);
+      arm.add(lash);
+    }
 
     hub.add(arm);
   }
@@ -798,11 +819,9 @@ function buildDistantLowerGalleon(mats) {
     mats.deckWoodExtrude ||
     mats.wood ||
     new THREE.MeshStandardMaterial({ color: '#8f5d34', roughness: 0.8 });
-  const sailMat = new THREE.MeshStandardMaterial({
-    color: '#e2dacb',
-    roughness: 0.72,
-    side: THREE.DoubleSide,
-  });
+  const sailMat = mats.pirateSailcloth || getSharedSailclothMaterial(true);
+  const jibMat = mats.sailcloth || getSharedSailclothMaterial(false);
+  const ropeMat = new THREE.MeshStandardMaterial({ color: '#c49a62', roughness: 0.88 });
 
   // Broad realistic moonlit ocean surface 15.5 units below the crow's nest / yardarms
   const oceanMat = mats.moonlitOcean || mats.water;
@@ -862,31 +881,68 @@ function buildDistantLowerGalleon(mats) {
     ship.add(pip);
   }
 
-  // Billowing lower main-course & fore-course sails partway down the masts
+  // Billowing lower main-course & fore-course rigged sails partway down the masts
   const sails = [];
-  for (const [mz, sw, sy] of [[3.5, 9.5, 7.2], [-8.5, 8.2, 6.6]]) {
-    const spar = new THREE.Mesh(new THREE.CylinderGeometry(0.14, 0.14, sw + 1.2, 8), hullDark);
+  const pennants = [];
+  for (const [mz, sw, sy] of [[3.5, 9.6, 7.2], [-8.5, 8.3, 6.6]]) {
+    const spar = new THREE.Mesh(new THREE.CylinderGeometry(0.11, 0.16, sw + 1.4, 8), hullDark);
     spar.rotation.z = Math.PI / 2;
-    spar.position.set(0, sy + 1.8, mz);
+    spar.position.set(0, sy + 1.85, mz);
     ship.add(spar);
 
-    const sGeo = new THREE.PlaneGeometry(sw, 3.6, 8, 4);
-    const sPos = sGeo.attributes.position;
-    for (let i = 0; i < sPos.count; i++) {
-      const u = sPos.getX(i) / (sw * 0.5);
-      const v = sPos.getY(i) / 1.8;
-      const belly = (1 - u * u * 0.55) * (1 - v * v * 0.35) * 0.85;
-      sPos.setZ(i, -belly);
-    }
-    sGeo.computeVertexNormals();
-    const sail = new THREE.Mesh(sGeo, sailMat);
-    sail.position.set(0, sy, mz - 0.15);
-    ship.add(sail);
-    sails.push({ mesh: sail, baseZ: mz - 0.15, phase: mz });
+    const courseSail = createRiggedSail({
+      width: sw,
+      height: 3.7,
+      segX: 16,
+      segY: 9,
+      maxBelly: 0.92,
+      footArch: 0.17,
+      crimsonStripe: true,
+      hasReefPoints: true,
+      hasSheetRopes: true,
+      sailMaterial: sailMat,
+      ropeMaterial: ropeMat,
+      phase: mz * 0.6,
+    });
+    courseSail.group.position.set(0, sy + 1.8, mz - 0.08);
+    ship.add(courseSail.group);
+    sails.push(courseSail);
   }
 
+  // Triangular bowsprit jib / forestay headsail catching the moonlit breeze over the bow wake
+  const bowJib = createJibSail({
+    topPoint: new THREE.Vector3(0, 8.9, -8.7),
+    tackPoint: new THREE.Vector3(0, 3.65, -26.4),
+    clewPoint: new THREE.Vector3(0, 3.25, -14.8),
+    segU: 12,
+    segV: 10,
+    maxBelly: 0.78,
+    sailMaterial: jibMat,
+    ropeMaterial: ropeMat,
+    phase: 1.1,
+  });
+  ship.add(bowJib.group);
+  sails.push(bowJib);
+
+  // Tilted stern-castle ensign staff & streaming pirate banner above the stern lanterns
+  const sternStaff = new THREE.Mesh(new THREE.CylinderGeometry(0.045, 0.07, 3.1, 7), hullDark);
+  sternStaff.position.set(0, 4.45, 16.4);
+  sternStaff.rotation.x = 0.28;
+  ship.add(sternStaff);
+
+  const sternPennant = createShipMastPennant({
+    length: 2.6,
+    height: 0.56,
+    texture: mats.jollyRogerTex,
+    headwayMph: 5.2,
+    phase: 2.1,
+  });
+  sternPennant.position.set(0, 5.82, 16.82);
+  ship.add(sternPennant);
+  pennants.push(sternPennant);
+
   group.add(ship);
-  return { group, sails };
+  return { group, ship, sails, pennants };
 }
 
 /**
@@ -902,6 +958,7 @@ export function buildPirateShipEnvironment(course, mats) {
   const lanterns = [];
   const animTentacles = [];
   let billowingSails = [];
+  let shipPennants = [];
 
   const hullDark =
     mats.hullDark ||
@@ -913,7 +970,8 @@ export function buildPirateShipEnvironment(course, mats) {
     mats.mahogany ||
     new THREE.MeshStandardMaterial({ color: '#4a2118', roughness: 0.62, metalness: 0.1 });
   const ropeMat = new THREE.MeshStandardMaterial({ color: '#c49a62', roughness: 0.9 });
-  const sailMat = new THREE.MeshStandardMaterial({ color: '#f3e5c8', roughness: 0.65, side: THREE.DoubleSide });
+  const sailMat = mats.pirateSailcloth || getSharedSailclothMaterial(true);
+  const plainSailMat = mats.sailcloth || getSharedSailclothMaterial(false);
   const ironMat = mats.castIron || mats.iron;
   const brassMat = mats.brass || mats.gold;
 
@@ -923,7 +981,8 @@ export function buildPirateShipEnvironment(course, mats) {
   if (zone === 'rigging') {
     const lower = buildDistantLowerGalleon(mats);
     group.add(lower.group);
-    billowingSails = lower.sails;
+    billowingSails = [...lower.sails];
+    shipPennants = [...lower.pennants];
 
     // Massive Mainmast & Foremast timber trunks rising from the distant ship right up under the tee & cup!
     const mastPillars = spec.masts || [
@@ -1003,7 +1062,7 @@ export function buildPirateShipEnvironment(course, mats) {
     // Extended Horizontal Yardarm Spars & Billowing Topgallant Canvas Sails beneath the platforms!
     const sparSpan = Math.max(10.5, isl.rx * 2.4);
     for (const sz of [course.tee.z - 1.2, course.cup.z + 0.8]) {
-      const spar = new THREE.Mesh(new THREE.CylinderGeometry(0.11, 0.22, sparSpan * 0.5, 8), hullMid);
+      const spar = new THREE.Mesh(new THREE.CylinderGeometry(0.11, 0.22, sparSpan * 0.5, 10), hullMid);
       spar.rotation.z = Math.PI / 2;
       const sparL = spar.clone();
       sparL.position.set(-sparSpan * 0.25, -0.48, sz);
@@ -1012,20 +1071,61 @@ export function buildPirateShipEnvironment(course, mats) {
       sparR.position.set(sparSpan * 0.25, -0.48, sz);
       group.add(sparL, sparR);
 
-      // Hanging furled/billowing canvas sail below the yardarm
-      const sGeo = new THREE.PlaneGeometry(sparSpan * 0.82, 2.8, 10, 4);
-      const sPos = sGeo.attributes.position;
-      for (let i = 0; i < sPos.count; i++) {
-        const u = sPos.getX(i) / (sparSpan * 0.41);
-        const v = sPos.getY(i) / 1.4;
-        sPos.setZ(i, -(1 - u * u * 0.45) * (1 - v * v * 0.3) * 0.65);
+      // Diagonal yardarm lift lines from center mast truss out to port & starboard yard tips
+      for (const side of [-1, 1]) {
+        const pIn = new THREE.Vector3(side * 0.45, 0.05, sz);
+        const pTip = new THREE.Vector3(side * sparSpan * 0.47, -0.46, sz);
+        const liftLen = pIn.distanceTo(pTip);
+        const liftRope = new THREE.Mesh(new THREE.CylinderGeometry(0.018, 0.022, liftLen, 5), ropeMat);
+        liftRope.position.copy(pIn).lerp(pTip, 0.5);
+        liftRope.quaternion.setFromUnitVectors(
+          new THREE.Vector3(0, 1, 0),
+          pTip.clone().sub(pIn).normalize()
+        );
+        group.add(liftRope);
       }
-      sGeo.computeVertexNormals();
-      const topSail = new THREE.Mesh(sGeo, sailMat);
-      topSail.position.set(0, -1.95, sz - 0.15);
-      group.add(topSail);
-      billowingSails.push({ mesh: topSail, baseZ: sz - 0.15, phase: sz * 0.7 });
+
+      // Close-up rigged topgallant sail with woven stitched panels, scalloped foot, reef knittles & clew sheets
+      const topSail = createRiggedSail({
+        width: sparSpan * 0.84,
+        height: 3.05,
+        segX: 20,
+        segY: 10,
+        maxBelly: 0.72,
+        footArch: 0.16,
+        crimsonStripe: true,
+        hasReefPoints: true,
+        hasSheetRopes: true,
+        sailMaterial: sailMat,
+        ropeMaterial: ropeMat,
+        phase: sz * 0.7,
+      });
+      topSail.group.position.set(0, -0.52, sz - 0.08);
+      group.add(topSail.group);
+      billowingSails.push(topSail);
     }
+
+    // Masthead swallowtail commission streamer mounted off the outer flank so it streams high over the sea
+    const pennantSide = course.tee.x <= 0 ? -1 : 1;
+    const jackStaff = new THREE.Mesh(new THREE.CylinderGeometry(0.028, 0.042, 2.05, 8), hullMid);
+    jackStaff.position.set(course.tee.x + pennantSide * 2.45, course.tee.y + 1.0, course.tee.z + 0.45);
+    jackStaff.castShadow = true;
+    group.add(jackStaff);
+
+    const jackFinial = new THREE.Mesh(new THREE.SphereGeometry(0.065, 10, 10), brassMat);
+    jackFinial.position.set(course.tee.x + pennantSide * 2.45, course.tee.y + 2.05, course.tee.z + 0.45);
+    group.add(jackFinial);
+
+    const aloftPennant = createShipMastPennant({
+      length: 2.15,
+      height: 0.38,
+      texture: mats.piratePennantTex,
+      headwayMph: 5.0,
+      phase: course.id * 1.1,
+    });
+    aloftPennant.position.set(course.tee.x + pennantSide * 2.45, course.tee.y + 1.92, course.tee.z + 0.45);
+    group.add(aloftPennant);
+    shipPennants.push(aloftPennant);
 
     // Warm swaying brass masthead storm-lantern casting golden firelight against cool moonlight
     const rigLampGlow = new THREE.MeshStandardMaterial({
@@ -1054,12 +1154,26 @@ export function buildPirateShipEnvironment(course, mats) {
     group.add(rigLanternPivot);
     lanterns.push({ pivot: rigLanternPivot, phase: 0.7, light: rigLight, baseInt: 2.35 });
 
-    const update = (realTime) => {
+    const update = (realTime, activeWind = null, swellRoll = 0) => {
+      // Gently heave, pitch & roll the distant lower galleon in lockstep with the moonlit ocean swells!
+      const oceanRoll = swellRoll || Math.sin(realTime * 0.92) * 0.026 + Math.sin(realTime * 1.51) * 0.011;
+      const oceanPitch = Math.cos(realTime * 0.83) * 0.016;
+      const oceanHeave = Math.sin(realTime * 1.08) * 0.13;
+      if (lower.ship) {
+        lower.ship.position.y = -14.8 + oceanHeave;
+        lower.ship.rotation.z = oceanRoll;
+        lower.ship.rotation.x = oceanPitch;
+      }
+
+      const wind = activeWind || course.weather?.wind || null;
       for (const bs of billowingSails) {
-        bs.mesh.rotation.x = Math.sin(realTime * 1.6 + bs.phase) * 0.06;
+        bs.update?.(realTime, wind, oceanRoll);
+      }
+      for (const sp of shipPennants) {
+        sp.userData.update?.(realTime, wind);
       }
       for (const gl of lanterns) {
-        gl.pivot.rotation.z = Math.sin(realTime * 1.8 + gl.phase) * 0.12;
+        gl.pivot.rotation.z = Math.sin(realTime * 1.8 + gl.phase) * 0.12 - oceanRoll * 0.8;
         gl.pivot.rotation.x = Math.cos(realTime * 1.4 + gl.phase) * 0.08;
         if (gl.light) {
           gl.light.intensity = gl.baseInt + Math.sin(realTime * 7.5 + gl.phase) * 0.22;
@@ -1188,6 +1302,38 @@ export function buildPirateShipEnvironment(course, mats) {
     figurehead.scale.set(0.75, 1.35, 1.25);
     figurehead.position.set(cx, baseY + 0.55, prowZ - 0.55);
     group.add(figurehead);
+
+    // On open-air Forecastle Weather Deck (Hole 7), rig a billowing moonlit bowsprit jib & prow jack over the bow wake!
+    if (zone === 'weatherDeck') {
+      const prowJib = createJibSail({
+        topPoint: new THREE.Vector3(cx, baseY + 4.35, prowZ + 0.45),
+        tackPoint: new THREE.Vector3(cx, baseY + 2.15, prowZ - 4.65),
+        clewPoint: new THREE.Vector3(cx, baseY + 1.45, prowZ - 0.75),
+        segU: 14,
+        segV: 10,
+        maxBelly: 0.62,
+        sailMaterial: plainSailMat,
+        ropeMaterial: ropeMat,
+        phase: 0.8,
+      });
+      group.add(prowJib.group);
+      billowingSails.push(prowJib);
+
+      const jackStaff = new THREE.Mesh(new THREE.CylinderGeometry(0.024, 0.035, 1.15, 7), hullMid);
+      jackStaff.position.set(cx, baseY + 2.68, prowZ - 4.78);
+      group.add(jackStaff);
+
+      const prowPennant = createShipMastPennant({
+        length: 1.45,
+        height: 0.3,
+        texture: mats.piratePennantTex,
+        headwayMph: 5.5,
+        phase: 1.9,
+      });
+      prowPennant.position.set(cx, baseY + 3.2, prowZ - 4.78);
+      group.add(prowPennant);
+      shipPennants.push(prowPennant);
+    }
   }
 
   // Zone-specific Stern Gallery Windows / Taffrail Lanterns / Davy Jones Keel Shrine
@@ -1196,6 +1342,30 @@ export function buildPirateShipEnvironment(course, mats) {
     taffrail.position.set(cx, 0.45, cz + rz * 0.94);
     taffrail.castShadow = true;
     group.add(taffrail);
+
+    // Angled port-quarter Taffrail Ensign Staff & billowing Jolly Roger stern banner clear of camera center!
+    const ensignX = cx - rx * 0.76;
+    const ensignZ = cz + rz * 0.94;
+    const ensignStaff = new THREE.Mesh(new THREE.CylinderGeometry(0.036, 0.056, 2.45, 8), hullMid);
+    ensignStaff.position.set(ensignX, 1.92, ensignZ + 0.34);
+    ensignStaff.rotation.x = 0.32;
+    ensignStaff.castShadow = true;
+    group.add(ensignStaff);
+
+    const ensignFinial = new THREE.Mesh(new THREE.SphereGeometry(0.07, 10, 10), brassMat);
+    ensignFinial.position.set(ensignX, 3.08, ensignZ + 0.72);
+    group.add(ensignFinial);
+
+    const sternEnsign = createShipMastPennant({
+      length: 1.85,
+      height: 0.54,
+      texture: mats.jollyRogerTex,
+      headwayMph: 4.4,
+      phase: course.id * 0.9,
+    });
+    sternEnsign.position.set(ensignX, 2.86, ensignZ + 0.65);
+    group.add(sternEnsign);
+    shipPennants.push(sternEnsign);
 
     const glowMat = new THREE.MeshStandardMaterial({
       color: '#fef08a',
@@ -1435,20 +1605,90 @@ export function buildPirateShipEnvironment(course, mats) {
   // Truncated Weathered Mast Trunk passing vertically through interior/weather decks where specified!
   if (spec.mastPillars) {
     for (const mp of spec.mastPillars) {
+      const my = mp.y ?? 0;
       const mast = new THREE.Mesh(new THREE.CylinderGeometry(0.44, 0.48, 3.8, 12), hullMid);
-      mast.position.set(mp.x, (mp.y ?? 0) + 1.85, mp.z);
+      mast.position.set(mp.x, my + 1.85, mp.z);
       mast.castShadow = true;
       group.add(mast);
 
       const collar = new THREE.Mesh(new THREE.CylinderGeometry(0.56, 0.62, 0.22, 12), brassMat);
-      collar.position.set(mp.x, (mp.y ?? 0) + 0.11, mp.z);
+      collar.position.set(mp.x, my + 0.11, mp.z);
       group.add(collar);
+
+      for (const wy of [0.95, 2.15, 3.25]) {
+        const woolding = new THREE.Mesh(new THREE.TorusGeometry(0.46, 0.055, 6, 14), ropeMat);
+        woolding.rotation.x = Math.PI / 2;
+        woolding.position.set(mp.x, my + wy, mp.z);
+        group.add(woolding);
+      }
+
+      // On open Weather Decks (e.g. Hole 6 Mainmast), rig outboard shrouds, an outboard yardarm sail & masthead streamer!
+      if (zone === 'weatherDeck') {
+        const outSign = mp.x < cx ? -1 : 1;
+        for (const zOff of [-1.1, 1.1]) {
+          const pTop = new THREE.Vector3(mp.x, my + 3.45, mp.z);
+          const pRail = new THREE.Vector3(mp.x + outSign * 1.15, my + 0.55, mp.z + zOff);
+          const sLen = pTop.distanceTo(pRail);
+          const shroud = new THREE.Mesh(new THREE.CylinderGeometry(0.026, 0.032, sLen, 5), ropeMat);
+          shroud.position.copy(pTop).lerp(pRail, 0.5);
+          shroud.quaternion.setFromUnitVectors(
+            new THREE.Vector3(0, 1, 0),
+            pRail.clone().sub(pTop).normalize()
+          );
+          group.add(shroud);
+        }
+
+        // Outboard half-yard & billowing main-course wing extending out over the ocean water (never over the fairway!)
+        const outSpan = 3.6;
+        const outSpar = new THREE.Mesh(new THREE.CylinderGeometry(0.08, 0.14, outSpan, 8), hullMid);
+        outSpar.rotation.z = outSign * (Math.PI / 2);
+        outSpar.position.set(mp.x + outSign * (outSpan * 0.5 + 0.25), my + 3.2, mp.z);
+        outSpar.castShadow = true;
+        group.add(outSpar);
+
+        const wingSail = createRiggedSail({
+          width: outSpan * 0.9,
+          height: 2.35,
+          segX: 14,
+          segY: 8,
+          maxBelly: 0.48,
+          footArch: 0.16,
+          crimsonStripe: true,
+          hasReefPoints: true,
+          hasSheetRopes: true,
+          sailMaterial: sailMat,
+          ropeMaterial: ropeMat,
+          phase: mp.x * 0.5,
+        });
+        wingSail.group.position.set(mp.x + outSign * (outSpan * 0.5 + 0.28), my + 3.16, mp.z - 0.06);
+        group.add(wingSail.group);
+        billowingSails.push(wingSail);
+
+        const mastStreamer = createShipMastPennant({
+          length: 1.95,
+          height: 0.36,
+          texture: mats.piratePennantTex,
+          headwayMph: 4.8,
+          phase: 1.3,
+        });
+        mastStreamer.position.set(mp.x, my + 3.74, mp.z);
+        group.add(mastStreamer);
+        shipPennants.push(mastStreamer);
+      }
     }
   }
 
-  const update = (realTime) => {
+  const update = (realTime, activeWind = null, swellRoll = 0) => {
+    const wind = activeWind || course.weather?.wind || null;
+    const roll = swellRoll || (zone === 'weatherDeck' ? Math.sin(realTime * 0.85) * 0.016 : 0);
+    for (const bs of billowingSails) {
+      bs.update?.(realTime, wind, roll);
+    }
+    for (const sp of shipPennants) {
+      sp.userData.update?.(realTime, wind);
+    }
     for (const gl of lanterns) {
-      gl.pivot.rotation.z = Math.sin(realTime * 1.9 + gl.phase) * 0.13;
+      gl.pivot.rotation.z = Math.sin(realTime * 1.9 + gl.phase) * 0.13 - roll * 0.6;
       gl.pivot.rotation.x = Math.cos(realTime * 1.5 + gl.phase) * 0.08;
     }
     for (const kt of animTentacles) {

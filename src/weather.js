@@ -265,14 +265,14 @@ export class WeatherSystem {
     }
   }
 
-  /** Dynamically shift live wind direction/speed (Hole 13 Wind Vane puzzle) */
+  /** Dynamically shift live wind direction/speed (Hole 13 Wind Vane puzzle), or pass null to restore course wind */
   setWindOverride(newWind) {
-    if (!newWind) return;
+    const resolvedWind = newWind || this.course?.weather?.wind || { x: 0, z: 0, mph: 0 };
     this.weather = {
       ...this.weather,
-      wind: { ...newWind },
+      wind: { ...resolvedWind },
     };
-    this.windGroup.visible = (newWind.mph || 0) > 0.5;
+    this.windGroup.visible = (resolvedWind.mph || 0) > 0.5;
   }
 
   /** Discharge & clear the active lightning crater (Hole 17 Storm Conduit puzzle) */

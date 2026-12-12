@@ -21,8 +21,9 @@ import {
   createCopperPipeArch,
   createClockTower,
   createClockFaceDialTexture,
+  getSharedSailclothMaterial,
 } from './proceduralArt.js';
-import { evalMoverState, evalSteamVentState, evalHydraulicPadState } from './physics.js';
+import { evalMoverState, evalSteamVentState, evalHydraulicPadState, evalShipSwell } from './physics.js';
 import { buildPuzzleVisuals } from './puzzleVisuals.js';
 import {
   buildPirateShipEnvironment,
@@ -888,8 +889,9 @@ function buildWindmill(m, mats, isSteampunk = false) {
 
   const stoneMat = new THREE.MeshStandardMaterial({ color: '#d8cbb3', roughness: 0.8, flatShading: true });
   const roofMat = new THREE.MeshStandardMaterial({ color: '#282c34', roughness: 0.62, flatShading: true });
-  const sailMat = new THREE.MeshStandardMaterial({ color: '#f7ebd2', roughness: 0.58, side: THREE.DoubleSide });
+  const sailMat = mats.pirateSailcloth || getSharedSailclothMaterial(true);
   const redMat = new THREE.MeshStandardMaterial({ color: '#c92a2a', roughness: 0.55 });
+  const ropeMat = new THREE.MeshStandardMaterial({ color: '#c49a62', roughness: 0.88 });
 
   // Twin fort stone archway pillars
   for (const sx of [-1.18, 1.18]) {
@@ -945,6 +947,19 @@ function buildWindmill(m, mats, isSteampunk = false) {
   wheelRing.position.z = 0.06;
   hub.add(wheelRing);
 
+  const bladeSailLen = bladeLen * 0.76;
+  const bladeSailGeo = new THREE.PlaneGeometry(bladeSailLen, bladeWidth, 10, 5);
+  const bsPos = bladeSailGeo.attributes.position;
+  for (let i = 0; i < bsPos.count; i++) {
+    const u = bsPos.getX(i) / Math.max(1e-4, bladeSailLen * 0.5);
+    const v = bsPos.getY(i) / Math.max(1e-4, bladeWidth * 0.5);
+    const sparPin = 0.35 + 0.65 * Math.max(0, (v + 1) * 0.5);
+    const camber = (1 - u * u * 0.45) * (1 - v * v * 0.35) * 0.072 * sparPin;
+    bsPos.setZ(i, camber);
+  }
+  bladeSailGeo.computeVertexNormals();
+  const lashingGeo = new THREE.TorusGeometry(0.062, 0.013, 5, 10);
+
   for (let k = 0; k < 4; k++) {
     const arm = new THREE.Group();
     arm.rotation.z = (k * Math.PI) / 2;
@@ -957,20 +972,19 @@ function buildWindmill(m, mats, isSteampunk = false) {
     spar.castShadow = true;
     arm.add(spar);
 
-    const sail = new THREE.Mesh(
-      new THREE.BoxGeometry(bladeLen * 0.76, bladeWidth, 0.03),
-      sailMat
-    );
-    sail.position.set(bladeLen * 0.58, 0.08, 0.03);
+    const sail = new THREE.Mesh(bladeSailGeo, sailMat);
+    sail.position.set(bladeLen * 0.58, 0.06, 0.035);
     sail.castShadow = true;
+    sail.receiveShadow = true;
     arm.add(sail);
 
-    const trim = new THREE.Mesh(
-      new THREE.BoxGeometry(bladeLen * 0.76, 0.08, 0.04),
-      redMat
-    );
-    trim.position.set(bladeLen * 0.58, -0.06, 0.035);
-    arm.add(trim);
+    for (let r = 0; r < 4; r++) {
+      const rx = bladeLen * (0.28 + r * 0.21);
+      const lash = new THREE.Mesh(lashingGeo, ropeMat);
+      lash.rotation.y = Math.PI / 2;
+      lash.position.set(rx, -0.01, 0.012);
+      arm.add(lash);
+    }
 
     hub.add(arm);
   }
@@ -2244,6 +2258,7 @@ export function buildCourseDiorama(course, mats, openedChestIndices = new Set())
       prop = createSkullRock(s.scale ?? 1, s.rot ?? 0);
     } else if (s.type === 'shipwreck') {
       prop = createShipwreckMast(s.scale ?? 1, s.rot ?? 0);
+      steampunkAnimProps.push(prop);
     } else if (s.type === 'torch') {
       prop = createPirateTorch(s.scale ?? 1);
       if (isNight && nightTorchLights < 2) {
@@ -2286,7 +2301,9 @@ export function buildCourseDiorama(course, mats, openedChestIndices = new Set())
   }
 
   // Per-frame diorama updater
-  const update = (courseTime, realTime, ballPos, dt = 0.016) => {
+  const update = (courseTime, realTime, ballPos, dt = 0.016, liveWind = null) => {
+    const activeWind = liveWind || course.weather?.wind || null;
+    const swellRoll = course.shipSwell ? evalShipSwell(course, courseTime).angleRad : 0;
     mats.water.uniforms.uTime.value = realTime;
     if (mats.moonlitOcean) {
       mats.moonlitOcean.uniforms.uTime.value = realTime;
@@ -2382,7 +2399,7 @@ export function buildCourseDiorama(course, mats, openedChestIndices = new Set())
       }
     }
     for (const sp of steampunkAnimProps) {
-      sp.userData.update?.(realTime);
+      sp.userData.update?.(realTime, activeWind);
     }
 
     // Animate Grand Clocktower exposed interlocking gears & decorative belfry bells
@@ -2394,7 +2411,7 @@ export function buildCourseDiorama(course, mats, openedChestIndices = new Set())
     }
 
     // Sway haunted ship ghostly lanterns, pirate galleon & grandfather clock environments
-    pirateShipEnv?.update(realTime);
+    pirateShipEnv?.update(realTime, activeWind, swellRoll);
     grandfatherClockEnv?.update(realTime);
     for (const hp of hydraulicPadRefs) {
       hp.update(courseTime);
@@ -2406,7 +2423,7 @@ export function buildCourseDiorama(course, mats, openedChestIndices = new Set())
     if (shortcutCupVis && course.shortcutCup) {
       const scUnlocked =
         !course.shortcutCup.requiresGateId || openGateIdSet.has(course.shortcutCup.requiresGateId);
-      shortcutCupVis.update(realTime, ballPos, course.weather?.wind, scUnlocked);
+      shortcutCupVis.update(realTime, ballPos, activeWind, scUnlocked);
     }
     for (const gl of ghostLanterns) {
       gl.pivot.rotation.z = Math.sin(realTime * 1.9 + gl.phase) * 0.12;
@@ -2568,7 +2585,7 @@ export function buildCourseDiorama(course, mats, openedChestIndices = new Set())
     // Animate waving Jolly Roger flag oriented downwind & lift when ball approaches cup
     if (cupRevealed) {
       const dist = Math.hypot(ballPos.x - cup.x, ballPos.z - cup.z);
-      flag.userData.update(realTime, dist, course.weather?.wind);
+      flag.userData.update(realTime, dist, activeWind);
     }
   };
 

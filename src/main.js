@@ -6,6 +6,7 @@ import {
   createFloatingClouds,
   setupLighting,
   applyAtmosphere,
+  CLOTH_SHADER_UNIFORMS,
 } from './proceduralArt.js';
 import { buildCourseDiorama } from './courseBuilder.js';
 import { GolfPhysics, BALL_RADIUS, queryGround, updateDualPhysics, evalShipSwell } from './physics.js';
@@ -762,7 +763,8 @@ function updateWeatherHud() {
     !w.lightningSpot && !w.sheltered && Boolean(w.rain > 0 || w.lightning || currentCourse?.shipSwell)
   );
 
-  const mph = w.wind?.mph || 0;
+  const activeWind = physics?.windOverride || w.wind;
+  const mph = activeWind?.mph || 0;
   wpWindBox.classList.toggle('hidden', mph <= 0);
   if (mph > 0) {
     wpWindMph.textContent = `${mph} MPH`;
@@ -1319,6 +1321,7 @@ const physics = new GolfPhysics({
       particles.emitPuzzleBurst(pos, '#38bdf8');
       if (info.newWind) {
         weatherSys.setWindOverride(info.newWind);
+        updateWeatherHud();
         syncWindCompassToCamera();
       }
     } else if (info.type === 'stormConduit') {
@@ -4227,8 +4230,10 @@ function animate(now) {
     }
   }
 
-  // 3. Animate diorama (water, boost chevrons, windmill/gates/turnstile, falling wreckage, flag), clouds & weather
-  currentDiorama?.update(physics.courseTime, realTime, physics.pos, realDt);
+  // 3. Animate diorama (water, boost chevrons, windmill/gates/turnstile, falling wreckage, flag, sails), clouds & weather
+  const activePhysForWind = gameMode === 'vs' && vsTurn === 'pirate' ? piratePhysics : physics;
+  const liveWind = activePhysForWind?.windOverride || currentCourse?.weather?.wind || null;
+  currentDiorama?.update(physics.courseTime, realTime, physics.pos, realDt, liveWind);
   currentDiorama?.syncPirates(physics.pirates, realTime, realDt);
   clouds.userData.update(realTime);
   skyDome.material.uniforms.uTime.value = realTime;
@@ -4242,9 +4247,10 @@ function animate(now) {
     holesModal.classList.contains('hidden');
   weatherSys.update(realDt, realTime, { isPlaying: weatherPlaying });
 
-  // Sync lightning flash to sky dome, lights, and screen overlay
+  // Sync lightning flash to sky dome, translucent sails/flags, lights, and screen overlay
   const flash = weatherSys.flashIntensity;
   skyDome.material.uniforms.uFlash.value = flash;
+  CLOTH_SHADER_UNIFORMS.uClothFlash.value = flash;
   lighting.sun.intensity = lighting.baseSunIntensity + flash * 2.4;
   lighting.hemi.intensity = lighting.baseHemiIntensity + flash * 1.3;
   lightningFlashEl.style.opacity = (flash * 0.42).toFixed(3);
