@@ -97,8 +97,13 @@ function verdictText(strokes, par) {
 // ============================================================
 const canvas = document.getElementById('game-canvas');
 const hud = document.getElementById('hud');
+const btnRestart = document.getElementById('btn-restart');
 const slowMoVignette = document.getElementById('slowmo-vignette');
+const turnVignette = document.getElementById('turn-vignette');
 const lightningFlashEl = document.getElementById('lightning-flash');
+const vsTurnBanner = document.getElementById('vs-turn-banner');
+const vsTurnBannerTitle = document.getElementById('vs-turn-banner-title');
+const vsTurnBannerSub = document.getElementById('vs-turn-banner-sub');
 const weatherPill = document.getElementById('weather-pill');
 const wpIcon = document.getElementById('wp-icon');
 const wpLabel = document.getElementById('wp-label');
@@ -115,6 +120,7 @@ const hudStrokePill = document.getElementById('hud-stroke-pill');
 const hudStrokes = document.getElementById('hud-strokes');
 const hudVsPill = document.getElementById('hud-vs-pill');
 const vsSidePlayer = document.getElementById('vs-side-player');
+const vsSidePlayerLabel = document.getElementById('vs-side-player-label');
 const vsSidePirate = document.getElementById('vs-side-pirate');
 const vsPlayerHoleEl = document.getElementById('vs-player-hole');
 const vsPlayerTotalEl = document.getElementById('vs-player-total');
@@ -137,6 +143,7 @@ const btnPlay = document.getElementById('btn-play');
 const btnPlayLabel = document.getElementById('btn-play-label');
 const btnPlayIconLead = document.getElementById('btn-play-icon-lead');
 const btnPlayIconTrail = document.getElementById('btn-play-icon-trail');
+const btnLocalVs = document.getElementById('btn-local-vs');
 const btnVsMode = document.getElementById('btn-vs-mode');
 const vsModeBtnTitle = document.getElementById('vs-mode-btn-title');
 const vsModeBtnSub = document.getElementById('vs-mode-btn-sub');
@@ -152,6 +159,7 @@ const completeVsStats = document.getElementById('complete-vs-stats');
 const completeStrokes = document.getElementById('complete-strokes');
 const completePar = document.getElementById('complete-par');
 const completeTotal = document.getElementById('complete-total');
+const completeVsPlayerLabel = document.getElementById('complete-vs-player-label');
 const completeVsYou = document.getElementById('complete-vs-you');
 const completeVsYouTot = document.getElementById('complete-vs-you-tot');
 const completeVsPar = document.getElementById('complete-vs-par');
@@ -459,6 +467,20 @@ pirateBeaconRing.rotation.x = -Math.PI / 2;
 pirateBeaconRing.visible = false;
 scene.add(pirateBeaconRing);
 
+const playerBeaconMat = new THREE.MeshBasicMaterial({
+  color: '#10b981',
+  transparent: true,
+  opacity: 0.78,
+  side: THREE.DoubleSide,
+});
+const playerBeaconRing = new THREE.Mesh(
+  new THREE.RingGeometry(BALL_RADIUS * 1.18, BALL_RADIUS * 1.56, 28),
+  playerBeaconMat
+);
+playerBeaconRing.rotation.x = -Math.PI / 2;
+playerBeaconRing.visible = false;
+scene.add(playerBeaconRing);
+
 const pirateBlobShadow = new THREE.Mesh(
   new THREE.PlaneGeometry(BALL_RADIUS * 3.1, BALL_RADIUS * 3.1),
   new THREE.MeshBasicMaterial({
@@ -517,6 +539,7 @@ scene.add(pirateAimGroup);
 let saveData = loadSave();
 let mode = 'title'; // 'title' | 'playing' | 'holeComplete' | 'roundComplete'
 let gameMode = 'solo'; // 'solo' | 'vs'
+let vsOpponent = 'ai'; // 'ai' | 'local'
 let isVsModalOpen = false;
 let vsTurn = 'player'; // 'player' | 'pirate'
 let vsPhase = 'playerAim'; // 'playerAim' | 'shotInFlight' | 'pirateThink' | 'pirateTelegraph' | 'holeDone'
@@ -532,6 +555,8 @@ let pirateSpecialBalls = {
   wing: 'locked',
   light: 'locked',
 };
+let pirateArmedBall = null;
+let turnBannerTimer = null;
 let pirateOpenedChestsByHole = {};
 let piratePlan = null;
 let piratePhaseTimer = 0;
@@ -664,7 +689,94 @@ function maybeWarnPirateThreat() {
   showToast(msg, 3400, 'danger');
 }
 
+function isLocalVs() {
+  return gameMode === 'vs' && vsOpponent === 'local';
+}
+
+function isHumanTurn() {
+  if (gameMode !== 'vs') return true;
+  if (vsPhase !== 'playerAim') return false;
+  return vsTurn === 'player' || vsOpponent === 'local';
+}
+
+function getActiveHumanPhysics() {
+  return isLocalVs() && vsTurn === 'pirate' ? piratePhysics : physics;
+}
+
+function getActiveSpecialBalls() {
+  return isLocalVs() && vsTurn === 'pirate' ? pirateSpecialBalls : specialBalls;
+}
+
+function getActiveArmedBall() {
+  return isLocalVs() && vsTurn === 'pirate' ? pirateArmedBall : armedBall;
+}
+
+function setActiveArmedBall(val) {
+  if (isLocalVs() && vsTurn === 'pirate') {
+    pirateArmedBall = val;
+  } else {
+    armedBall = val;
+  }
+}
+
+function hideTurnBanner() {
+  clearTimeout(turnBannerTimer);
+  turnBannerTimer = null;
+  vsTurnBanner?.classList.add('hidden');
+}
+
+function showTurnBanner(turn, customSub = null) {
+  if (!vsTurnBanner || gameMode !== 'vs' || mode !== 'playing' || vsPhase === 'holeDone') return;
+  if (isPaused || isVsModalOpen || isInstructionsOpen || isUnlockModalOpen) return;
+  const isP1 = turn === 'player';
+  vsTurnBanner.classList.remove('turn-p1', 'turn-p2', 'hidden');
+  vsTurnBanner.classList.add(isP1 ? 'turn-p1' : 'turn-p2');
+  // Restart pop-in animation cleanly
+  vsTurnBanner.style.animation = 'none';
+  void vsTurnBanner.offsetWidth;
+  vsTurnBanner.style.animation = '';
+
+  if (isLocalVs()) {
+    if (vsTurnBannerTitle) {
+      vsTurnBannerTitle.textContent = isP1 ? "PLAYER 1'S TURN" : "PLAYER 2'S TURN";
+    }
+    if (vsTurnBannerSub) {
+      vsTurnBannerSub.textContent =
+        customSub || (isP1 ? 'EMERALD BALL · PULL BACK TO SHOOT' : 'CRIMSON BALL · PULL BACK TO SHOOT');
+    }
+  } else {
+    if (vsTurnBannerTitle) {
+      vsTurnBannerTitle.textContent = isP1 ? 'YOUR TURN' : `${activeRealm.rivalName.toUpperCase()}'S TURN`;
+    }
+    if (vsTurnBannerSub) {
+      vsTurnBannerSub.textContent =
+        customSub || (isP1 ? 'PULL BACK TO SHOOT' : 'WATCH OUT FOR BROADSIDE SHOTS!');
+    }
+  }
+
+  clearTimeout(turnBannerTimer);
+  turnBannerTimer = setTimeout(() => {
+    vsTurnBanner?.classList.add('hidden');
+  }, isLocalVs() ? 2400 : 1600);
+}
+
+function updateTurnVignette() {
+  if (!turnVignette) return;
+  const show =
+    isLocalVs() &&
+    mode === 'playing' &&
+    vsPhase !== 'holeDone' &&
+    !isPaused &&
+    !isVsModalOpen &&
+    !isInstructionsOpen &&
+    !isUnlockModalOpen;
+  turnVignette.classList.toggle('hidden', !show);
+  turnVignette.classList.toggle('turn-p1', show && vsTurn === 'player');
+  turnVignette.classList.toggle('turn-p2', show && vsTurn === 'pirate');
+}
+
 function updateBottomHint() {
+  bottomHint.classList.remove('turn-p1', 'turn-p2');
   if (mode !== 'playing' || isPaused || isParOrDieOpen || isVsModalOpen || isInstructionsOpen || swipe.isAiming) {
     bottomHint.classList.add('hidden');
     return;
@@ -674,13 +786,28 @@ function updateBottomHint() {
     bottomHint.classList.remove('hidden');
     return;
   }
+  if (isLocalVs()) {
+    if (vsPhase === 'holeDone') {
+      bottomHint.classList.add('hidden');
+      return;
+    }
+    if (vsTurn === 'player') {
+      bottomHint.classList.add('turn-p1');
+      hintText.textContent = "🟢 Player 1's Turn • Pull back to shoot!";
+    } else {
+      bottomHint.classList.add('turn-p2');
+      hintText.textContent = "🔴 Player 2's Turn • Pull back to shoot!";
+    }
+    bottomHint.classList.remove('hidden');
+    return;
+  }
   if (gameMode === 'vs' && vsTurn === 'pirate') {
-    hintText.textContent = `🏴‍☠️ ${PIRATE_NAME} is lining up a shot...`;
+    hintText.textContent = `${activeRealm.rivalIcon} ${activeRealm.rivalName} is lining up a shot...`;
     bottomHint.classList.remove('hidden');
     return;
   }
   if (gameMode === 'vs') {
-    hintText.textContent = 'Your turn • Pull back to shoot or bump the Captain!';
+    hintText.textContent = `Your turn • Pull back to shoot or bump ${activeRealm.rivalShort}!`;
     bottomHint.classList.remove('hidden');
     return;
   }
@@ -846,15 +973,22 @@ function getPirateOpenedChestsForHole(holeId) {
 }
 
 function consumePirateActiveSpecialBalls() {
-  for (const key of ['curve', 'cannon', 'magic', 'wing']) {
+  for (const key of ['curve', 'cannon', 'magic', 'wing', 'light']) {
     if (pirateSpecialBalls[key] === 'active') {
       pirateSpecialBalls[key] = 'used';
+      if (pirateArmedBall === key) {
+        pirateArmedBall = null;
+        if (isLocalVs() && vsTurn === 'pirate') {
+          swipe.ballMode = 'standard';
+        }
+      }
     }
   }
 }
 
 function resetPirateVoyageLoot() {
   pirateSpecialBalls = { curve: 'locked', cannon: 'locked', magic: 'locked', wing: 'locked', light: 'locked' };
+  pirateArmedBall = null;
   pirateOpenedChestsByHole = {};
   uncommittedPirateHoleLoot = { holeId: null, chestIndices: new Set(), prevBallStates: {} };
   pendingPirateShortcut = false;
@@ -986,7 +1120,8 @@ function updateCurveReadout() {
 }
 
 function isSpecialBallAvailable(type) {
-  return specialBalls[type] === 'ready' || specialBalls[type] === 'active';
+  const bag = getActiveSpecialBalls();
+  return bag[type] === 'ready' || bag[type] === 'active';
 }
 
 function consumeActiveSpecialBalls() {
@@ -1003,26 +1138,27 @@ function consumeActiveSpecialBalls() {
 
 function armSpecialBall(type, { silent = false } = {}) {
   if (type !== null && !isSpecialBallAvailable(type)) return;
-  armedBall = type;
+  const activeBalls = getActiveSpecialBalls();
+  setActiveArmedBall(type);
   isInventoryOpen = false;
-  swipe.ballMode = armedBall || 'standard';
+  swipe.ballMode = type || 'standard';
 
-  if (armedBall === 'curve') {
+  if (type === 'curve') {
     if (Math.abs(Number(curveSlider.value)) < 10) {
       curveSlider.value = '60';
     }
     updateCurveReadout();
   }
 
-  if (armedBall === 'light' && specialBalls.light === 'ready') {
+  if (type === 'light' && activeBalls.light === 'ready') {
     // Equipping the Light Ball immediately activates its 60-second glow for this hole
-    specialBalls.light = 'active';
+    activeBalls.light = 'active';
     lightBallTimeRemaining = LIGHT_BALL_DURATION;
     lightBallFadeToastShown = false;
   }
 
   if (!silent) {
-    audio.playBallEquip(armedBall || 'standard');
+    audio.playBallEquip(type || 'standard');
   }
   updateSpecialHud();
   updateBottomHint();
@@ -1037,43 +1173,46 @@ function updateSpecialHud() {
     !isInstructionsOpen &&
     !isUnlockModalOpen &&
     !swipe.isAiming &&
-    !(gameMode === 'vs' && vsTurn === 'pirate');
+    !(gameMode === 'vs' && vsOpponent === 'ai' && vsTurn === 'pirate');
   ballInventory.classList.toggle('hidden', !showInventory);
   if (!showInventory) {
     isInventoryOpen = false;
   }
   ballInventoryDrawer.classList.toggle('hidden', !showInventory || !isInventoryOpen);
 
+  const activeBalls = getActiveSpecialBalls();
+  const curArmed = getActiveArmedBall();
+
   // Count available special balls for badge
-  const readyCount = Object.values(specialBalls).filter((s) => s === 'ready' || s === 'active').length;
+  const readyCount = Object.values(activeBalls).filter((s) => s === 'ready' || s === 'active').length;
   invCountBadge.textContent = String(readyCount);
   invCountBadge.classList.toggle('hidden', readyCount === 0);
 
   // Style the bottom-left inventory toggle button to reflect armed ball
-  btnBallInventory.classList.toggle('armed-curve', armedBall === 'curve');
-  btnBallInventory.classList.toggle('armed-cannon', armedBall === 'cannon');
-  btnBallInventory.classList.toggle('armed-magic', armedBall === 'magic');
-  btnBallInventory.classList.toggle('armed-wing', armedBall === 'wing');
-  btnBallInventory.classList.toggle('armed-light', armedBall === 'light');
+  btnBallInventory.classList.toggle('armed-curve', curArmed === 'curve');
+  btnBallInventory.classList.toggle('armed-cannon', curArmed === 'cannon');
+  btnBallInventory.classList.toggle('armed-magic', curArmed === 'magic');
+  btnBallInventory.classList.toggle('armed-wing', curArmed === 'wing');
+  btnBallInventory.classList.toggle('armed-light', curArmed === 'light');
 
-  const armedSub = armedBall && specialBalls[armedBall] === 'active' ? 'THIS HOLE' : 'ARMED';
-  if (armedBall === 'curve') {
+  const armedSub = curArmed && activeBalls[curArmed] === 'active' ? 'THIS HOLE' : 'ARMED';
+  if (curArmed === 'curve') {
     invToggleOrb.className = 'sp-orb sp-orb-curve';
     invToggleLabel.textContent = 'CURVE';
     invToggleSub.textContent = armedSub;
-  } else if (armedBall === 'cannon') {
+  } else if (curArmed === 'cannon') {
     invToggleOrb.className = 'sp-orb sp-orb-cannon';
     invToggleLabel.textContent = 'CANNON';
     invToggleSub.textContent = armedSub;
-  } else if (armedBall === 'magic') {
+  } else if (curArmed === 'magic') {
     invToggleOrb.className = 'sp-orb sp-orb-magic';
     invToggleLabel.textContent = 'MAGIC';
     invToggleSub.textContent = armedSub;
-  } else if (armedBall === 'wing') {
+  } else if (curArmed === 'wing') {
     invToggleOrb.className = 'sp-orb sp-orb-wing';
     invToggleLabel.textContent = 'WING';
     invToggleSub.textContent = armedSub;
-  } else if (armedBall === 'light') {
+  } else if (curArmed === 'light') {
     invToggleOrb.className = 'sp-orb sp-orb-light';
     invToggleLabel.textContent = 'LIGHT';
     invToggleSub.textContent = armedSub;
@@ -1093,12 +1232,12 @@ function updateSpecialHud() {
   ];
   let unlockedCount = 0;
   for (const { key, btn, badge } of rows) {
-    const st = specialBalls[key];
+    const st = activeBalls[key];
     const isLocked = st === 'locked';
     const isUsed = st === 'used';
     const isActive = st === 'active';
     const isAvailable = st === 'ready' || isActive;
-    const isArmed = armedBall === key && isAvailable;
+    const isArmed = curArmed === key && isAvailable;
 
     btn.classList.toggle('hidden', isLocked);
     if (!isLocked) unlockedCount++;
@@ -1112,7 +1251,7 @@ function updateSpecialHud() {
   invEmptyState.classList.toggle('hidden', unlockedCount > 0);
 
   const showCurveSlider =
-    showInventory && !isInventoryOpen && armedBall === 'curve' && physics.state === 'ready';
+    showInventory && !isInventoryOpen && curArmed === 'curve' && getActiveHumanPhysics().state === 'ready';
   curveDock.classList.toggle('hidden', !showCurveSlider);
 }
 
@@ -1171,12 +1310,14 @@ function closeUnlockModal(equipNow) {
   }
 
   if (mode === 'playing') {
-    swipe.enabled = true;
-    if (equipNow && item && specialBalls[item] === 'ready') {
+    swipe.enabled = isHumanTurn();
+    const activeBalls = getActiveSpecialBalls();
+    if (equipNow && item && activeBalls[item] === 'ready') {
       armSpecialBall(item);
     } else {
       updateSpecialHud();
     }
+    updateTurnVignette();
   }
 }
 
@@ -1528,7 +1669,13 @@ const physics = new GolfPhysics({
   onRecovered(info = {}) {
     ballTrailPts.length = 0;
     if (gameMode === 'vs' && info?.knockedToTee) {
-      showToast(`${activeRealm.rivalIcon} ${getPirateTaunt('pirateKnockedPlayerOOB', null, activeRealmId)}`, 2300, 'danger');
+      showToast(
+        isLocalVs()
+          ? '💥 Player 1 knocked off course — back to tee!'
+          : `${activeRealm.rivalIcon} ${getPirateTaunt('pirateKnockedPlayerOOB', null, activeRealmId)}`,
+        2300,
+        'danger'
+      );
     }
     if (!flushPendingUnlockModal()) {
       updateSpecialHud();
@@ -1602,7 +1749,15 @@ const physics = new GolfPhysics({
           'gold'
         );
       } else if (info?.wasKnocked) {
-        showToast(`${activeRealm.rivalIcon} ${getPirateTaunt('pirateSunkPlayer', null, activeRealmId)}`, 2400, 'info');
+        showToast(
+          isLocalVs()
+            ? '🟢 Player 2 knocked Player 1 into the cup!'
+            : `${activeRealm.rivalIcon} ${getPirateTaunt('pirateSunkPlayer', null, activeRealmId)}`,
+          2400,
+          'info'
+        );
+      } else if (isLocalVs()) {
+        showToast(`🟢 Player 1 sunk it in ${strokesThisHole}!`, 2100, 'info');
       }
       const exitCurve = currentDiorama?.triggerCupChute({ viaShortcut, overPar: false });
       if (exitCurve) {
@@ -1758,7 +1913,13 @@ const piratePhysics = new GolfPhysics({
         uncommittedPirateHoleLoot.prevBallStates[chest.item] = pirateSpecialBalls[chest.item];
       }
       pirateSpecialBalls[chest.item] = 'ready';
-      showToast(`${activeRealm.rivalIcon} ${activeRealm.rivalName} looted a ${chest.item.toUpperCase()} BALL!`, 2000, 'danger');
+      showToast(
+        isLocalVs()
+          ? `🔴 Player 2 found a ${chest.item.toUpperCase()} BALL!`
+          : `${activeRealm.rivalIcon} ${activeRealm.rivalName} looted a ${chest.item.toUpperCase()} BALL!`,
+        2000,
+        'danger'
+      );
     }
   },
   onChestDropped(chestIdx, ch) {
@@ -1869,7 +2030,13 @@ const piratePhysics = new GolfPhysics({
   onRecovered(info = {}) {
     pirateTrailPts.length = 0;
     if (info?.knockedToTee) {
-      showToast(`💥 ${getPirateTaunt('playerKnockedPirateOOB', null, activeRealmId)}`, 2300, 'info');
+      showToast(
+        isLocalVs()
+          ? '💥 Player 2 knocked off course — back to tee!'
+          : `💥 ${getPirateTaunt('playerKnockedPirateOOB', null, activeRealmId)}`,
+        2300,
+        'info'
+      );
     }
     checkVsBothSettled();
   },
@@ -1896,9 +2063,23 @@ const piratePhysics = new GolfPhysics({
     );
     if (viaShortcut) {
       pendingPirateShortcut = true;
-      showToast(`${activeRealm.rivalIcon} ${PIRATE_NAME} took the Captain's Shortcut!`, 2400, 'danger');
+      showToast(
+        isLocalVs()
+          ? '🔴 Player 2 took the Forward Shortcut!'
+          : `${activeRealm.rivalIcon} ${PIRATE_NAME} took the Captain's Shortcut!`,
+        2400,
+        'danger'
+      );
     } else if (info?.wasKnocked) {
-      showToast(`${activeRealm.rivalIcon} ${getPirateTaunt('playerSunkPirate', null, activeRealmId)}`, 2500, 'danger');
+      showToast(
+        isLocalVs()
+          ? '🔴 Player 1 knocked Player 2 into the cup!'
+          : `${activeRealm.rivalIcon} ${getPirateTaunt('playerSunkPirate', null, activeRealmId)}`,
+        2500,
+        'danger'
+      );
+    } else if (isLocalVs()) {
+      showToast(`🔴 Player 2 sunk it in ${vsPirateStrokesThisHole}!`, 2100, 'danger');
     } else if (vsPirateStrokesThisHole < currentCourse.par) {
       showToast(`${activeRealm.rivalIcon} ${getPirateTaunt('pirateBirdie', null, activeRealmId)}`, 2100, 'danger');
     }
@@ -1927,7 +2108,15 @@ function onVsBallCollide({ pos, impactSpeed, cannonBoost, striker }) {
 
   if (!vsBallHitThisShot) {
     vsBallHitThisShot = true;
-    if (striker === 'player') {
+    if (isLocalVs()) {
+      if (striker === 'player') {
+        const prefix = cannonBoost ? '💥 P1 CANNON BROADSIDE! ' : '💥 P1 BROADSIDE! ';
+        showToast(`${prefix}Smashed Player 2's ball!`, 2200, 'info');
+      } else {
+        const prefix = cannonBoost ? '💥 P2 CANNON BROADSIDE! ' : '💥 P2 BROADSIDE! ';
+        showToast(`${prefix}Smashed Player 1's ball!`, 2200, 'danger');
+      }
+    } else if (striker === 'player') {
       const prefix = cannonBoost ? '💥 CANNON BROADSIDE! ' : '💥 BROADSIDE! ';
       showToast(`${prefix}${getPirateTaunt('playerHitPirate', null, activeRealmId)}`, 2200, 'info');
     } else {
@@ -1969,21 +2158,29 @@ function checkVsBothSettled() {
       lost.length > 0
         ? ` · Lost ${lost.map((k) => BALL_DISPLAY_NAMES[k] || k).join(' & ')}`
         : '';
-    showToast(`Stroke Cap (+3)! Capped at ${maxStrokes}${lostMsg}`, 2300, 'danger');
+    const p1Prefix = isLocalVs() ? 'Player 1 ' : '';
+    showToast(`${p1Prefix}Stroke Cap (+3)! Capped at ${maxStrokes}${lostMsg}`, 2300, 'danger');
   }
 
-  // Enforce +3 over par stroke cap for Captain Blackputt / Baron Gearputt
+  // Enforce +3 over par stroke cap for Player 2 / AI Rival
   if (!vsPirateDone && vsPirateStrokesThisHole >= maxStrokes && piratePhysics.state !== 'sunk') {
     vsPirateDone = true;
     piratePhysics.state = 'sunk';
     piratePhysics.isHiddenOnTee = true;
     revertPirateHoleLoot();
-    showToast(`${activeRealm.rivalIcon} ${getPirateTaunt('pirateCap', null, activeRealmId)}`, 2100, 'info');
+    showToast(
+      isLocalVs()
+        ? `Player 2 Stroke Cap (+3)! Capped at ${maxStrokes}`
+        : `${activeRealm.rivalIcon} ${getPirateTaunt('pirateCap', null, activeRealmId)}`,
+      2100,
+      'info'
+    );
   }
 
   // Both finished the hole!
   if (vsPlayerDone && vsPirateDone) {
     vsPhase = 'holeDone';
+    hideTurnBanner();
     swipe.cancelAim();
     swipe.enabled = false;
     pirateAimGroup.visible = false;
@@ -1995,6 +2192,7 @@ function checkVsBothSettled() {
       vsLastHoleWinner = 'pirate';
     }
     updateHud();
+    updateBottomHint();
 
     clearTimeout(vsHoleCompleteTimeout);
     vsHoleCompleteTimeout = setTimeout(() => {
@@ -2013,6 +2211,7 @@ function checkVsBothSettled() {
 
   // Decide next turn: alternate turns after each completed shot (unless one side is already done)
   const shotCompleted = vsPhase === 'shotInFlight';
+  const prevTurn = vsTurn;
   let nextTurn = vsTurn;
   if (vsPlayerDone) {
     nextTurn = 'pirate';
@@ -2024,6 +2223,7 @@ function checkVsBothSettled() {
 
   vsTurn = nextTurn;
   vsBallHitThisShot = false;
+  const turnChanged = shotCompleted && vsTurn !== prevTurn;
 
   if (vsTurn === 'player') {
     if (physics.isHiddenOnTee) {
@@ -2035,6 +2235,22 @@ function checkVsBothSettled() {
     }
     vsPhase = 'playerAim';
     pirateAimGroup.visible = false;
+    swipe.ballMode = armedBall || 'standard';
+    syncVsDioramaToActiveTurn();
+    if (!isPaused && !isVsModalOpen && !isInstructionsOpen && !isUnlockModalOpen && holesModal.classList.contains('hidden')) {
+      swipe.enabled = true;
+    }
+  } else if (isLocalVs()) {
+    if (piratePhysics.isHiddenOnTee) {
+      piratePhysics.isHiddenOnTee = false;
+      const dTee = Math.hypot(physics.pos.x - piratePhysics.pos.x, physics.pos.z - piratePhysics.pos.z);
+      if (!physics.isHiddenOnTee && dTee < BALL_RADIUS * 2.2) {
+        piratePhysics.pos.x += BALL_RADIUS * 2.3;
+      }
+    }
+    vsPhase = 'playerAim';
+    pirateAimGroup.visible = false;
+    swipe.ballMode = pirateArmedBall || 'standard';
     syncVsDioramaToActiveTurn();
     if (!isPaused && !isVsModalOpen && !isInstructionsOpen && !isUnlockModalOpen && holesModal.classList.contains('hidden')) {
       swipe.enabled = true;
@@ -2053,6 +2269,11 @@ function checkVsBothSettled() {
     swipe.cancelAim();
     swipe.enabled = false;
     syncVsDioramaToActiveTurn();
+  }
+
+  if (shotCompleted && (isLocalVs() || turnChanged)) {
+    if (isLocalVs()) audio.playSwitchClick();
+    showTurnBanner(vsTurn);
   }
 
   updateHud();
@@ -2107,6 +2328,7 @@ const swipe = new SwipeController(canvas, camera, scene, {
   onSwingStart() {
     holeIntroPan = null;
     arrivalChuteAnim = null;
+    hideTurnBanner();
     audio.unlock();
     if (isInventoryOpen) {
       isInventoryOpen = false;
@@ -2188,8 +2410,69 @@ const swipe = new SwipeController(canvas, camera, scene, {
   },
   onStrike({ vx, vz, speed, power01, spinY, hopVy, ballType = 'standard' }) {
     if (mode !== 'playing') return;
-    if (gameMode === 'vs' && (vsTurn !== 'player' || vsPhase !== 'playerAim')) return;
+    if (gameMode === 'vs' && !isHumanTurn()) return;
     holeIntroPan = null;
+    hideTurnBanner();
+
+    const isP2Human = isLocalVs() && vsTurn === 'pirate';
+    if (isP2Human) {
+      if (!piratePhysics.strike(vx, vz, spinY, hopVy, vsPirateStrokesThisHole + 1, ballType)) return;
+      vsPirateStrokesThisHole += 1;
+      hasStartedPlaying = true;
+      swipe.showTutorialGhost = false;
+      vsPhase = 'shotInFlight';
+      vsBallHitThisShot = false;
+      swipe.enabled = false;
+
+      if (
+        ballType === 'curve' ||
+        ballType === 'cannon' ||
+        ballType === 'magic' ||
+        ballType === 'wing' ||
+        ballType === 'light'
+      ) {
+        pirateSpecialBalls[ballType] = 'active';
+        isInventoryOpen = false;
+      }
+
+      updateHud();
+      updateSpecialHud();
+      updateBottomHint();
+
+      const hasSpin = Math.abs(spinY) > 0.25;
+      if (ballType === 'cannon') {
+        audio.playCannonStrike(power01);
+        particles.emitCannonSmash(piratePhysics.pos);
+        shakeIntensity = Math.min(0.28, 0.14 + power01 * 0.14);
+        pirateTrailMat.color.set('#ff6b35');
+      } else if (ballType === 'magic') {
+        audio.playStrike(power01, false);
+        audio.playMagicShimmer();
+        particles.emitTreasureOpen(piratePhysics.pos, 'magic');
+        shakeIntensity = Math.min(0.16, power01 * 0.12);
+        pirateTrailMat.color.set('#34d399');
+      } else if (ballType === 'wing') {
+        audio.playStrike(power01, false);
+        audio.playMagicShimmer();
+        particles.emitSpinSparkle(piratePhysics.pos, -1);
+        shakeIntensity = Math.min(0.14, power01 * 0.1);
+        pirateTrailMat.color.set('#7dd3fc');
+      } else {
+        audio.playStrike(power01, hasSpin);
+        particles.emitStrike(piratePhysics.pos, power01, hasSpin);
+        shakeIntensity = Math.min(0.16, power01 * 0.14);
+        pirateTrailMat.color.set(
+          ballType === 'curve'
+            ? spinY < -0.1
+              ? '#4cc9f0'
+              : '#d094ff'
+            : '#fb7185'
+        );
+      }
+      pirateTrailPts.length = 0;
+      return;
+    }
+
     const wasEarlyStrike = physics.state === 'moving';
     if (!physics.strike(vx, vz, spinY, hopVy, strokesThisHole + 1, ballType)) return;
     if (wasEarlyStrike && gameMode === 'solo' && currentCourse.fallingObstacles?.length > 0) {
@@ -2316,20 +2599,29 @@ function updateHud() {
     vsPirateTotalEl.textContent = `TOT ${livePirateTot}`;
     vsSidePlayer.classList.toggle('active-turn', vsTurn === 'player' && vsPhase !== 'holeDone');
     vsSidePirate.classList.toggle('active-turn', vsTurn === 'pirate' && vsPhase !== 'holeDone');
+    hudVsPill.classList.toggle('turn-p1', vsTurn === 'player' && vsPhase !== 'holeDone');
+    hudVsPill.classList.toggle('turn-p2', vsTurn === 'pirate' && vsPhase !== 'holeDone');
     vsTurnTagEl.textContent =
       vsPhase === 'holeDone'
         ? 'HOLE DONE'
+        : isLocalVs()
+        ? vsTurn === 'player'
+          ? 'P1 TURN'
+          : 'P2 TURN'
         : vsTurn === 'player'
         ? 'YOUR TURN'
-        : 'CAPT TURN';
+        : `${activeRealm.rivalShort} TURN`;
     hudTotal.textContent = `${livePlayerTot}-${livePirateTot}`;
+    updateTurnVignette();
   } else {
     hudVsPill.classList.add('hidden');
+    hudVsPill.classList.remove('turn-p1', 'turn-p2');
     hudStrokePill.classList.remove('hidden');
     hudStrokes.textContent = strokesThisHole;
     hudStrokePill.classList.toggle('over-par', strokesThisHole > currentCourse.par);
     const { diff } = computeRunningVsPar();
     hudTotal.textContent = formatVsPar(diff);
+    updateTurnVignette();
   }
 }
 
@@ -2464,6 +2756,37 @@ function applyRealmUI() {
   if (btnResetRound) btnResetRound.textContent = r.resetBtnLabel;
   if (vsUnlockCopy) {
     vsUnlockCopy.innerHTML = `You conquered all 18 holes! Challenge <strong>${r.rivalName}</strong> in a head-to-head duel where you can hit each other's balls.`;
+  }
+  applyVsModeCopy();
+}
+
+function applyVsModeCopy() {
+  const r = activeRealm;
+  if (vsOpponent === 'local') {
+    if (vsModalSkull) vsModalSkull.textContent = '⚔️👥';
+    if (vsModalKicker) vsModalKicker.textContent = '2-PLAYER PASS & PLAY';
+    if (vsModeTitle) vsModeTitle.textContent = '2P LOCAL VS';
+    if (vsModalRuleHit) {
+      vsModalRuleHit.innerHTML =
+        "<strong>Pass &amp; Play on one device!</strong> <strong>Player 1 (Emerald)</strong> and <strong>Player 2 (Crimson)</strong> alternate shots — and you can smash each other's balls off the course back to the tee!";
+    }
+    if (btnVsModeOk) btnVsModeOk.textContent = 'START 2P MATCH';
+    if (vsSidePlayerLabel) vsSidePlayerLabel.textContent = '🟢 P1';
+    if (vsSideRivalLabel) vsSideRivalLabel.textContent = '🔴 P2';
+    if (completeVsPlayerLabel) completeVsPlayerLabel.textContent = '🟢 P1';
+    if (completeVsRivalLabel) completeVsRivalLabel.textContent = '🔴 P2';
+  } else {
+    if (vsModalSkull) vsModalSkull.textContent = `⚔️${r.rivalIcon}`;
+    if (vsModalKicker) vsModalKicker.textContent = `VS MODE · ${r.rivalName.toUpperCase()}`;
+    if (vsModeTitle) vsModeTitle.textContent = r.vsModalTitle;
+    if (vsModalRuleHit) {
+      vsModalRuleHit.innerHTML = `<strong>You can hit the opponent's ball!</strong> Smash ${r.rivalName} off the course to send him back to the tee — and watch out, he'll try the same! Knock him into the cup and it counts for him.`;
+    }
+    if (btnVsModeOk) btnVsModeOk.textContent = r.vsStartLabel;
+    if (vsSidePlayerLabel) vsSidePlayerLabel.textContent = 'YOU';
+    if (vsSideRivalLabel) vsSideRivalLabel.textContent = `${r.rivalIcon} ${r.rivalShort}`;
+    if (completeVsPlayerLabel) completeVsPlayerLabel.textContent = 'YOU';
+    if (completeVsRivalLabel) completeVsRivalLabel.textContent = `${r.rivalIcon} ${r.rivalShort}`;
   }
 }
 
@@ -2654,6 +2977,12 @@ function loadHole(index, instantCam = false, { isReplay = false, fromChute = fal
       physics.isHiddenOnTee = false;
       piratePhysics.isHiddenOnTee = true;
       vsPhase = 'playerAim';
+      swipe.ballMode = armedBall || 'standard';
+    } else if (isLocalVs()) {
+      physics.isHiddenOnTee = true;
+      piratePhysics.isHiddenOnTee = false;
+      vsPhase = 'playerAim';
+      swipe.ballMode = pirateArmedBall || 'standard';
     } else {
       physics.isHiddenOnTee = true;
       piratePhysics.isHiddenOnTee = false;
@@ -2662,7 +2991,12 @@ function loadHole(index, instantCam = false, { isReplay = false, fromChute = fal
       swipe.enabled = false;
     }
     syncVsDioramaToActiveTurn();
+    if (mode === 'playing' && !isVsModalOpen && !isPaused && !isInstructionsOpen && !isUnlockModalOpen) {
+      swipe.enabled = isHumanTurn();
+      showTurnBanner(vsTurn, 'TEE OFF!');
+    }
   } else {
+    playerBeaconRing.visible = false;
     pirateBallMesh.visible = false;
     pirateBeaconRing.visible = false;
     pirateBlobShadow.visible = false;
@@ -2836,9 +3170,11 @@ function closeInstructionsModal() {
 
 function openVsModeModal() {
   isVsModalOpen = true;
+  hideTurnBanner();
   swipe.cancelAim();
   swipe.enabled = false;
   vsModeModal.classList.remove('hidden');
+  updateTurnVignette();
   updateSpecialHud();
   updateBottomHint();
 }
@@ -2853,18 +3189,21 @@ function closeVsModeModal() {
     !isInstructionsOpen &&
     !isUnlockModalOpen &&
     holesModal.classList.contains('hidden') &&
-    vsTurn === 'player' &&
-    vsPhase === 'playerAim'
+    isHumanTurn()
   ) {
     swipe.enabled = true;
   }
+  updateTurnVignette();
   updateSpecialHud();
   updateBottomHint();
+  showTurnBanner(vsTurn, 'TEE OFF!');
 }
 
-function startVsMode(holeIndex = 0, { showVsIntro = true, fromChute = false } = {}) {
+function startVsMode(holeIndex = 0, { showVsIntro = true, fromChute = false, opponent = vsOpponent } = {}) {
   const fromTitle = mode === 'title';
   gameMode = 'vs';
+  vsOpponent = opponent === 'local' ? 'local' : 'ai';
+  applyVsModeCopy();
   if (holeIndex === 0 && showVsIntro) {
     vsPlayerScores = new Array(COURSES.length).fill(null);
     vsPirateScores = new Array(COURSES.length).fill(null);
@@ -2897,17 +3236,18 @@ function startVsMode(holeIndex = 0, { showVsIntro = true, fromChute = false } = 
   isInstructionsOpen = false;
   isPaused = false;
   hud.classList.remove('hidden');
+  btnRestart?.classList.remove('hidden');
 
   mode = 'playing';
   if (fromTitle) {
     trackGameStarted({
-      gameMode: 'vs',
+      gameMode: vsOpponent === 'local' ? 'vs_local' : 'vs',
       holeId: COURSES[safeHoleIndex].id,
       isContinue: false,
     });
   }
   loadHole(safeHoleIndex, false, { fromChute });
-  swipe.enabled = vsTurn === 'player' && vsPhase === 'playerAim';
+  swipe.enabled = isHumanTurn();
 
   if (showVsIntro) {
     openVsModeModal();
@@ -2947,6 +3287,7 @@ function startPlaying(
   isInstructionsOpen = false;
   isPaused = false;
   hud.classList.remove('hidden');
+  btnRestart?.classList.remove('hidden');
 
   mode = 'playing';
   swipe.enabled = true;
@@ -2970,11 +3311,13 @@ function startPlaying(
 function openPauseModal() {
   if (mode !== 'playing' || isPaused || isParOrDieOpen || isVsModalOpen || isInstructionsOpen) return;
   isPaused = true;
+  hideTurnBanner();
   swipe.cancelAim();
   swipe.enabled = false;
   audio.updateRolling(0, 'green');
   audio.setMusicDucked(true);
   pauseModal.classList.remove('hidden');
+  updateTurnVignette();
   updateSpecialHud();
   updateBottomHint();
 }
@@ -2992,10 +3335,11 @@ function closePauseModal() {
     !isUnlockModalOpen &&
     lightningIntroTimer <= 0 &&
     holesModal.classList.contains('hidden') &&
-    !(gameMode === 'vs' && (vsTurn !== 'player' || vsPhase !== 'playerAim'))
+    isHumanTurn()
   ) {
     swipe.enabled = true;
   }
+  updateTurnVignette();
   updateSpecialHud();
   updateBottomHint();
 }
@@ -3011,6 +3355,8 @@ function returnToMainMenu() {
     saveRoundProgress(currentHoleIdx);
   }
   gameMode = 'solo';
+  vsOpponent = 'ai';
+  hideTurnBanner();
   isPaused = false;
   isParOrDieOpen = false;
   isVsModalOpen = false;
@@ -3027,6 +3373,7 @@ function returnToMainMenu() {
   clearTimeout(holeCompleteTimer);
   sinkChuteAnim = null;
   arrivalChuteAnim = null;
+  playerBeaconRing.visible = false;
   pirateBallMesh.visible = false;
   pirateBeaconRing.visible = false;
   pirateBlobShadow.visible = false;
@@ -3040,6 +3387,7 @@ function returnToMainMenu() {
   audio.stopMusic();
   pauseModal.classList.add('hidden');
   hud.classList.add('hidden');
+  btnRestart?.classList.add('hidden');
   holeCompleteScreen.classList.add('hidden');
   holesModal.classList.add('hidden');
   roundCompleteScreen.classList.add('hidden');
@@ -3049,6 +3397,7 @@ function returnToMainMenu() {
   instructionsModal.classList.add('hidden');
   downloadModal.classList.add('hidden');
   slowMoVignette.classList.add('hidden');
+  turnVignette?.classList.add('hidden');
   titleScreen.classList.remove('hidden');
   updateTitleButtons();
   updateSpecialHud();
@@ -3058,6 +3407,8 @@ function returnToMainMenu() {
 
 function showHoleComplete() {
   mode = 'holeComplete';
+  hideTurnBanner();
+  updateTurnVignette();
   swipe.enabled = false;
   audio.setMusicDucked(true);
   updateSpecialHud();
@@ -3078,20 +3429,28 @@ function showHoleComplete() {
     completeVsPirate.textContent = String(vsPirateStrokesThisHole);
     completeVsPirateTot.textContent = `TOT ${pirateTotal}`;
 
-    completeKicker.textContent = `HOLE ${currentCourse.id} · VS ${PIRATE_NAME.toUpperCase()}`;
+    completeKicker.textContent = isLocalVs()
+      ? `HOLE ${currentCourse.id} · 2P LOCAL VS`
+      : `HOLE ${currentCourse.id} · VS ${activeRealm.rivalName.toUpperCase()}`;
     if (strokesThisHole < vsPirateStrokesThisHole) {
-      completeVerdict.textContent = 'YOU WON THE HOLE!';
+      completeVerdict.textContent = isLocalVs() ? 'PLAYER 1 WON THE HOLE!' : 'YOU WON THE HOLE!';
     } else if (vsPirateStrokesThisHole < strokesThisHole) {
-      completeVerdict.textContent = 'CAPTAIN TOOK IT!';
+      completeVerdict.textContent = isLocalVs()
+        ? 'PLAYER 2 WON THE HOLE!'
+        : `${activeRealm.rivalShort} TOOK IT!`;
     } else {
       completeVerdict.textContent = 'HOLE TIED!';
     }
 
     const leadDiff = pirateTotal - playerTotal;
     if (leadDiff > 0) {
-      completeSubcopy.textContent = `You lead the match by ${leadDiff} stroke${leadDiff === 1 ? '' : 's'} (${playerTotal} vs ${pirateTotal}).`;
+      completeSubcopy.textContent = isLocalVs()
+        ? `Player 1 leads by ${leadDiff} stroke${leadDiff === 1 ? '' : 's'} (${playerTotal} vs ${pirateTotal}).`
+        : `You lead the match by ${leadDiff} stroke${leadDiff === 1 ? '' : 's'} (${playerTotal} vs ${pirateTotal}).`;
     } else if (leadDiff < 0) {
-      completeSubcopy.textContent = `${PIRATE_NAME} leads by ${-leadDiff} stroke${-leadDiff === 1 ? '' : 's'} (${playerTotal} vs ${pirateTotal}).`;
+      completeSubcopy.textContent = isLocalVs()
+        ? `Player 2 leads by ${-leadDiff} stroke${-leadDiff === 1 ? '' : 's'} (${playerTotal} vs ${pirateTotal}).`
+        : `${activeRealm.rivalName} leads by ${-leadDiff} stroke${-leadDiff === 1 ? '' : 's'} (${playerTotal} vs ${pirateTotal}).`;
     } else {
       completeSubcopy.textContent = `All square at ${playerTotal} strokes each!`;
     }
@@ -3186,6 +3545,8 @@ function showHoleComplete() {
 
 function showRoundComplete() {
   mode = 'roundComplete';
+  hideTurnBanner();
+  updateTurnVignette();
   swipe.enabled = false;
   holeCompleteScreen.classList.add('hidden');
   updateSpecialHud();
@@ -3196,16 +3557,18 @@ function showRoundComplete() {
     const { playerTotal, pirateTotal } = computeVsTotals();
     const margin = pirateTotal - playerTotal;
     vsUnlockBanner.classList.add('hidden');
-    roundKicker.textContent = `18-HOLE VS DUEL · ${PIRATE_NAME.toUpperCase()}`;
+    roundKicker.textContent = isLocalVs()
+      ? '18-HOLE 2P LOCAL DUEL'
+      : `18-HOLE VS DUEL · ${activeRealm.rivalName.toUpperCase()}`;
     if (margin > 0) {
-      roundTitle.textContent = 'VICTORY!';
+      roundTitle.textContent = isLocalVs() ? 'PLAYER 1 WINS!' : 'VICTORY!';
     } else if (margin < 0) {
-      roundTitle.textContent = 'DEFEATED!';
+      roundTitle.textContent = isLocalVs() ? 'PLAYER 2 WINS!' : 'DEFEATED!';
     } else {
       roundTitle.textContent = 'DEAD HEAT!';
     }
-    roundStat1Label.textContent = 'YOU';
-    roundStat2Label.textContent = 'PIRATE';
+    roundStat1Label.textContent = isLocalVs() ? 'PLAYER 1' : 'YOU';
+    roundStat2Label.textContent = isLocalVs() ? 'PLAYER 2' : activeRealm.rivalShort;
     roundStat3Label.textContent = 'MARGIN';
     roundStrokes.textContent = String(playerTotal);
     roundVsPar.textContent = String(pirateTotal);
@@ -3214,7 +3577,12 @@ function showRoundComplete() {
     roundBreakdown.innerHTML = COURSES.map((c, idx) => {
       const ps = vsPlayerScores[idx];
       const ai = vsPirateScores[idx];
-      const txt = ps === null || ai === null ? '—' : `You ${ps} · Capt ${ai}`;
+      const txt =
+        ps === null || ai === null
+          ? '—'
+          : isLocalVs()
+          ? `P1 ${ps} · P2 ${ai}`
+          : `You ${ps} · ${activeRealm.rivalShort} ${ai}`;
       return `<div class="rb-item"><div>Hole ${c.id}</div><strong>${txt}</strong></div>`;
     }).join('');
 
@@ -3360,6 +3728,11 @@ document.getElementById('btn-title-holes').addEventListener('click', () => {
   openHolesModal();
 });
 
+btnLocalVs?.addEventListener('click', () => {
+  audio.unlock();
+  startVsMode(0, { showVsIntro: true, opponent: 'local' });
+});
+
 btnVsMode?.addEventListener('click', () => {
   audio.unlock();
   if (!isVsUnlocked()) {
@@ -3367,7 +3740,7 @@ btnVsMode?.addEventListener('click', () => {
     showToast('Beat all 18 holes in Par or Die to unlock VS Mode!', 2200, 'danger');
     return;
   }
-  startVsMode(0, { showVsIntro: true });
+  startVsMode(0, { showVsIntro: true, opponent: 'ai' });
 });
 
 btnVsModeOk?.addEventListener('click', () => {
@@ -3378,7 +3751,7 @@ btnVsModeOk?.addEventListener('click', () => {
 
 btnRoundVsMode?.addEventListener('click', () => {
   audio.unlock();
-  startVsMode(0, { showVsIntro: true });
+  startVsMode(0, { showVsIntro: true, opponent: 'ai' });
 });
 
 btnRoundMenu?.addEventListener('click', () => {
@@ -3484,7 +3857,14 @@ document.getElementById('btn-holes').addEventListener('click', () => {
 
 document.getElementById('btn-close-holes').addEventListener('click', () => {
   holesModal.classList.add('hidden');
-  if (mode === 'playing' && !isParOrDieOpen && !isInstructionsOpen && !isUnlockModalOpen && lightningIntroTimer <= 0) {
+  if (
+    mode === 'playing' &&
+    !isParOrDieOpen &&
+    !isInstructionsOpen &&
+    !isUnlockModalOpen &&
+    lightningIntroTimer <= 0 &&
+    isHumanTurn()
+  ) {
     swipe.enabled = true;
   }
 });
@@ -3614,28 +3994,28 @@ btnCloseInventory.addEventListener('click', () => {
 });
 
 btnBallCurve.addEventListener('click', () => {
-  if (physics.state !== 'ready' || !isSpecialBallAvailable('curve')) return;
-  armSpecialBall(armedBall === 'curve' ? null : 'curve');
+  if (getActiveHumanPhysics().state !== 'ready' || !isSpecialBallAvailable('curve')) return;
+  armSpecialBall(getActiveArmedBall() === 'curve' ? null : 'curve');
 });
 
 btnBallCannon.addEventListener('click', () => {
-  if (physics.state !== 'ready' || !isSpecialBallAvailable('cannon')) return;
-  armSpecialBall(armedBall === 'cannon' ? null : 'cannon');
+  if (getActiveHumanPhysics().state !== 'ready' || !isSpecialBallAvailable('cannon')) return;
+  armSpecialBall(getActiveArmedBall() === 'cannon' ? null : 'cannon');
 });
 
 btnBallMagic.addEventListener('click', () => {
-  if (physics.state !== 'ready' || !isSpecialBallAvailable('magic')) return;
-  armSpecialBall(armedBall === 'magic' ? null : 'magic');
+  if (getActiveHumanPhysics().state !== 'ready' || !isSpecialBallAvailable('magic')) return;
+  armSpecialBall(getActiveArmedBall() === 'magic' ? null : 'magic');
 });
 
 btnBallWing.addEventListener('click', () => {
-  if (physics.state !== 'ready' || !isSpecialBallAvailable('wing')) return;
-  armSpecialBall(armedBall === 'wing' ? null : 'wing');
+  if (getActiveHumanPhysics().state !== 'ready' || !isSpecialBallAvailable('wing')) return;
+  armSpecialBall(getActiveArmedBall() === 'wing' ? null : 'wing');
 });
 
 btnBallLight.addEventListener('click', () => {
-  if (physics.state !== 'ready' || !isSpecialBallAvailable('light')) return;
-  armSpecialBall(armedBall === 'light' ? null : 'light');
+  if (getActiveHumanPhysics().state !== 'ready' || !isSpecialBallAvailable('light')) return;
+  armSpecialBall(getActiveArmedBall() === 'light' ? null : 'light');
 });
 
 btnRealmPirate?.addEventListener('click', () => selectRealm('pirate'));
@@ -3681,7 +4061,8 @@ btnUnlockSave.addEventListener('click', () => {
   closeUnlockModal(false);
 });
 
-document.getElementById('btn-restart').addEventListener('click', () => {
+btnRestart?.addEventListener('pointerdown', (e) => e.stopPropagation());
+btnRestart?.addEventListener('click', () => {
   if (mode !== 'playing') return;
   audio.vibrate(8);
   trackHoleRestarted({
@@ -3711,12 +4092,17 @@ document.getElementById('btn-resume').addEventListener('click', () => {
 
 document.getElementById('btn-reset-ball').addEventListener('click', () => {
   if (mode !== 'playing') return;
-  const res = physics.resetBallManually();
+  const activePhys = getActiveHumanPhysics();
+  const res = activePhys.resetBallManually();
   if (res) {
     audio.playMechanismReset();
     particles.emitReset(res.fromPos);
     particles.emitReset(res.toPos);
-    ballTrailPts.length = 0;
+    if (activePhys === piratePhysics) {
+      pirateTrailPts.length = 0;
+    } else {
+      ballTrailPts.length = 0;
+    }
     swipe.cancelAim();
     showToast('Ball Reset');
   }
@@ -3822,8 +4208,8 @@ function animate(now) {
       : physics.update(realDt)
     : 1.0;
 
-  // 1b. VS Mode Pirate AI State Machine (Think -> Aim Telegraph -> Strike)
-  if (gameMode === 'vs' && activePlay && vsTurn === 'pirate') {
+  // 1b. VS Mode Pirate AI State Machine (AI opponent only: Think -> Aim Telegraph -> Strike)
+  if (gameMode === 'vs' && vsOpponent === 'ai' && activePlay && vsTurn === 'pirate') {
     if (vsPhase === 'pirateThink') {
       piratePhaseTimer -= realDt;
       if (piratePhaseTimer <= 0) {
@@ -4074,14 +4460,32 @@ function animate(now) {
     ballTrailLine.visible = false;
   }
 
-  // 2b. Sync Captain Blackputt's 3D Pirate Ball, Beacon Ring, Shadow & Trail (VS Mode)
+  // 2b. Sync Player 1 & Player 2 / Pirate Ball, Beacon Rings, Shadow & Trail (VS Mode)
   if (gameMode === 'vs' && mode !== 'title') {
+    const p1Vis = ballMesh.visible && physics.state !== 'sunk';
+    playerBeaconRing.visible = p1Vis;
+    if (p1Vis) {
+      playerBeaconRing.position.set(
+        physics.pos.x,
+        physics.pos.y - BALL_RADIUS + 0.02,
+        physics.pos.z
+      );
+      const p1Pulse = 0.94 + Math.sin(realTime * 6.5) * 0.1;
+      playerBeaconRing.scale.setScalar(vsTurn === 'player' ? p1Pulse * 1.22 : 0.85);
+      playerBeaconMat.opacity = vsTurn === 'player' ? 0.92 : 0.3;
+    }
+
     const pVis = !piratePhysics.isHiddenOnTee && piratePhysics.state !== 'hazard';
     pirateBallMesh.visible = pVis;
     if (pVis) {
       pirateBallMesh.position.copy(piratePhysics.pos);
       pirateBallMesh.quaternion.copy(piratePhysics.quat);
-      const pType = piratePhysics.state === 'moving' ? piratePhysics.activeBallType : 'standard';
+      const pType =
+        piratePhysics.state === 'moving'
+          ? piratePhysics.activeBallType
+          : isLocalVs()
+          ? pirateArmedBall || 'standard'
+          : 'standard';
       const pMat =
         pType === 'curve'
           ? mats.curveBall
@@ -4091,6 +4495,8 @@ function animate(now) {
           ? mats.magicBall
           : pType === 'wing'
           ? mats.wingBall
+          : pType === 'light'
+          ? mats.lightBall
           : mats.pirateBall;
       if (pirateBallMesh.material !== pMat) pirateBallMesh.material = pMat;
 
@@ -4101,8 +4507,8 @@ function animate(now) {
         piratePhysics.pos.z
       );
       const pulse = 0.94 + Math.sin(realTime * 6.5) * 0.1;
-      pirateBeaconRing.scale.setScalar(vsTurn === 'pirate' ? pulse * 1.15 : 0.92);
-      pirateBeaconMat.opacity = vsTurn === 'pirate' ? 0.85 : 0.42;
+      pirateBeaconRing.scale.setScalar(vsTurn === 'pirate' ? pulse * 1.22 : 0.85);
+      pirateBeaconMat.opacity = vsTurn === 'pirate' ? 0.92 : 0.3;
 
       const pg = queryGround(
         currentCourse,
@@ -4142,6 +4548,7 @@ function animate(now) {
       pirateTrailLine.visible = false;
     }
   } else {
+    playerBeaconRing.visible = false;
     pirateBallMesh.visible = false;
     pirateBeaconRing.visible = false;
     pirateBlobShadow.visible = false;
@@ -4274,13 +4681,14 @@ function animate(now) {
   }
 
   particles.update(realDt * timeScale);
+  const activeAimPhys = getActiveHumanPhysics();
   swipe.update(
     realTime,
-    physics.pos,
-    (gameMode === 'vs' ? physics.state === 'ready' : physics.canAim(swipe.isAiming)) &&
+    activeAimPhys.pos,
+    (gameMode === 'vs' ? activeAimPhys.state === 'ready' : physics.canAim(swipe.isAiming)) &&
       !lightningRestartPending &&
       lightningIntroTimer <= 0 &&
-      !(gameMode === 'vs' && (vsTurn !== 'player' || vsPhase !== 'playerAim')),
+      isHumanTurn(),
     currentCourse.cup
   );
   syncWindCompassToCamera();

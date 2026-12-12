@@ -21,8 +21,9 @@
   <div id="app">
     <canvas id="game-canvas"></canvas>
 
-    <!-- Slow-mo golden vignette & Lightning screen flash -->
+    <!-- Slow-mo golden vignette, Turn Vignette & Lightning screen flash -->
     <div id="slowmo-vignette" class="hidden"></div>
+    <div id="turn-vignette" class="turn-vignette hidden" aria-hidden="true"></div>
     <div id="lightning-flash"></div>
 
     <!-- Top Gameplay HUD -->
@@ -53,7 +54,7 @@
         </div>
         <div id="hud-vs-pill" class="vs-pill hidden" aria-label="VS Mode Scoreboard">
           <div id="vs-side-player" class="vs-side vs-side-player active-turn">
-            <span class="vs-side-label">YOU</span>
+            <span id="vs-side-player-label" class="vs-side-label">YOU</span>
             <span id="vs-player-hole" class="vs-side-strokes">0</span>
             <span id="vs-player-total" class="vs-side-total">TOT 0</span>
           </div>
@@ -70,12 +71,6 @@
       </div>
 
       <div class="hud-right">
-        <button id="btn-restart" class="icon-btn" title="Restart Hole" aria-label="Restart Hole">
-          <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
-            <path d="M3 12a9 9 0 1 0 3-6.7L3 8"/>
-            <path d="M3 3v5h5"/>
-          </svg>
-        </button>
         <button id="btn-sound" class="icon-btn" title="Toggle Sound" aria-label="Toggle Sound">
           <svg id="icon-sound-on" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
             <polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/>
@@ -113,6 +108,15 @@
           </svg>
         </div>
         <span id="wp-wind-mph" class="wp-wind-mph">CALM</span>
+      </div>
+    </div>
+
+    <!-- VS Active Turn Banner (bold handoff banner for Local 2P & VS Mode) -->
+    <div id="vs-turn-banner" class="vs-turn-banner hidden" role="status" aria-live="polite">
+      <span id="vs-turn-banner-dot" class="vs-turn-banner-dot" aria-hidden="true"></span>
+      <div class="vs-turn-banner-text">
+        <div id="vs-turn-banner-title" class="vs-turn-banner-title">PLAYER 1'S TURN</div>
+        <div id="vs-turn-banner-sub" class="vs-turn-banner-sub">EMERALD BALL · PULL BACK TO SHOOT</div>
       </div>
     </div>
 
@@ -209,6 +213,14 @@
         <span id="inv-count-badge" class="inv-count-badge hidden">0</span>
       </button>
     </div>
+
+    <!-- Bottom-Right Restart / Return Hole Button -->
+    <button id="btn-restart" class="icon-btn restart-btn-bottom hidden" type="button" title="Restart Hole" aria-label="Restart Hole">
+      <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+        <path d="M3 12a9 9 0 1 0 3-6.7L3 8"/>
+        <path d="M3 3v5h5"/>
+      </svg>
+    </button>
 
     <!-- Bottom Mode Hint -->
     <div id="bottom-hint" class="bottom-hint hidden">
@@ -425,6 +437,11 @@
               <span class="material-symbols-outlined btn-icon-lead icon-brass" aria-hidden="true">flag</span>
               <span class="btn-label">SELECT HOLE</span>
               <span class="material-symbols-outlined btn-icon-trail icon-brass" aria-hidden="true">chevron_right</span>
+            </button>
+
+            <button id="btn-local-vs" class="local-vs-btn" type="button">
+              <span class="vs-btn-main">👥 2P LOCAL VS</span>
+              <span class="vs-btn-sub">Pass &amp; Play · 18-hole duel</span>
             </button>
 
             <button id="btn-vs-mode" class="vs-mode-btn locked" type="button">
@@ -677,7 +694,7 @@
           </div>
           <div id="complete-vs-stats" class="stat-row vs-complete-row hidden">
             <div class="stat-box vs-stat-you">
-              <span class="stat-label">YOU</span>
+              <span id="complete-vs-player-label" class="stat-label">YOU</span>
               <span id="complete-vs-you" class="stat-num">3</span>
               <span id="complete-vs-you-tot" class="vs-stat-sub">TOT 3</span>
             </div>

@@ -617,6 +617,139 @@ textarea {
   box-shadow: var(--shadow);
   pointer-events: none;
   z-index: 18;
+  transition: background-color 180ms ease, border-color 180ms ease, color 180ms ease;
+}
+
+.bottom-hint.turn-p1 {
+  background: rgba(0, 69, 52, 0.94);
+  border-color: #34d399;
+  color: #ffffff;
+  font-weight: 700;
+  box-shadow: 0 8px 24px rgba(0, 69, 52, 0.42);
+}
+
+.bottom-hint.turn-p2 {
+  background: rgba(153, 27, 27, 0.94);
+  border-color: #fca5a5;
+  color: #ffffff;
+  font-weight: 700;
+  box-shadow: 0 8px 24px rgba(153, 27, 27, 0.42);
+}
+
+/* Subtle Active-Turn Screen Edge Vignette (Local 2P VS) */
+.turn-vignette {
+  position: fixed;
+  inset: 0;
+  pointer-events: none;
+  z-index: 5;
+  transition: box-shadow 260ms ease, opacity 260ms ease;
+}
+
+.turn-vignette.turn-p1 {
+  box-shadow: inset 0 0 0 4px rgba(16, 185, 129, 0.55), inset 0 0 42px rgba(0, 69, 52, 0.24);
+}
+
+.turn-vignette.turn-p2 {
+  box-shadow: inset 0 0 0 4px rgba(239, 68, 68, 0.6), inset 0 0 42px rgba(153, 27, 27, 0.26);
+}
+
+/* Bold Animated Active-Turn Handoff Banner */
+.vs-turn-banner {
+  position: fixed;
+  top: max(106px, calc(env(safe-area-inset-top) + 94px));
+  left: 50%;
+  transform: translateX(-50%);
+  display: inline-flex;
+  align-items: center;
+  gap: 11px;
+  padding: 10px 18px 10px 14px;
+  border-radius: 18px;
+  border: 2px solid rgba(255, 255, 255, 0.45);
+  backdrop-filter: blur(14px);
+  -webkit-backdrop-filter: blur(14px);
+  color: #ffffff;
+  pointer-events: none;
+  z-index: 28;
+  max-width: min(92vw, 360px);
+  box-shadow: 0 14px 34px rgba(12, 21, 19, 0.42);
+  animation: turnBannerPop 0.28s cubic-bezier(0.22, 1.25, 0.36, 1);
+}
+
+.vs-turn-banner.turn-p1 {
+  background: linear-gradient(135deg, rgba(0, 69, 52, 0.96), rgba(4, 120, 87, 0.94));
+  border-color: #6ee7b7;
+  box-shadow: 0 14px 34px rgba(0, 69, 52, 0.45), 0 0 0 3px rgba(52, 211, 153, 0.24);
+}
+
+.vs-turn-banner.turn-p2 {
+  background: linear-gradient(135deg, rgba(127, 29, 29, 0.96), rgba(185, 28, 28, 0.94));
+  border-color: #fca5a5;
+  box-shadow: 0 14px 34px rgba(127, 29, 29, 0.48), 0 0 0 3px rgba(248, 113, 113, 0.28);
+}
+
+.vs-turn-banner-dot {
+  width: 14px;
+  height: 14px;
+  border-radius: 50%;
+  flex-shrink: 0;
+  border: 2px solid #ffffff;
+  animation: turnDotPulse 1s ease-in-out infinite alternate;
+}
+
+.vs-turn-banner.turn-p1 .vs-turn-banner-dot {
+  background: #34d399;
+  box-shadow: 0 0 12px #34d399;
+}
+
+.vs-turn-banner.turn-p2 .vs-turn-banner-dot {
+  background: #f87171;
+  box-shadow: 0 0 12px #f87171;
+}
+
+.vs-turn-banner-text {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  line-height: 1.15;
+}
+
+.vs-turn-banner-title {
+  font-size: 16px;
+  font-weight: 900;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  white-space: nowrap;
+}
+
+.vs-turn-banner-sub {
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  opacity: 0.9;
+  margin-top: 2px;
+  white-space: nowrap;
+}
+
+@keyframes turnBannerPop {
+  from {
+    opacity: 0;
+    transform: translate(-50%, -10px) scale(0.88);
+  }
+  to {
+    opacity: 1;
+    transform: translate(-50%, 0) scale(1);
+  }
+}
+
+@keyframes turnDotPulse {
+  from {
+    transform: scale(0.9);
+    opacity: 0.85;
+  }
+  to {
+    transform: scale(1.18);
+    opacity: 1;
+  }
 }
 
 /* ============================================================
@@ -1483,6 +1616,14 @@ textarea {
   pointer-events: none;
 }
 
+.restart-btn-bottom {
+  position: fixed;
+  bottom: max(76px, calc(env(safe-area-inset-bottom) + 68px));
+  right: max(12px, env(safe-area-inset-right));
+  z-index: 20;
+  pointer-events: auto;
+}
+
 .inv-toggle-btn {
   position: relative;
   display: inline-flex;
@@ -2094,6 +2235,32 @@ textarea {
 /* ============================================================
    VS MODE — TITLE BUTTON, HUD SCOREBOARD, MODALS & UNLOCK BANNER
    ============================================================ */
+.local-vs-btn {
+  width: 100%;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 2px;
+  padding: 10px 16px;
+  border-radius: 16px;
+  border: 1.5px solid var(--teal-container);
+  background: linear-gradient(135deg, var(--teal), var(--emerald-container));
+  color: var(--parchment);
+  font-family: var(--font);
+  cursor: pointer;
+  box-shadow: 0 6px 16px rgba(0, 67, 81, 0.24);
+  transition: transform 120ms ease-out, filter 120ms ease-out;
+}
+
+.local-vs-btn:hover {
+  filter: brightness(1.08);
+}
+
+.local-vs-btn:active {
+  transform: scale(0.98);
+}
+
 .vs-mode-btn {
   width: 100%;
   display: flex;
@@ -2148,10 +2315,21 @@ textarea {
   padding: 5px 10px;
   border-radius: 16px;
   background: var(--parchment-hud);
-  border: 1.5px solid var(--brass);
+  border: 2px solid var(--brass);
   backdrop-filter: blur(12px);
   -webkit-backdrop-filter: blur(12px);
   box-shadow: var(--shadow);
+  transition: border-color 200ms ease, box-shadow 200ms ease;
+}
+
+.vs-pill.turn-p1 {
+  border-color: var(--emerald);
+  box-shadow: 0 0 0 2px rgba(16, 185, 129, 0.25), var(--shadow);
+}
+
+.vs-pill.turn-p2 {
+  border-color: var(--error);
+  box-shadow: 0 0 0 2px rgba(239, 68, 68, 0.25), var(--shadow);
 }
 
 .vs-side {
@@ -2162,17 +2340,43 @@ textarea {
   padding: 3px 7px;
   border-radius: 11px;
   border: 1.5px solid transparent;
-  transition: border-color 0.2s ease, background 0.2s ease;
+  opacity: 0.56;
+  transition: border-color 0.2s ease, background 0.2s ease, opacity 0.2s ease, transform 0.2s ease;
+}
+
+.vs-side.active-turn {
+  opacity: 1;
+  transform: scale(1.04);
 }
 
 .vs-side-player.active-turn {
   border-color: var(--emerald);
-  background: var(--surface-container);
+  background: var(--emerald);
+  color: #ffffff;
+}
+
+.vs-side-player.active-turn .vs-side-label,
+.vs-side-player.active-turn .vs-side-strokes {
+  color: #ffffff;
+}
+
+.vs-side-player.active-turn .vs-side-total {
+  color: var(--emerald-soft);
 }
 
 .vs-side-pirate.active-turn {
   border-color: var(--error);
-  background: var(--error-container);
+  background: var(--error);
+  color: #ffffff;
+}
+
+.vs-side-pirate.active-turn .vs-side-label,
+.vs-side-pirate.active-turn .vs-side-strokes {
+  color: #ffffff;
+}
+
+.vs-side-pirate.active-turn .vs-side-total {
+  color: #fecaca;
 }
 
 .vs-side-label {
@@ -2214,6 +2418,10 @@ textarea {
   letter-spacing: 0.08em;
   color: var(--emerald);
   white-space: nowrap;
+}
+
+.vs-pill.turn-p2 .vs-turn-tag {
+  color: var(--error);
 }
 
 /* VS Intro Modal */
