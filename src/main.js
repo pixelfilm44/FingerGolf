@@ -1521,6 +1521,9 @@ const physics = new GolfPhysics({
     if (!flushPendingUnlockModal()) {
       updateSpecialHud();
     }
+    if (gameMode === 'vs') {
+      checkVsBothSettled();
+    }
   },
   onRecovered(info = {}) {
     ballTrailPts.length = 0;
@@ -2008,23 +2011,15 @@ function checkVsBothSettled() {
     return;
   }
 
-  // Decide next turn: whoever is furthest from the cup shoots next!
-  let nextTurn = 'player';
+  // Decide next turn: alternate turns after each completed shot (unless one side is already done)
+  const shotCompleted = vsPhase === 'shotInFlight';
+  let nextTurn = vsTurn;
   if (vsPlayerDone) {
     nextTurn = 'pirate';
   } else if (vsPirateDone) {
     nextTurn = 'player';
-  } else {
-    const cup = currentCourse.cup;
-    const playerDist = Math.hypot(cup.x - physics.pos.x, cup.z - physics.pos.z);
-    const pirateDist = Math.hypot(cup.x - piratePhysics.pos.x, cup.z - piratePhysics.pos.z);
-    if (pirateDist > playerDist + 0.05) {
-      nextTurn = 'pirate';
-    } else if (playerDist > pirateDist + 0.05) {
-      nextTurn = 'player';
-    } else {
-      nextTurn = vsTurn === 'player' ? 'pirate' : 'player';
-    }
+  } else if (shotCompleted) {
+    nextTurn = vsTurn === 'player' ? 'pirate' : 'player';
   }
 
   vsTurn = nextTurn;

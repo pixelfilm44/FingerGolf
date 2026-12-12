@@ -1108,7 +1108,7 @@ export const STEAMPUNK_COURSES = [
     id: 18,
     theme: 'steampunk',
     name: 'The Finial Chronometer',
-    par: 10,
+    par: 14,
     grandClock: true,
     cupSealed: true,
     grandfatherClock: {
