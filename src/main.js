@@ -619,6 +619,8 @@ const LIGHTNING_INTRO_RETURN_TIME = 1.15;
 const LIGHT_BALL_DURATION = 60.0;
 let lightBallTimeRemaining = 0;
 let lightBallFadeToastShown = false;
+let pirateLightBallTimeRemaining = 0;
+let pirateLightBallFadeToastShown = false;
 let hasShownCannonSwitchWallMsg = false;
 let lightningRestartPending = false;
 let lightningRestartTimer = null;
@@ -991,6 +993,8 @@ function resetPirateVoyageLoot() {
   pirateArmedBall = null;
   pirateOpenedChestsByHole = {};
   uncommittedPirateHoleLoot = { holeId: null, chestIndices: new Set(), prevBallStates: {} };
+  pirateLightBallTimeRemaining = 0;
+  pirateLightBallFadeToastShown = false;
   pendingPirateShortcut = false;
 }
 
@@ -1023,7 +1027,9 @@ function revertCurrentHoleLoot() {
   if (specialBalls.light !== 'active') {
     lightBallTimeRemaining = 0;
     lightBallFadeToastShown = false;
-    currentDiorama?.setLightBallActive(0);
+    if (!(isLocalVs() && vsTurn === 'pirate')) {
+      currentDiorama?.setLightBallActive(0);
+    }
   }
   if (pendingUnlockModal && !isSpecialBallAvailable(pendingUnlockModal)) {
     pendingUnlockModal = null;
@@ -1053,7 +1059,25 @@ function revertPirateHoleLoot() {
   for (const [item, prevStatus] of Object.entries(uncommittedPirateHoleLoot.prevBallStates)) {
     pirateSpecialBalls[item] = prevStatus;
   }
+  if (
+    pirateArmedBall &&
+    pirateSpecialBalls[pirateArmedBall] !== 'ready' &&
+    pirateSpecialBalls[pirateArmedBall] !== 'active'
+  ) {
+    pirateArmedBall = null;
+    if (isLocalVs() && vsTurn === 'pirate') {
+      swipe.ballMode = 'standard';
+    }
+  }
+  if (pirateSpecialBalls.light !== 'active') {
+    pirateLightBallTimeRemaining = 0;
+    pirateLightBallFadeToastShown = false;
+    if (isLocalVs() && vsTurn === 'pirate') {
+      currentDiorama?.setLightBallActive(0);
+    }
+  }
   uncommittedPirateHoleLoot = { holeId: null, chestIndices: new Set(), prevBallStates: {} };
+  if (isLocalVs()) updateSpecialHud();
 }
 
 function isAllHolesBeaten() {
@@ -1153,8 +1177,13 @@ function armSpecialBall(type, { silent = false } = {}) {
   if (type === 'light' && activeBalls.light === 'ready') {
     // Equipping the Light Ball immediately activates its 60-second glow for this hole
     activeBalls.light = 'active';
-    lightBallTimeRemaining = LIGHT_BALL_DURATION;
-    lightBallFadeToastShown = false;
+    if (isLocalVs() && vsTurn === 'pirate') {
+      pirateLightBallTimeRemaining = LIGHT_BALL_DURATION;
+      pirateLightBallFadeToastShown = false;
+    } else {
+      lightBallTimeRemaining = LIGHT_BALL_DURATION;
+      lightBallFadeToastShown = false;
+    }
   }
 
   if (!silent) {
@@ -1590,11 +1619,13 @@ const physics = new GolfPhysics({
     }
   },
   onHiddenWallHit(wallIdx, pos) {
-    currentDiorama?.flashHiddenWall(wallIdx);
-    particles.emitPuzzleBurst(pos, '#fde047');
-    if (physics.activeBallType !== 'light' && armedBall !== 'light') {
-      showToast('✨ Invisible Wall! Equip the Light Ball to expose it!', 2200, 'info');
+    if (gameMode !== 'vs' || vsTurn === 'player') {
+      currentDiorama?.flashHiddenWall(wallIdx);
+      if (physics.activeBallType !== 'light' && armedBall !== 'light') {
+        showToast('✨ Invisible Wall! Equip the Light Ball to expose it!', 2200, 'info');
+      }
     }
+    particles.emitPuzzleBurst(pos, '#fde047');
   },
   onSteamVentHit(ventIdx, pos) {
     audio.playWindShift();
@@ -1920,7 +1951,17 @@ const piratePhysics = new GolfPhysics({
         2000,
         'danger'
       );
+    } else if (chest.item === 'light' && pirateSpecialBalls.light === 'active') {
+      if (!('light' in uncommittedPirateHoleLoot.prevBallStates)) {
+        uncommittedPirateHoleLoot.prevBallStates.light = 'used';
+      }
+      pirateLightBallTimeRemaining = LIGHT_BALL_DURATION;
+      pirateLightBallFadeToastShown = false;
+      if (isLocalVs()) {
+        showToast('🔦 Player 2 Light Ball recharged for 60s!', 2200, 'gold');
+      }
     }
+    if (isLocalVs()) updateSpecialHud();
   },
   onChestDropped(chestIdx, ch) {
     if (vsTurn === 'pirate') currentDiorama?.dropChest(chestIdx);
@@ -2003,11 +2044,24 @@ const piratePhysics = new GolfPhysics({
     if (vsTurn === 'pirate') {
       if (kind === 'bumper') currentDiorama?.smashBumper(index);
       else if (kind === 'falling') currentDiorama?.smashFallingObstacle(index);
+      else if (kind === 'wall') currentDiorama?.smashHiddenWall(index);
       else currentDiorama?.smashMover(index);
     }
     audio.playCannonSmash();
     particles.emitCannonSmash(pos);
     shakeIntensity = Math.max(shakeIntensity, 0.24);
+  },
+  onHiddenWallHit(wallIdx, pos) {
+    if (vsTurn === 'pirate') currentDiorama?.flashHiddenWall(wallIdx);
+    particles.emitPuzzleBurst(pos, '#fde047');
+    if (
+      isLocalVs() &&
+      vsTurn === 'pirate' &&
+      piratePhysics.activeBallType !== 'light' &&
+      pirateArmedBall !== 'light'
+    ) {
+      showToast('✨ Invisible Wall! Equip the Light Ball to expose it!', 2200, 'info');
+    }
   },
   onGroundBounce(strength01, surfType, pos) {
     if (surfType === 'sand') particles.emitSand(pos);
@@ -2927,6 +2981,8 @@ function loadHole(index, instantCam = false, { isReplay = false, fromChute = fal
   deferHoleCompleteForUnlock = false;
   lightBallTimeRemaining = 0;
   lightBallFadeToastShown = false;
+  pirateLightBallTimeRemaining = 0;
+  pirateLightBallFadeToastShown = false;
   lightningRestartPending = false;
   lightningIntroTimer = 0;
   lightningIntroReturning = false;
@@ -3366,6 +3422,8 @@ function returnToMainMenu() {
   deferHoleCompleteForUnlock = false;
   lightBallTimeRemaining = 0;
   lightBallFadeToastShown = false;
+  pirateLightBallTimeRemaining = 0;
+  pirateLightBallFadeToastShown = false;
   lightningRestartPending = false;
   lightningIntroTimer = 0;
   clearTimeout(lightningRestartTimer);
@@ -4269,50 +4327,100 @@ function animate(now) {
     ballMesh.material = targetMat;
   }
 
-  // Course-wide invisible wall illumination whenever the Light Ball is equipped (fades out after 60s and deactivates!)
-  const isLightEquipped = visualBallType === 'light';
+  // Course-wide invisible wall illumination whenever the active player has the Light Ball equipped (fades out after 60s and deactivates!)
+  const isVsP2Turn = gameMode === 'vs' && vsTurn === 'pirate';
+  const p2VisualBallType =
+    piratePhysics.state === 'moving'
+      ? piratePhysics.activeBallType
+      : isLocalVs()
+      ? pirateArmedBall || 'standard'
+      : 'standard';
+  const p2BallVisible =
+    mode !== 'title' && !piratePhysics.isHiddenOnTee && piratePhysics.state !== 'hazard';
+
+  const activeLightPhys = isVsP2Turn && isLocalVs() ? piratePhysics : physics;
+  const activeLightBallVisible =
+    isVsP2Turn ? (isLocalVs() ? p2BallVisible : false) : ballMesh.visible;
+  const activeLightVisualType =
+    isVsP2Turn ? (isLocalVs() ? p2VisualBallType : 'standard') : visualBallType;
+  const isLightEquipped = activeLightVisualType === 'light';
+
   let lightStrength = 0;
-  if (isLightEquipped && specialBalls.light === 'active') {
-    if (mode === 'playing' && !isPaused && !isUnlockModalOpen && lightBallTimeRemaining > 0) {
-      lightBallTimeRemaining = Math.max(0, lightBallTimeRemaining - realDt);
-      if (lightBallTimeRemaining === 0) {
-        // Light Ball has faded — deactivate it completely from the scene!
-        specialBalls.light = 'used';
-        if (armedBall === 'light') {
-          armedBall = null;
-          swipe.ballMode = 'standard';
+  if (isLightEquipped) {
+    const bag = isVsP2Turn ? pirateSpecialBalls : specialBalls;
+    if (bag.light === 'active') {
+      let timeRem = isVsP2Turn ? pirateLightBallTimeRemaining : lightBallTimeRemaining;
+      if (
+        mode === 'playing' &&
+        !isPaused &&
+        !isUnlockModalOpen &&
+        !(gameMode === 'vs' && vsPhase === 'holeDone') &&
+        timeRem > 0
+      ) {
+        timeRem = Math.max(0, timeRem - realDt);
+        if (isVsP2Turn) pirateLightBallTimeRemaining = timeRem;
+        else lightBallTimeRemaining = timeRem;
+
+        if (timeRem === 0) {
+          // Light Ball has faded — deactivate it completely from the scene!
+          bag.light = 'used';
+          if (isVsP2Turn) {
+            if (pirateArmedBall === 'light') {
+              pirateArmedBall = null;
+              swipe.ballMode = 'standard';
+            }
+            if (piratePhysics.activeBallType === 'light') {
+              piratePhysics.activeBallType = 'standard';
+            }
+            if (!pirateLightBallFadeToastShown) {
+              pirateLightBallFadeToastShown = true;
+              showToast('🔦 Player 2 Light Ball faded — remember where the walls are!', 2800, 'info');
+            }
+          } else {
+            if (armedBall === 'light') {
+              armedBall = null;
+              swipe.ballMode = 'standard';
+            }
+            if (physics.activeBallType === 'light') {
+              physics.activeBallType = 'standard';
+            }
+            if (!lightBallFadeToastShown) {
+              lightBallFadeToastShown = true;
+              showToast(
+                isLocalVs()
+                  ? '🔦 Player 1 Light Ball faded — remember where the walls are!'
+                  : '🔦 Light Ball faded — remember where the walls are!',
+                2800,
+                'info'
+              );
+            }
+          }
+          updateSpecialHud();
+          updateBottomHint();
         }
-        if (physics.activeBallType === 'light') {
-          physics.activeBallType = 'standard';
-        }
-        if (!lightBallFadeToastShown) {
-          lightBallFadeToastShown = true;
-          showToast('🔦 Light Ball faded — remember where the walls are!', 2800, 'info');
-        }
-        updateSpecialHud();
-        updateBottomHint();
       }
+      if (bag.light === 'active') {
+        if (timeRem > 10) {
+          lightStrength = 1.0;
+        } else if (timeRem > 0) {
+          const fade = timeRem / 10;
+          const flicker = 0.78 + 0.22 * Math.sin(realTime * 18);
+          lightStrength = fade * flicker;
+        }
+        const curArmedLight = (isVsP2Turn ? pirateArmedBall : armedBall) === 'light';
+        if (curArmedLight && mode === 'playing') {
+          invToggleSub.textContent = `${Math.ceil(timeRem)}s`;
+        }
+      }
+    } else {
+      lightStrength = 1.0;
     }
-    if (specialBalls.light === 'active') {
-      if (lightBallTimeRemaining > 10) {
-        lightStrength = 1.0;
-      } else if (lightBallTimeRemaining > 0) {
-        const fade = lightBallTimeRemaining / 10;
-        const flicker = 0.78 + 0.22 * Math.sin(realTime * 18);
-        lightStrength = fade * flicker;
-      }
-      if (armedBall === 'light' && mode === 'playing') {
-        invToggleSub.textContent = `${Math.ceil(lightBallTimeRemaining)}s`;
-      }
-    }
-  } else if (isLightEquipped) {
-    lightStrength = 1.0;
   }
 
   currentDiorama?.setLightBallActive(lightStrength);
-  lightBallAuraGroup.visible = ballMesh.visible && isLightEquipped && lightStrength > 0.02;
+  lightBallAuraGroup.visible = activeLightBallVisible && isLightEquipped && lightStrength > 0.02;
   if (lightBallAuraGroup.visible) {
-    lightBallAuraGroup.position.copy(physics.pos);
+    lightBallAuraGroup.position.copy(activeLightPhys.pos);
     const pulse = (0.92 + Math.sin(realTime * 5.2) * 0.1) * (0.4 + 0.6 * lightStrength);
     lightBallHalo.scale.setScalar(pulse);
     lightBallRing.rotation.z = realTime * 2.2;
