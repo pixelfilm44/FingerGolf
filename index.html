@@ -15,8 +15,8 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=TikTok+Sans:opsz,wght@12..36,300..900&display=swap" rel="stylesheet" />
   <link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:opsz,wght,FILL,GRAD@20..48,400..600,0..1,0&display=block" rel="stylesheet" />
-  <script type="module" crossorigin src="./assets/index-CK2O5ren.js"></script>
-  <link rel="stylesheet" crossorigin href="./assets/index-DA7H83St.css">
+  <script type="module" crossorigin src="./assets/index-BbqxeaaE.js"></script>
+  <link rel="stylesheet" crossorigin href="./assets/index-CMVMgbl1.css">
 </head>
 <body>
   <div id="app">
@@ -420,7 +420,38 @@
               <span class="vs-btn-sub">Pass &amp; Play · 18-hole duel</span>
             </button>
 
-            <button id="btn-other-options" class="title-text-link" type="button">Other Options</button>
+            <button id="btn-other-options" class="title-text-link" type="button" aria-expanded="false" aria-controls="other-options-drawer">
+              <span>Other Options</span>
+              <span class="material-symbols-outlined title-link-chevron" aria-hidden="true">expand_more</span>
+            </button>
+
+            <div id="other-options-drawer" class="other-options-drawer" aria-hidden="true">
+              <div class="other-options-drawer-inner">
+                <div class="other-options-list">
+                  <button id="btn-new-round" class="secondary-btn nav-action-btn" type="button">
+                    <span id="btn-new-round-icon-lead" class="material-symbols-outlined btn-icon-lead icon-emerald" aria-hidden="true">sailing</span>
+                    <span class="btn-label">START NEW ROUND</span>
+                    <span class="material-symbols-outlined btn-icon-trail icon-brass" aria-hidden="true">chevron_right</span>
+                  </button>
+
+                  <button id="btn-title-holes" class="secondary-btn nav-action-btn" type="button">
+                    <span class="material-symbols-outlined btn-icon-lead icon-brass" aria-hidden="true">flag</span>
+                    <span class="btn-label">SELECT HOLE</span>
+                    <span class="material-symbols-outlined btn-icon-trail icon-brass" aria-hidden="true">chevron_right</span>
+                  </button>
+
+                  <button id="btn-vs-mode" class="vs-mode-btn locked" type="button">
+                    <span id="vs-mode-btn-title" class="vs-btn-main">🔒 VS CAPT. BLACKPUTT</span>
+                    <span id="vs-mode-btn-sub" class="vs-btn-sub">Beat all 18 holes to unlock</span>
+                  </button>
+
+                  <button id="btn-download-app" class="download-app-btn" type="button">
+                    <span class="material-symbols-outlined download-btn-icon" aria-hidden="true">download</span>
+                    <span>DOWNLOAD APP</span>
+                  </button>
+                </div>
+              </div>
+            </div>
           </nav>
 
           <div id="best-score-banner" class="best-banner hidden">
@@ -435,54 +466,6 @@
           <div class="roller-bar"><div class="roller-highlight"></div></div>
           <span class="roller-spindle"></span>
           <span class="roller-cap roller-cap-right"></span>
-        </div>
-      </div>
-    </section>
-
-    <!-- Other Options Modal -->
-    <section id="other-options-modal" class="overlay-screen hidden" role="dialog" aria-modal="true" aria-labelledby="other-options-title">
-      <div class="scroll-shell">
-        <div class="scroll-roller scroll-roller-top" aria-hidden="true">
-          <span class="roller-cap"></span>
-          <div class="roller-bar"><div class="roller-highlight"></div></div>
-          <span class="roller-cap"></span>
-        </div>
-        <div class="modal-card">
-          <div class="modal-header">
-            <div>
-              <div id="other-options-kicker" class="modal-kicker">PIRATE GALLEON</div>
-              <h2 id="other-options-title" class="modal-title">Other Options</h2>
-            </div>
-            <button id="btn-close-other-options" class="icon-btn modal-close-btn" type="button" aria-label="Close">✕</button>
-          </div>
-          <div class="modal-actions">
-            <button id="btn-new-round" class="secondary-btn nav-action-btn" type="button">
-              <span id="btn-new-round-icon-lead" class="material-symbols-outlined btn-icon-lead icon-emerald" aria-hidden="true">sailing</span>
-              <span class="btn-label">START NEW ROUND</span>
-              <span class="material-symbols-outlined btn-icon-trail icon-brass" aria-hidden="true">chevron_right</span>
-            </button>
-
-            <button id="btn-title-holes" class="secondary-btn nav-action-btn" type="button">
-              <span class="material-symbols-outlined btn-icon-lead icon-brass" aria-hidden="true">flag</span>
-              <span class="btn-label">SELECT HOLE</span>
-              <span class="material-symbols-outlined btn-icon-trail icon-brass" aria-hidden="true">chevron_right</span>
-            </button>
-
-            <button id="btn-vs-mode" class="vs-mode-btn locked" type="button">
-              <span id="vs-mode-btn-title" class="vs-btn-main">🔒 VS CAPT. BLACKPUTT</span>
-              <span id="vs-mode-btn-sub" class="vs-btn-sub">Beat all 18 holes to unlock</span>
-            </button>
-
-            <button id="btn-download-app" class="download-app-btn" type="button">
-              <span class="material-symbols-outlined download-btn-icon" aria-hidden="true">download</span>
-              <span>DOWNLOAD APP</span>
-            </button>
-          </div>
-        </div>
-        <div class="scroll-roller scroll-roller-bottom" aria-hidden="true">
-          <span class="roller-cap"></span>
-          <div class="roller-bar"><div class="roller-highlight"></div></div>
-          <span class="roller-cap"></span>
         </div>
       </div>
     </section>
