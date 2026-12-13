@@ -4008,12 +4008,9 @@ btnShareHole?.addEventListener('click', async () => {
   const isMobile = platform === 'ios' || platform === 'android';
   if (!isMobile) return;
 
-  const shareText = `Try to beat my ${strokesThisHole} on Hole ${currentCourse.id} (${currentCourse.name}) in Golf Realms! ⛳`;
   if (navigator.share) {
     try {
       await navigator.share({
-        title: 'Golf Realms',
-        text: shareText,
         url: GAME_SHARE_URL,
       });
       return;
@@ -4023,7 +4020,7 @@ btnShareHole?.addEventListener('click', async () => {
   }
 
   // Fallback to native SMS/Messages app on mobile if Web Share API is unavailable
-  const body = encodeURIComponent(`${shareText} ${GAME_SHARE_URL}`);
+  const body = encodeURIComponent(GAME_SHARE_URL);
   window.location.href = platform === 'ios' ? `sms:?&body=${body}` : `sms:?body=${body}`;
 });
 
