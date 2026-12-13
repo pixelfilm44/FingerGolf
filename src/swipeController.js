@@ -28,6 +28,7 @@ export class SwipeController {
 
     this.enabled = false;
     this.lookMode = false;
+    this.isPanning = false;
     this.ballPos = new THREE.Vector3();
     this.ballReady = true;
     this.ballMode = 'standard'; // 'standard' | 'curve' | 'cannon'
@@ -46,12 +47,20 @@ export class SwipeController {
     this.lastTickBucket = 0;
 
     this.prevOrbit = { x: 0, y: 0 };
+    this.orbitStart = { x: 0, y: 0 };
     this.prevPinchDist = 0;
     this.prevPinchCenter = { x: 0, y: 0 };
 
     this.showTutorialGhost = false;
     this.buildVisuals();
     this.bindEvents();
+  }
+
+  setPanning(active) {
+    const next = Boolean(active);
+    if (this.isPanning === next) return;
+    this.isPanning = next;
+    this.cb.onPanChange?.(next);
   }
 
   getMaxPullPx() {
@@ -307,6 +316,7 @@ export class SwipeController {
       if (this.pointers.size === 2) {
         this.cancelAim();
         this.mode = 'pinch';
+        this.setPanning(true);
         const pts = Array.from(this.pointers.values());
         this.prevPinchDist = Math.hypot(pts[1].x - pts[0].x, pts[1].y - pts[0].y);
         this.prevPinchCenter = {
@@ -321,6 +331,7 @@ export class SwipeController {
       // Right/middle mouse, Look Mode, or while ball is rolling -> Orbit Camera
       if (e.button === 2 || e.button === 1 || this.lookMode || !this.ballReady) {
         this.mode = 'orbit';
+        this.orbitStart = { x: e.clientX, y: e.clientY };
         this.prevOrbit = { x: e.clientX, y: e.clientY };
         return;
       }
@@ -362,6 +373,12 @@ export class SwipeController {
         const dx = e.clientX - this.prevOrbit.x;
         const dy = e.clientY - this.prevOrbit.y;
         this.prevOrbit = { x: e.clientX, y: e.clientY };
+        if (
+          !this.isPanning &&
+          Math.hypot(e.clientX - this.orbitStart.x, e.clientY - this.orbitStart.y) > 2
+        ) {
+          this.setPanning(true);
+        }
         this.cb.onOrbit?.(dx * 0.0085, dy * 0.0065);
         return;
       }
@@ -404,8 +421,10 @@ export class SwipeController {
 
       if (this.pointers.size === 0) {
         this.mode = 'none';
+        this.setPanning(false);
       } else if (this.pointers.size === 1) {
         const pt = Array.from(this.pointers.values())[0];
+        this.orbitStart = { x: pt.x, y: pt.y };
         this.prevOrbit = { x: pt.x, y: pt.y };
         this.mode = 'orbit';
       }
@@ -417,7 +436,19 @@ export class SwipeController {
       if (e.pointerId === this.aimPointerId) {
         this.cancelAim();
       }
-      if (this.pointers.size === 0) this.mode = 'none';
+      if (this.pointers.size === 0) {
+        this.mode = 'none';
+        this.setPanning(false);
+      }
+    });
+
+    window.addEventListener('blur', () => {
+      this.pointers.clear();
+      if (this.isAiming) {
+        this.cancelAim();
+      }
+      this.mode = 'none';
+      this.setPanning(false);
     });
 
     // Desktop mouse-wheel zoom
@@ -444,6 +475,12 @@ export class SwipeController {
   update(realTime, ballPos, ballReady, cupPos) {
     this.ballPos.copy(ballPos);
     this.ballReady = ballReady;
+
+    if (!this.enabled && (this.isPanning || this.pointers.size > 0)) {
+      this.pointers.clear();
+      this.mode = 'none';
+      this.setPanning(false);
+    }
 
     // If ball starts moving unexpectedly (e.g. mover bumps it), cancel aiming
     if (!ballReady && this.isAiming) {

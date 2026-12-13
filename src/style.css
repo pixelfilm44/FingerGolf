@@ -140,116 +140,6 @@ textarea {
 }
 
 /* ============================================================
-   WEATHER & LIVE WIND COMPASS PILL (Parchment HUD)
-   ============================================================ */
-.weather-pill {
-  position: fixed;
-  top: max(94px, calc(env(safe-area-inset-top) + 82px));
-  left: max(12px, env(safe-area-inset-left));
-  display: inline-flex;
-  align-items: center;
-  gap: 10px;
-  padding: 6px 12px 6px 10px;
-  border-radius: 16px;
-  background: var(--parchment-hud);
-  border: 1.5px solid var(--hud-border);
-  backdrop-filter: blur(12px);
-  -webkit-backdrop-filter: blur(12px);
-  box-shadow: var(--shadow);
-  pointer-events: none;
-  z-index: 19;
-}
-
-.weather-pill.is-storm {
-  border-color: rgba(0, 92, 110, 0.65);
-  background: rgba(236, 246, 242, 0.94);
-}
-
-.weather-pill.is-rain {
-  border-color: rgba(0, 92, 110, 0.5);
-}
-
-.weather-pill.is-moonlit {
-  border-color: rgba(125, 87, 0, 0.55);
-  background: rgba(255, 247, 240, 0.93);
-}
-
-.wp-main {
-  display: flex;
-  align-items: center;
-  gap: 7px;
-}
-
-.wp-icon {
-  font-size: 18px;
-  line-height: 1;
-}
-
-.wp-text {
-  display: flex;
-  flex-direction: column;
-  line-height: 1.15;
-}
-
-.wp-label {
-  font-size: 11px;
-  font-weight: 800;
-  color: var(--ink);
-  white-space: nowrap;
-}
-
-.wp-tags {
-  font-size: 9px;
-  font-weight: 800;
-  letter-spacing: 0.08em;
-  color: var(--emerald);
-  margin-top: 1px;
-  white-space: nowrap;
-}
-
-.wp-tags.warn {
-  color: var(--teal-container);
-}
-
-.wp-tags.danger {
-  color: var(--error);
-}
-
-.wp-wind-box {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  padding-left: 9px;
-  border-left: 1px solid rgba(125, 87, 0, 0.25);
-}
-
-.wind-dial {
-  width: 26px;
-  height: 26px;
-  border-radius: 50%;
-  background: var(--surface-container);
-  border: 1px solid rgba(0, 69, 52, 0.35);
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  color: var(--emerald);
-}
-
-.wind-arrow {
-  display: block;
-  transform-origin: center;
-  transition: opacity 0.18s ease;
-}
-
-.wp-wind-mph {
-  font-size: 10px;
-  font-weight: 900;
-  letter-spacing: 0.06em;
-  color: var(--ink);
-  min-width: 36px;
-}
-
-/* ============================================================
    TOP GAMEPLAY HUD (Parchment & Emerald/Brass Pills)
    ============================================================ */
 .hud {
@@ -263,6 +153,7 @@ textarea {
   gap: 10px;
   pointer-events: none;
   z-index: 20;
+  transition: opacity 150ms ease, visibility 150ms ease;
 }
 
 .hud-left,
@@ -512,7 +403,8 @@ textarea {
   text-align: center;
   box-shadow: var(--shadow);
   pointer-events: none;
-  z-index: 30;
+  z-index: 60;
+  transition: opacity 150ms ease, visibility 150ms ease;
   animation: toastSlideUp 0.22s ease;
 }
 
@@ -560,6 +452,7 @@ textarea {
   box-shadow: var(--shadow);
   pointer-events: none;
   z-index: 26;
+  transition: opacity 150ms ease, visibility 150ms ease;
 }
 
 .power-header {
@@ -617,7 +510,7 @@ textarea {
   box-shadow: var(--shadow);
   pointer-events: none;
   z-index: 18;
-  transition: background-color 180ms ease, border-color 180ms ease, color 180ms ease;
+  transition: background-color 180ms ease, border-color 180ms ease, color 180ms ease, opacity 150ms ease, visibility 150ms ease;
 }
 
 .bottom-hint.turn-p1 {
@@ -672,6 +565,7 @@ textarea {
   z-index: 28;
   max-width: min(92vw, 360px);
   box-shadow: 0 14px 34px rgba(12, 21, 19, 0.42);
+  transition: opacity 150ms ease, visibility 150ms ease;
   animation: turnBannerPop 0.28s cubic-bezier(0.22, 1.25, 0.36, 1);
 }
 
@@ -1245,7 +1139,8 @@ textarea {
   transform: scale(0.98);
 }
 
-.share-text-link {
+.share-text-link,
+.title-text-link {
   align-self: center;
   margin-top: 2px;
   padding: 6px 12px;
@@ -1262,11 +1157,13 @@ textarea {
   transition: opacity 120ms ease-out, transform 120ms ease-out;
 }
 
-.share-text-link:hover {
+.share-text-link:hover,
+.title-text-link:hover {
   opacity: 0.8;
 }
 
-.share-text-link:active {
+.share-text-link:active,
+.title-text-link:active {
   transform: scale(0.96);
 }
 
@@ -1325,6 +1222,10 @@ textarea {
   text-transform: uppercase;
   cursor: pointer;
   transition: transform 120ms ease-out, background-color 120ms ease-out, border-color 120ms ease-out;
+}
+
+.modal-actions .download-app-btn {
+  margin-top: 0;
 }
 
 .download-btn-icon {
@@ -1614,6 +1515,7 @@ textarea {
   gap: 12px;
   z-index: 26;
   pointer-events: none;
+  transition: opacity 150ms ease, visibility 150ms ease;
 }
 
 .restart-btn-bottom {
@@ -1622,6 +1524,25 @@ textarea {
   right: max(12px, env(safe-area-inset-right));
   z-index: 20;
   pointer-events: auto;
+  transition: transform 120ms ease-out, background-color 120ms ease-out, border-color 120ms ease-out, opacity 150ms ease, visibility 150ms ease;
+}
+
+/* Hide all in-game HUD elements while panning around a course */
+#app.is-panning .hud,
+#app.is-panning .ball-inventory,
+#app.is-panning .restart-btn-bottom,
+#app.is-panning .bottom-hint,
+#app.is-panning .vs-turn-banner,
+#app.is-panning .toast,
+#app.is-panning .power-meter {
+  opacity: 0 !important;
+  visibility: hidden !important;
+  pointer-events: none !important;
+}
+
+#app.is-panning .hud *,
+#app.is-panning .ball-inventory * {
+  pointer-events: none !important;
 }
 
 .inv-toggle-btn {
@@ -2244,21 +2165,32 @@ textarea {
   gap: 2px;
   padding: 10px 16px;
   border-radius: 16px;
-  border: 1.5px solid var(--teal-container);
-  background: linear-gradient(135deg, var(--teal), var(--emerald-container));
-  color: var(--parchment);
+  border: 1.5px solid rgba(122, 82, 22, 0.46);
+  background: rgba(255, 250, 240, 0.52);
+  color: var(--ink);
   font-family: var(--font);
   cursor: pointer;
-  box-shadow: 0 6px 16px rgba(0, 67, 81, 0.24);
-  transition: transform 120ms ease-out, filter 120ms ease-out;
+  box-shadow:
+    0 2px 5px rgba(88, 56, 14, 0.08),
+    inset 0 1px 0 rgba(255, 254, 250, 0.65);
+  transition:
+    transform 120ms ease-out,
+    background-color 120ms ease-out,
+    border-color 120ms ease-out;
 }
 
 .local-vs-btn:hover {
-  filter: brightness(1.08);
+  background: rgba(0, 69, 52, 0.08);
+  border-color: rgba(0, 69, 52, 0.5);
 }
 
 .local-vs-btn:active {
   transform: scale(0.98);
+}
+
+.local-vs-btn .vs-btn-sub {
+  color: var(--ink-muted);
+  opacity: 1;
 }
 
 .vs-mode-btn {

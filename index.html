@@ -92,25 +92,6 @@
       </div>
     </header>
 
-    <!-- Weather & Live Camera-Relative Wind Compass Pill -->
-    <div id="weather-pill" class="weather-pill hidden">
-      <div class="wp-main">
-        <span id="wp-icon" class="wp-icon">☀️</span>
-        <div class="wp-text">
-          <div id="wp-label" class="wp-label">Sunlit Morning</div>
-          <div id="wp-tags" class="wp-tags">DRY TURF</div>
-        </div>
-      </div>
-      <div id="wp-wind-box" class="wp-wind-box">
-        <div class="wind-dial" aria-label="Wind direction">
-          <svg id="wind-arrow" class="wind-arrow" viewBox="0 0 24 24" width="18" height="18" fill="none">
-            <path d="M12 3L18 13H14V21H10V13H6L12 3Z" fill="currentColor"/>
-          </svg>
-        </div>
-        <span id="wp-wind-mph" class="wp-wind-mph">CALM</span>
-      </div>
-    </div>
-
     <!-- VS Active Turn Banner (bold handoff banner for Local 2P & VS Mode) -->
     <div id="vs-turn-banner" class="vs-turn-banner hidden" role="status" aria-live="polite">
       <span id="vs-turn-banner-dot" class="vs-turn-banner-dot" aria-hidden="true"></span>
@@ -433,32 +414,18 @@
               <span id="btn-play-icon-trail" class="material-symbols-outlined btn-icon-trail" aria-hidden="true">arrow_forward</span>
             </button>
 
-            <button id="btn-title-holes" class="secondary-btn nav-action-btn" type="button">
-              <span class="material-symbols-outlined btn-icon-lead icon-brass" aria-hidden="true">flag</span>
-              <span class="btn-label">SELECT HOLE</span>
-              <span class="material-symbols-outlined btn-icon-trail icon-brass" aria-hidden="true">chevron_right</span>
-            </button>
-
             <button id="btn-local-vs" class="local-vs-btn" type="button">
               <span class="vs-btn-main">👥 2P LOCAL VS</span>
               <span class="vs-btn-sub">Pass &amp; Play · 18-hole duel</span>
             </button>
 
-            <button id="btn-vs-mode" class="vs-mode-btn locked" type="button">
-              <span id="vs-mode-btn-title" class="vs-btn-main">🔒 VS CAPT. BLACKPUTT</span>
-              <span id="vs-mode-btn-sub" class="vs-btn-sub">Beat all 18 holes to unlock</span>
-            </button>
+            <button id="btn-other-options" class="title-text-link" type="button">Other Options</button>
           </nav>
 
           <div id="best-score-banner" class="best-banner hidden">
             <span class="material-symbols-outlined best-banner-icon" aria-hidden="true">emoji_events</span>
             <span id="best-score-text"></span>
           </div>
-
-          <button id="btn-download-app" class="download-app-btn" type="button">
-            <span class="material-symbols-outlined download-btn-icon" aria-hidden="true">download</span>
-            <span>DOWNLOAD APP</span>
-          </button>
         </article>
 
         <div class="scroll-roller scroll-roller-bottom" aria-hidden="true">
@@ -467,6 +434,54 @@
           <div class="roller-bar"><div class="roller-highlight"></div></div>
           <span class="roller-spindle"></span>
           <span class="roller-cap roller-cap-right"></span>
+        </div>
+      </div>
+    </section>
+
+    <!-- Other Options Modal -->
+    <section id="other-options-modal" class="overlay-screen hidden" role="dialog" aria-modal="true" aria-labelledby="other-options-title">
+      <div class="scroll-shell">
+        <div class="scroll-roller scroll-roller-top" aria-hidden="true">
+          <span class="roller-cap"></span>
+          <div class="roller-bar"><div class="roller-highlight"></div></div>
+          <span class="roller-cap"></span>
+        </div>
+        <div class="modal-card">
+          <div class="modal-header">
+            <div>
+              <div id="other-options-kicker" class="modal-kicker">PIRATE GALLEON</div>
+              <h2 id="other-options-title" class="modal-title">Other Options</h2>
+            </div>
+            <button id="btn-close-other-options" class="icon-btn modal-close-btn" type="button" aria-label="Close">✕</button>
+          </div>
+          <div class="modal-actions">
+            <button id="btn-new-round" class="secondary-btn nav-action-btn" type="button">
+              <span id="btn-new-round-icon-lead" class="material-symbols-outlined btn-icon-lead icon-emerald" aria-hidden="true">sailing</span>
+              <span class="btn-label">START NEW ROUND</span>
+              <span class="material-symbols-outlined btn-icon-trail icon-brass" aria-hidden="true">chevron_right</span>
+            </button>
+
+            <button id="btn-title-holes" class="secondary-btn nav-action-btn" type="button">
+              <span class="material-symbols-outlined btn-icon-lead icon-brass" aria-hidden="true">flag</span>
+              <span class="btn-label">SELECT HOLE</span>
+              <span class="material-symbols-outlined btn-icon-trail icon-brass" aria-hidden="true">chevron_right</span>
+            </button>
+
+            <button id="btn-vs-mode" class="vs-mode-btn locked" type="button">
+              <span id="vs-mode-btn-title" class="vs-btn-main">🔒 VS CAPT. BLACKPUTT</span>
+              <span id="vs-mode-btn-sub" class="vs-btn-sub">Beat all 18 holes to unlock</span>
+            </button>
+
+            <button id="btn-download-app" class="download-app-btn" type="button">
+              <span class="material-symbols-outlined download-btn-icon" aria-hidden="true">download</span>
+              <span>DOWNLOAD APP</span>
+            </button>
+          </div>
+        </div>
+        <div class="scroll-roller scroll-roller-bottom" aria-hidden="true">
+          <span class="roller-cap"></span>
+          <div class="roller-bar"><div class="roller-highlight"></div></div>
+          <span class="roller-cap"></span>
         </div>
       </div>
     </section>

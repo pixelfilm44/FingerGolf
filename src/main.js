@@ -95,6 +95,7 @@ function verdictText(strokes, par) {
 // ============================================================
 // DOM ELEMENTS
 // ============================================================
+const appEl = document.getElementById('app');
 const canvas = document.getElementById('game-canvas');
 const hud = document.getElementById('hud');
 const btnRestart = document.getElementById('btn-restart');
@@ -104,13 +105,6 @@ const lightningFlashEl = document.getElementById('lightning-flash');
 const vsTurnBanner = document.getElementById('vs-turn-banner');
 const vsTurnBannerTitle = document.getElementById('vs-turn-banner-title');
 const vsTurnBannerSub = document.getElementById('vs-turn-banner-sub');
-const weatherPill = document.getElementById('weather-pill');
-const wpIcon = document.getElementById('wp-icon');
-const wpLabel = document.getElementById('wp-label');
-const wpTags = document.getElementById('wp-tags');
-const wpWindBox = document.getElementById('wp-wind-box');
-const windArrowEl = document.getElementById('wind-arrow');
-const wpWindMph = document.getElementById('wp-wind-mph');
 const hudHoleNum = document.getElementById('hud-hole-num');
 const hudHoleName = document.getElementById('hud-hole-name');
 const hudPar = document.getElementById('hud-par');
@@ -141,9 +135,13 @@ const btnContinue = document.getElementById('btn-continue');
 const btnContinueLabel = document.getElementById('btn-continue-label');
 const btnPlay = document.getElementById('btn-play');
 const btnPlayLabel = document.getElementById('btn-play-label');
-const btnPlayIconLead = document.getElementById('btn-play-icon-lead');
-const btnPlayIconTrail = document.getElementById('btn-play-icon-trail');
 const btnLocalVs = document.getElementById('btn-local-vs');
+const btnOtherOptions = document.getElementById('btn-other-options');
+const otherOptionsModal = document.getElementById('other-options-modal');
+const otherOptionsKicker = document.getElementById('other-options-kicker');
+const btnCloseOtherOptions = document.getElementById('btn-close-other-options');
+const btnNewRound = document.getElementById('btn-new-round');
+const btnNewRoundIconLead = document.getElementById('btn-new-round-icon-lead');
 const btnVsMode = document.getElementById('btn-vs-mode');
 const vsModeBtnTitle = document.getElementById('vs-mode-btn-title');
 const vsModeBtnSub = document.getElementById('vs-mode-btn-sub');
@@ -627,6 +625,8 @@ let lightningRestartTimer = null;
 let lightningIntroTimer = 0;
 let lightningIntroReturning = false;
 let holeIntroPan = null;
+let isUserPanning = false;
+let isHudHiddenForPan = false;
 let fallenObstacleIndices = new Set();
 let sinkChuteAnim = null;
 let arrivalChuteAnim = null;
@@ -846,75 +846,22 @@ function skipLightningIntro() {
   });
 }
 
-function updateWeatherHud() {
-  const w = currentCourse?.weather;
-  const isVerticalRealm = Boolean(currentCourse?.pirateShip || currentCourse?.grandfatherClock);
-  const hasWeatherEffect =
-    Boolean(w) &&
-    (isVerticalRealm || w.rain > 0 || w.wind?.mph > 0 || w.lightning || w.lightningSpot || w.sheltered || currentCourse?.shipSwell);
-  if (mode !== 'playing' || !hasWeatherEffect) {
-    weatherPill.classList.add('hidden');
-    return;
-  }
-  weatherPill.classList.remove('hidden');
-  weatherPill.classList.toggle('is-storm', Boolean(w.lightning || w.lightningSpot));
-  weatherPill.classList.toggle('is-rain', !w.lightning && !w.lightningSpot && w.rain > 0);
-  weatherPill.classList.toggle(
-    'is-moonlit',
-    w.timeOfDay === 'moonlit' ||
-      w.timeOfDay === 'moonlit_aloft' ||
-      w.timeOfDay === 'moonlit_cabin' ||
-      w.timeOfDay === 'tempest' ||
-      w.timeOfDay === 'bilge_glow' ||
-      w.timeOfDay === 'cabin_warm' ||
-      w.timeOfDay === 'gaslight'
-  );
-
-  wpIcon.textContent = w.icon || '☀️';
-  wpLabel.textContent = w.label || 'Sunlit Deck';
-
-  const tags = [];
-  if (currentCourse?.shipSwell) {
-    tags.push('🌊 ROLLING SEAS');
-  }
-  if (w.sheltered) {
-    tags.push('FALLING DEBRIS');
-  } else {
-    if (w.rain > 0) tags.push('SLIPPERY');
-    if (w.lightningSpot) tags.push('⚡ STRIKE ZONE');
-    else if (w.lightning) tags.push('STORM');
-  }
-  wpTags.textContent = tags.join(' · ');
-  wpTags.classList.toggle('hidden', tags.length === 0);
-  wpTags.classList.toggle('danger', Boolean(w.lightningSpot || w.sheltered));
-  wpTags.classList.toggle(
-    'warn',
-    !w.lightningSpot && !w.sheltered && Boolean(w.rain > 0 || w.lightning || currentCourse?.shipSwell)
-  );
-
-  const activeWind = physics?.windOverride || w.wind;
-  const mph = activeWind?.mph || 0;
-  wpWindBox.classList.toggle('hidden', mph <= 0);
-  if (mph > 0) {
-    wpWindMph.textContent = `${mph} MPH`;
-    windArrowEl.style.opacity = '1';
-  }
-}
-
-function syncWindCompassToCamera() {
-  const wind = physics?.windOverride || currentCourse?.weather?.wind;
-  if (!wind || !wind.mph) return;
-  // Camera looks from (+sin(yaw), +cos(yaw)) toward origin -> forward = (-sin, -cos), right = (cos, -sin)
-  const sinY = Math.sin(camState.yaw);
-  const cosY = Math.cos(camState.yaw);
-  const fx = -sinY;
-  const fz = -cosY;
-  const rx = cosY;
-  const rz = -sinY;
-  const screenX = wind.x * rx + wind.z * rz;
-  const screenUp = wind.x * fx + wind.z * fz;
-  const deg = (Math.atan2(screenX, screenUp) * 180) / Math.PI;
-  windArrowEl.style.transform = `rotate(${deg.toFixed(1)}deg)`;
+function syncPanningHudState() {
+  const modalBlocking =
+    isPaused ||
+    isParOrDieOpen ||
+    isVsModalOpen ||
+    isInstructionsOpen ||
+    isUnlockModalOpen ||
+    !holesModal.classList.contains('hidden');
+  const isAutoPanning =
+    mode === 'playing' &&
+    !modalBlocking &&
+    (Boolean(holeIntroPan) || lightningIntroTimer > 0);
+  const shouldHide = mode === 'playing' && !modalBlocking && (isUserPanning || isAutoPanning);
+  if (shouldHide === isHudHiddenForPan) return;
+  isHudHiddenForPan = shouldHide;
+  appEl?.classList.toggle('is-panning', shouldHide);
 }
 
 const weatherSys = new WeatherSystem(scene, {
@@ -1491,8 +1438,6 @@ const physics = new GolfPhysics({
       particles.emitPuzzleBurst(pos, '#38bdf8');
       if (info.newWind) {
         weatherSys.setWindOverride(info.newWind);
-        updateWeatherHud();
-        syncWindCompassToCamera();
       }
     } else if (info.type === 'stormConduit') {
       audio.playLightningZap();
@@ -2193,7 +2138,6 @@ function syncVsDioramaToActiveTurn() {
   } else {
     weatherSys.setWindOverride(null);
   }
-  syncWindCompassToCamera();
 }
 
 function checkVsBothSettled() {
@@ -2452,6 +2396,14 @@ const swipe = new SwipeController(canvas, camera, scene, {
     powerTier.style.color = color;
     powerPct.textContent = `${pct}%`;
     powerFill.style.width = `${pct}%`;
+  },
+  onPanChange(active) {
+    isUserPanning = Boolean(active);
+    if (isUserPanning && isInventoryOpen) {
+      isInventoryOpen = false;
+      updateSpecialHud();
+    }
+    syncPanningHudState();
   },
   onOrbit(dYaw, dPitch) {
     holeIntroPan = null;
@@ -2811,6 +2763,12 @@ function applyRealmUI() {
   if (vsUnlockCopy) {
     vsUnlockCopy.innerHTML = `You conquered all 18 holes! Challenge <strong>${r.rivalName}</strong> in a head-to-head duel where you can hit each other's balls.`;
   }
+  if (otherOptionsKicker) {
+    otherOptionsKicker.textContent = r.name.toUpperCase();
+  }
+  if (btnNewRoundIconLead) {
+    btnNewRoundIconLead.textContent = activeRealmId === 'steampunk' ? 'schedule' : 'sailing';
+  }
   applyVsModeCopy();
 }
 
@@ -2881,20 +2839,7 @@ function updateTitleButtons() {
       btnContinue.textContent = `CONTINUE · HOLE ${holeNum}`;
     }
     btnContinue.classList.remove('hidden');
-    if (btnPlayLabel) {
-      btnPlayLabel.textContent = 'NEW ROUND';
-    } else {
-      btnPlay.textContent = 'NEW ROUND';
-    }
-    btnPlay.className = 'secondary-btn nav-action-btn';
-    if (btnPlayIconLead) {
-      btnPlayIconLead.textContent = activeRealmId === 'steampunk' ? 'schedule' : 'sailing';
-      btnPlayIconLead.classList.add('icon-emerald');
-    }
-    if (btnPlayIconTrail) {
-      btnPlayIconTrail.textContent = 'chevron_right';
-      btnPlayIconTrail.classList.add('icon-brass');
-    }
+    btnPlay.classList.add('hidden');
   } else {
     btnContinue.classList.add('hidden');
     if (btnPlayLabel) {
@@ -2902,15 +2847,7 @@ function updateTitleButtons() {
     } else {
       btnPlay.textContent = 'PLAY 18 HOLES';
     }
-    btnPlay.className = 'primary-btn nav-action-btn';
-    if (btnPlayIconLead) {
-      btnPlayIconLead.textContent = 'play_arrow';
-      btnPlayIconLead.classList.remove('icon-emerald');
-    }
-    if (btnPlayIconTrail) {
-      btnPlayIconTrail.textContent = 'arrow_forward';
-      btnPlayIconTrail.classList.remove('icon-brass');
-    }
+    btnPlay.classList.remove('hidden');
   }
 
   if (btnVsMode) {
@@ -3147,8 +3084,8 @@ function loadHole(index, instantCam = false, { isReplay = false, fromChute = fal
   swipe.showTutorialGhost = !hasStartedPlaying && index === 0;
   updateHud();
   updateSpecialHud();
-  updateWeatherHud();
   updateBottomHint();
+  syncPanningHudState();
 
   if (mode === 'playing') {
     trackHoleStarted({
@@ -3277,6 +3214,7 @@ function startVsMode(holeIndex = 0, { showVsIntro = true, fromChute = false, opp
   audio.setMusicDucked(false);
   audio.startMusic();
   titleScreen.classList.add('hidden');
+  otherOptionsModal?.classList.add('hidden');
   pauseModal.classList.add('hidden');
   holeCompleteScreen.classList.add('hidden');
   holesModal.classList.add('hidden');
@@ -3328,6 +3266,7 @@ function startPlaying(
   audio.setMusicDucked(false);
   audio.startMusic();
   titleScreen.classList.add('hidden');
+  otherOptionsModal?.classList.add('hidden');
   pauseModal.classList.add('hidden');
   holeCompleteScreen.classList.add('hidden');
   holesModal.classList.add('hidden');
@@ -3444,6 +3383,7 @@ function returnToMainMenu() {
   audio.setWeatherAmbience(0, 0);
   audio.stopMusic();
   pauseModal.classList.add('hidden');
+  otherOptionsModal?.classList.add('hidden');
   hud.classList.add('hidden');
   btnRestart?.classList.add('hidden');
   holeCompleteScreen.classList.add('hidden');
@@ -3459,8 +3399,8 @@ function returnToMainMenu() {
   titleScreen.classList.remove('hidden');
   updateTitleButtons();
   updateSpecialHud();
-  updateWeatherHud();
   updateBottomHint();
+  syncPanningHudState();
 }
 
 function showHoleComplete() {
@@ -3470,8 +3410,8 @@ function showHoleComplete() {
   swipe.enabled = false;
   audio.setMusicDucked(true);
   updateSpecialHud();
-  updateWeatherHud();
   updateBottomHint();
+  syncPanningHudState();
   const isLast = currentHoleIdx === COURSES.length - 1;
 
   if (gameMode === 'vs') {
@@ -3608,8 +3548,8 @@ function showRoundComplete() {
   swipe.enabled = false;
   holeCompleteScreen.classList.add('hidden');
   updateSpecialHud();
-  updateWeatherHud();
   updateBottomHint();
+  syncPanningHudState();
 
   if (gameMode === 'vs') {
     const { playerTotal, pirateTotal } = computeVsTotals();
@@ -3769,6 +3709,14 @@ function openHolesModal() {
 // ============================================================
 // BUTTON LISTENERS
 // ============================================================
+function openOtherOptionsModal() {
+  otherOptionsModal?.classList.remove('hidden');
+}
+
+function closeOtherOptionsModal() {
+  otherOptionsModal?.classList.add('hidden');
+}
+
 btnContinue.addEventListener('click', () => {
   const resumeIdx = saveData.inProgress?.currentHoleIdx ?? currentHoleIdx;
   startPlaying(resumeIdx, { isContinue: true });
@@ -3781,7 +3729,33 @@ btnPlay.addEventListener('click', () => {
   startPlaying(0);
 });
 
+btnOtherOptions?.addEventListener('click', () => {
+  audio.unlock();
+  audio.vibrate(6);
+  openOtherOptionsModal();
+});
+
+btnCloseOtherOptions?.addEventListener('click', () => {
+  audio.vibrate(6);
+  closeOtherOptionsModal();
+});
+
+otherOptionsModal?.addEventListener('click', (e) => {
+  if (e.target === otherOptionsModal) {
+    closeOtherOptionsModal();
+  }
+});
+
+btnNewRound?.addEventListener('click', () => {
+  closeOtherOptionsModal();
+  roundScores = new Array(COURSES.length).fill(null);
+  resetVoyageLoot();
+  clearRoundProgress();
+  startPlaying(0);
+});
+
 document.getElementById('btn-title-holes').addEventListener('click', () => {
+  closeOtherOptionsModal();
   audio.unlock();
   openHolesModal();
 });
@@ -3798,6 +3772,7 @@ btnVsMode?.addEventListener('click', () => {
     showToast('Beat all 18 holes in Par or Die to unlock VS Mode!', 2200, 'danger');
     return;
   }
+  closeOtherOptionsModal();
   startVsMode(0, { showVsIntro: true, opponent: 'ai' });
 });
 
@@ -3876,6 +3851,7 @@ function closeDownloadModal() {
 }
 
 btnDownloadApp?.addEventListener('click', () => {
+  closeOtherOptionsModal();
   audio.unlock();
   audio.vibrate(6);
   openDownloadModal();
@@ -4187,6 +4163,11 @@ window.addEventListener('keydown', (e) => {
   if (downloadModal && !downloadModal.classList.contains('hidden') && e.key === 'Escape') {
     e.preventDefault();
     closeDownloadModal();
+    return;
+  }
+  if (otherOptionsModal && !otherOptionsModal.classList.contains('hidden') && e.key === 'Escape') {
+    e.preventDefault();
+    closeOtherOptionsModal();
     return;
   }
   if (isParOrDieOpen && (e.key === 'Escape' || e.key === 'Enter' || e.key === ' ')) {
@@ -4796,7 +4777,6 @@ function animate(now) {
       isHumanTurn(),
     currentCourse.cup
   );
-  syncWindCompassToCamera();
 
   // 4. Smooth Camera Controller (Title orbit, Lightning Intro Pan, Gameplay tracking, Slow-Mo cinematic zoom)
   const camFocusPhys = gameMode === 'vs' && vsTurn === 'pirate' ? piratePhysics : physics;
@@ -4895,6 +4875,8 @@ function animate(now) {
       Math.min(1, realDt * 3.5)
     );
   }
+
+  syncPanningHudState();
 
   const damp = 1 - Math.exp(-7.5 * realDt);
   camState.yaw += (camState.targetYaw - camState.yaw) * damp;
