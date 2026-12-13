@@ -1331,16 +1331,16 @@ export function buildGrandfatherClockEnvironment(course, mats) {
   const ironMat = mats.castIron || mats.iron;
 
   const warmGlow = new THREE.MeshStandardMaterial({
-    color: '#fef08a',
-    emissive: '#f59e0b',
-    emissiveIntensity: 1.55,
-    roughness: 0.15,
+    color: '#fff1b8',
+    emissive: '#ffaa2b',
+    emissiveIntensity: 1.75,
+    roughness: 0.14,
   });
   const aetherGlow = new THREE.MeshStandardMaterial({
-    color: '#7dd3fc',
-    emissive: '#0284c7',
-    emissiveIntensity: 1.25,
-    roughness: 0.18,
+    color: '#b8e8ff',
+    emissive: '#38bdf8',
+    emissiveIntensity: 1.45,
+    roughness: 0.15,
   });
   const rubyMat = new THREE.MeshStandardMaterial({
     color: '#fb7185',
@@ -1576,31 +1576,161 @@ export function buildGrandfatherClockEnvironment(course, mats) {
   }
 
   // =========================================================================
+  // 2b. DARK WALNUT CABINET SIDE WALLS, COPPER PIPE MANIFOLDS & BACKLIT GEARS
+  // =========================================================================
+  if (zone !== 'belfryCrown' && !course.grandClock) {
+    const wallX = rx + 1.65;
+    const wallH = 10.5;
+    const wallD = rz * 2.35;
+    const fluteMat = new THREE.MeshStandardMaterial({ color: '#1b0d06', roughness: 0.65, metalness: 0.08 });
+
+    for (const side of [-1, 1]) {
+      const sideWall = new THREE.Mesh(new THREE.BoxGeometry(0.45, wallH, wallD), walnutDark);
+      sideWall.position.set(cx + side * wallX, baseY + wallH * 0.42, cz);
+      sideWall.receiveShadow = true;
+      group.add(sideWall);
+
+      // Vertical dark-walnut flutes & brass molding rail along cabinet walls
+      const fluteCount = 7;
+      for (let f = 0; f < fluteCount; f++) {
+        const fz = cz - wallD * 0.42 + (f / (fluteCount - 1)) * wallD * 0.84;
+        const flute = new THREE.Mesh(new THREE.BoxGeometry(0.08, wallH * 0.94, 0.22), fluteMat);
+        flute.position.set(cx + side * (wallX - 0.24), baseY + wallH * 0.42, fz);
+        group.add(flute);
+      }
+
+      // Upper & mid horizontal gleaming copper pipe manifolds with brass collars along side walls
+      for (const py of [baseY + 4.35, baseY + 5.75]) {
+        const pipeX = cx + side * (wallX - 0.56);
+        const upperPipe = new THREE.Mesh(
+          new THREE.CylinderGeometry(0.16, 0.16, wallD * 0.86, 14),
+          copperMat
+        );
+        upperPipe.rotation.x = Math.PI / 2;
+        upperPipe.position.set(pipeX, py, cz - 0.4);
+        upperPipe.castShadow = true;
+        group.add(upperPipe);
+
+        for (const fz of [-wallD * 0.32, -wallD * 0.08, wallD * 0.16, wallD * 0.36]) {
+          const collar = new THREE.Mesh(new THREE.CylinderGeometry(0.22, 0.22, 0.14, 14), brassMat);
+          collar.rotation.x = Math.PI / 2;
+          collar.position.set(pipeX, py, cz + fz - 0.4);
+          group.add(collar);
+        }
+
+        // Curved elbow / vertical drop pipe down toward boiler / deck
+        const dropZ = cz + (side > 0 ? 0.6 : -0.9);
+        const elbow = new THREE.Mesh(new THREE.SphereGeometry(0.20, 12, 10), brassMat);
+        elbow.position.set(pipeX, py, dropZ);
+        group.add(elbow);
+
+        const vertPipe = new THREE.Mesh(
+          new THREE.CylinderGeometry(0.14, 0.14, py - baseY, 12),
+          copperMat
+        );
+        vertPipe.position.set(pipeX, baseY + (py - baseY) * 0.5, dropZ);
+        group.add(vertPipe);
+      }
+    }
+
+    // Monumental Warmly-Backlit Giant Clockwork Gears Backdrop (-Z) for interior clock zones
+    if (zone === 'plinth' || zone === 'pendulumTrunk' || zone === 'mainspring' || zone === 'movement') {
+      const backdropZ = cz - rz - 5.9;
+      const recessPanel = new THREE.Mesh(new THREE.PlaneGeometry(rx * 3.6, 18), fluteMat);
+      recessPanel.position.set(cx, baseY + 5.2, backdropZ - 0.9);
+      group.add(recessPanel);
+
+      const glowDiscMat = new THREE.MeshBasicMaterial({
+        color: '#ffbe55',
+        transparent: true,
+        opacity: 0.24,
+        depthWrite: false,
+      });
+      const backGlowDisc = new THREE.Mesh(new THREE.CircleGeometry(7.2, 32), glowDiscMat);
+      backGlowDisc.position.set(cx, baseY + 5.6, backdropZ - 0.65);
+      group.add(backGlowDisc);
+
+      const backAmberLight = new THREE.PointLight('#ffb347', 4.5, 24, 1.3);
+      backAmberLight.position.set(cx, baseY + 5.6, backdropZ + 1.4);
+      group.add(backAmberLight);
+
+      const bgGearSpecs = [
+        { x: -1.4, y: 6.4, z: 0.0, r: 4.8, teeth: 22, spd: 0.08, mat: brassMat },
+        { x: 3.6, y: 4.2, z: 0.35, r: 3.6, teeth: 18, spd: -0.11, mat: goldMat },
+        { x: -4.6, y: 3.1, z: 0.5, r: 3.1, teeth: 16, spd: -0.13, mat: copperMat },
+        { x: 0.8, y: 2.2, z: 0.65, r: 2.8, teeth: 14, spd: 0.15, mat: brassMat },
+        { x: 4.2, y: 7.8, z: -0.15, r: 3.3, teeth: 16, spd: 0.10, mat: brassMat },
+      ];
+      for (const gs of bgGearSpecs) {
+        const bgGear = makeClockGearMesh(gs.r, 0.34, gs.teeth, gs.mat, copperMat);
+        bgGear.rotation.x = Math.PI / 2;
+        bgGear.position.set(cx + gs.x, baseY + gs.y, backdropZ + gs.z);
+        group.add(bgGear);
+        animGears.push({ mesh: bgGear, axis: 'y', omega: gs.spd });
+      }
+    }
+  }
+
+  // =========================================================================
   // 3. ZONE-SPECIFIC HOROLOGICAL SIGNATURE ARCHITECTURE
   // =========================================================================
+  const buildSightBoilerTank = (tx, ty, tz, side, scale = 1.0) => {
+    const tankGroup = new THREE.Group();
+    tankGroup.position.set(tx, ty, tz);
+
+    const tank = new THREE.Mesh(new THREE.CylinderGeometry(0.72, 0.76, 2.3, 20), copperMat);
+    tank.position.y = 1.15;
+    tank.castShadow = true;
+    tankGroup.add(tank);
+
+    const baseRing = new THREE.Mesh(new THREE.CylinderGeometry(0.80, 0.84, 0.16, 20), ironMat);
+    baseRing.position.y = 0.08;
+    tankGroup.add(baseRing);
+
+    const dome = new THREE.Mesh(
+      new THREE.SphereGeometry(0.72, 20, 12, 0, Math.PI * 2, 0, Math.PI * 0.5),
+      brassMat
+    );
+    dome.position.y = 2.3;
+    tankGroup.add(dome);
+
+    const domeRing = new THREE.Mesh(new THREE.TorusGeometry(0.73, 0.05, 8, 24), brassMat);
+    domeRing.rotation.x = Math.PI / 2;
+    domeRing.position.y = 2.3;
+    tankGroup.add(domeRing);
+
+    // Top vertical copper feed pipe with brass collar
+    const topPipe = new THREE.Mesh(new THREE.CylinderGeometry(0.13, 0.13, 1.35, 14), copperMat);
+    topPipe.position.y = 3.55;
+    tankGroup.add(topPipe);
+
+    const topCollar = new THREE.Mesh(new THREE.CylinderGeometry(0.20, 0.20, 0.14, 14), brassMat);
+    topCollar.position.y = 3.0;
+    tankGroup.add(topCollar);
+
+    // Crisp framed vertical pale ice-blue glowing glass sight-gauge window facing inward
+    const gaugeFrame = new THREE.Mesh(new THREE.BoxGeometry(0.12, 1.48, 0.42), ironMat);
+    gaugeFrame.position.set(-side * 0.70, 1.18, 0.14);
+    tankGroup.add(gaugeFrame);
+
+    const sightPane = new THREE.Mesh(new THREE.BoxGeometry(0.14, 1.32, 0.28), aetherGlow);
+    sightPane.position.set(-side * 0.71, 1.18, 0.14);
+    tankGroup.add(sightPane);
+
+    tankGroup.scale.setScalar(scale);
+    return tankGroup;
+  };
+
   if (zone === 'plinth') {
-    // Copper Hydraulic Oil Sump Boilers & Sight-Glass Pressure Reservoirs flanking the base plinth
+    // Copper & Brass Domed Pressure Boilers with Ice-Blue Sight Gauges flanking the base plinth
     for (const side of [-1, 1]) {
-      const tankGroup = new THREE.Group();
-      tankGroup.position.set(cx + side * (rx + 0.55), baseY + 0.2, cz - 1.2);
-      const tank = new THREE.Mesh(new THREE.CylinderGeometry(0.72, 0.76, 2.4, 14), copperMat);
-      tank.position.y = 1.1;
-      tank.castShadow = true;
-      tankGroup.add(tank);
-
-      const dome = new THREE.Mesh(
-        new THREE.SphereGeometry(0.72, 14, 10, 0, Math.PI * 2, 0, Math.PI * 0.5),
-        brassMat
-      );
-      dome.position.y = 2.3;
-      tankGroup.add(dome);
-
-      const sightTube = new THREE.Mesh(new THREE.CylinderGeometry(0.14, 0.14, 1.5, 10), aetherGlow);
-      sightTube.position.set(-side * 0.68, 1.15, 0.25);
-      tankGroup.add(sightTube);
-      group.add(tankGroup);
+      group.add(buildSightBoilerTank(cx + side * (rx + 0.58), baseY + 0.15, cz - 1.2, side, 1.04));
     }
   } else if (zone === 'pendulumTrunk') {
+    // Sleek matching Pressure Tanks with Ice-Blue Sight Gauges on forward flanks
+    for (const side of [-1, 1]) {
+      group.add(buildSightBoilerTank(cx + side * (rx + 0.72), baseY + 0.15, cz + 2.4, side, 0.88));
+    }
     // Colossal Descending Brass Cylinder Counterweights on chains along Port & Starboard flanks!
     for (const side of [-1, 1]) {
       const wX = cx + side * (rx + 0.85);
@@ -1645,6 +1775,10 @@ export function buildGrandfatherClockEnvironment(course, mats) {
     bgPendulumPivot.add(bobCore);
     group.add(bgPendulumPivot);
   } else if (zone === 'mainspring') {
+    // Sleek matching Pressure Tanks with Ice-Blue Sight Gauges on forward flanks
+    for (const side of [-1, 1]) {
+      group.add(buildSightBoilerTank(cx + side * (rx + 0.76), baseY + 0.15, cz + 2.6, side, 0.88));
+    }
     // Giant Coiled Copper Mainspring Barrels & Grooved Brass Fusee Cones flanking the movement!
     for (const side of [-1, 1]) {
       const barrelMount = new THREE.Group();
@@ -1850,8 +1984,8 @@ export function buildGrandfatherClockEnvironment(course, mats) {
           finial.position.y = 1.05;
           rib.add(finial);
         } else {
-          // Tall Cutaway Grandfather Clock Cabinet Pilaster / Brass Movement Pillar
-          const pillarMat = zone === 'movement' ? brassMat : mahogany;
+          // Tall Cutaway Grandfather Clock Cabinet Pilaster (dark walnut with polished brass capital)
+          const pillarMat = zone === 'movement' ? brassMat : walnutDark;
           const post = new THREE.Mesh(new THREE.BoxGeometry(0.32, 2.35, 0.34), pillarMat);
           post.position.y = 1.15;
           post.castShadow = true;
@@ -1861,7 +1995,7 @@ export function buildGrandfatherClockEnvironment(course, mats) {
           capital.position.y = 2.32;
           rib.add(capital);
 
-          // Zone 2 (Pendulum Waist): Bevelled-Glass Cabinet Panes between mahogany pilasters!
+          // Zone 2 (Pendulum Waist): Bevelled-Glass Cabinet Panes between walnut pilasters!
           if (zone === 'pendulumTrunk' && i < ribCount - 1) {
             const span = (rz * 1.48) / Math.max(1, ribCount - 1);
             const pane = new THREE.Mesh(new THREE.BoxGeometry(0.05, 1.85, span * 0.86), glassDoorMat);
@@ -1869,31 +2003,29 @@ export function buildGrandfatherClockEnvironment(course, mats) {
             rib.add(pane);
           }
 
-          // Warm Victorian Gaslight / Aether Filament Sconce hung from alternating pilasters
+          // Warm Victorian Golden-Amber Hanging Lantern hung from black iron right-angle bracket
           if (i % 2 === 0) {
-            const bracket = new THREE.Mesh(new THREE.BoxGeometry(0.68, 0.1, 0.1), ironMat);
+            const bracket = new THREE.Mesh(new THREE.BoxGeometry(0.68, 0.09, 0.09), ironMat);
             bracket.position.set(-side * 0.32, 2.24, 0);
             rib.add(bracket);
 
             const lPivot = new THREE.Group();
             lPivot.position.set(-side * 0.62, 2.2, 0);
 
-            const chain = new THREE.Mesh(new THREE.CylinderGeometry(0.02, 0.02, 0.34, 5), brassMat);
-            chain.position.y = -0.17;
+            const chain = new THREE.Mesh(new THREE.CylinderGeometry(0.018, 0.018, 0.32, 6), ironMat);
+            chain.position.y = -0.16;
             lPivot.add(chain);
 
-            const bulbMat = zone === 'movement' || zone === 'mainspring' ? aetherGlow : warmGlow;
-            const lamp = new THREE.Mesh(new THREE.CylinderGeometry(0.14, 0.1, 0.3, 6), bulbMat);
+            const lamp = new THREE.Mesh(new THREE.CylinderGeometry(0.16, 0.095, 0.32, 6), warmGlow);
             lamp.position.y = -0.44;
             lPivot.add(lamp);
 
-            const hood = new THREE.Mesh(new THREE.ConeGeometry(0.2, 0.14, 6), brassMat);
-            hood.position.y = -0.26;
+            const hood = new THREE.Mesh(new THREE.ConeGeometry(0.22, 0.15, 6), brassMat);
+            hood.position.y = -0.25;
             lPivot.add(hood);
 
             if (pointLightCount < 2 && side === (i === 0 ? -1 : 1)) {
-              const ptColor = zone === 'movement' ? '#38bdf8' : '#fbbf24';
-              const pt = new THREE.PointLight(ptColor, 2.5, 14.0, 1.45);
+              const pt = new THREE.PointLight('#ffbe55', 2.8, 15.0, 1.4);
               pt.position.set(0, -0.48, 0);
               lPivot.add(pt);
               pointLightCount++;

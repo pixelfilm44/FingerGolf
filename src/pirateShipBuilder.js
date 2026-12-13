@@ -1071,9 +1071,9 @@ export function buildPirateShipEnvironment(course, mats) {
       sparR.position.set(sparSpan * 0.25, -0.48, sz);
       group.add(sparL, sparR);
 
-      // Diagonal yardarm lift lines from center mast truss out to port & starboard yard tips
+      // Diagonal yardarm lift lines from center mast truss underside out to port & starboard yard tips
       for (const side of [-1, 1]) {
-        const pIn = new THREE.Vector3(side * 0.45, 0.05, sz);
+        const pIn = new THREE.Vector3(side * 0.45, -0.26, sz);
         const pTip = new THREE.Vector3(side * sparSpan * 0.47, -0.46, sz);
         const liftLen = pIn.distanceTo(pTip);
         const liftRope = new THREE.Mesh(new THREE.CylinderGeometry(0.018, 0.022, liftLen, 5), ropeMat);
