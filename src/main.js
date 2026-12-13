@@ -6,6 +6,7 @@ import {
   createFloatingClouds,
   setupLighting,
   applyAtmosphere,
+  createSteampunkEnvMap,
   CLOTH_SHADER_UNIFORMS,
 } from './proceduralArt.js';
 import { buildCourseDiorama } from './courseBuilder.js';
@@ -137,11 +138,10 @@ const btnPlay = document.getElementById('btn-play');
 const btnPlayLabel = document.getElementById('btn-play-label');
 const btnLocalVs = document.getElementById('btn-local-vs');
 const btnOtherOptions = document.getElementById('btn-other-options');
-const otherOptionsModal = document.getElementById('other-options-modal');
-const otherOptionsKicker = document.getElementById('other-options-kicker');
-const btnCloseOtherOptions = document.getElementById('btn-close-other-options');
+const otherOptionsDrawer = document.getElementById('other-options-drawer');
 const btnNewRound = document.getElementById('btn-new-round');
 const btnNewRoundIconLead = document.getElementById('btn-new-round-icon-lead');
+let isOtherOptionsOpen = false;
 const btnVsMode = document.getElementById('btn-vs-mode');
 const vsModeBtnTitle = document.getElementById('vs-mode-btn-title');
 const vsModeBtnSub = document.getElementById('vs-mode-btn-sub');
@@ -282,6 +282,7 @@ const clouds = createFloatingClouds();
 scene.add(clouds);
 
 const mats = createMaterialLibrary();
+let steampunkEnvMap = null;
 const particles = new ParticleSystem(scene);
 const audio = new ProceduralAudio();
 
@@ -2763,9 +2764,6 @@ function applyRealmUI() {
   if (vsUnlockCopy) {
     vsUnlockCopy.innerHTML = `You conquered all 18 holes! Challenge <strong>${r.rivalName}</strong> in a head-to-head duel where you can hit each other's balls.`;
   }
-  if (otherOptionsKicker) {
-    otherOptionsKicker.textContent = r.name.toUpperCase();
-  }
   if (btnNewRoundIconLead) {
     btnNewRoundIconLead.textContent = activeRealmId === 'steampunk' ? 'schedule' : 'sailing';
   }
@@ -2931,6 +2929,17 @@ function loadHole(index, instantCam = false, { isReplay = false, fromChute = fal
 
   // Apply hole's time-of-day, lighting, wet turf sheen, clouds, water & 3D weather FX
   applyAtmosphere(scene, renderer, lighting, skyDome, clouds, mats, currentCourse.weather);
+  if (currentCourse.theme === 'steampunk') {
+    if (!steampunkEnvMap) {
+      steampunkEnvMap = createSteampunkEnvMap(renderer);
+    }
+    scene.environment = steampunkEnvMap;
+    scene.environmentIntensity = 0.85;
+  } else {
+    scene.environment = null;
+  }
+  clouds.visible =
+    currentCourse.theme !== 'steampunk' || currentCourse.grandfatherClock?.zone === 'belfryCrown';
   weatherSys.loadCourse(currentCourse);
   audio.setMusicTheme(
     currentCourse.theme === 'steampunk' ? 'steampunk' : 'pirate',
@@ -3214,7 +3223,7 @@ function startVsMode(holeIndex = 0, { showVsIntro = true, fromChute = false, opp
   audio.setMusicDucked(false);
   audio.startMusic();
   titleScreen.classList.add('hidden');
-  otherOptionsModal?.classList.add('hidden');
+  setOtherOptionsOpen(false);
   pauseModal.classList.add('hidden');
   holeCompleteScreen.classList.add('hidden');
   holesModal.classList.add('hidden');
@@ -3266,7 +3275,7 @@ function startPlaying(
   audio.setMusicDucked(false);
   audio.startMusic();
   titleScreen.classList.add('hidden');
-  otherOptionsModal?.classList.add('hidden');
+  setOtherOptionsOpen(false);
   pauseModal.classList.add('hidden');
   holeCompleteScreen.classList.add('hidden');
   holesModal.classList.add('hidden');
@@ -3383,7 +3392,7 @@ function returnToMainMenu() {
   audio.setWeatherAmbience(0, 0);
   audio.stopMusic();
   pauseModal.classList.add('hidden');
-  otherOptionsModal?.classList.add('hidden');
+  setOtherOptionsOpen(false);
   hud.classList.add('hidden');
   btnRestart?.classList.add('hidden');
   holeCompleteScreen.classList.add('hidden');
@@ -3709,13 +3718,17 @@ function openHolesModal() {
 // ============================================================
 // BUTTON LISTENERS
 // ============================================================
-function openOtherOptionsModal() {
-  otherOptionsModal?.classList.remove('hidden');
+function setOtherOptionsOpen(open) {
+  isOtherOptionsOpen = Boolean(open);
+  if (otherOptionsDrawer) {
+    otherOptionsDrawer.classList.toggle('is-open', isOtherOptionsOpen);
+    otherOptionsDrawer.setAttribute('aria-hidden', isOtherOptionsOpen ? 'false' : 'true');
+    otherOptionsDrawer.inert = !isOtherOptionsOpen;
+  }
+  btnOtherOptions?.setAttribute('aria-expanded', isOtherOptionsOpen ? 'true' : 'false');
 }
 
-function closeOtherOptionsModal() {
-  otherOptionsModal?.classList.add('hidden');
-}
+setOtherOptionsOpen(false);
 
 btnContinue.addEventListener('click', () => {
   const resumeIdx = saveData.inProgress?.currentHoleIdx ?? currentHoleIdx;
@@ -3732,22 +3745,11 @@ btnPlay.addEventListener('click', () => {
 btnOtherOptions?.addEventListener('click', () => {
   audio.unlock();
   audio.vibrate(6);
-  openOtherOptionsModal();
-});
-
-btnCloseOtherOptions?.addEventListener('click', () => {
-  audio.vibrate(6);
-  closeOtherOptionsModal();
-});
-
-otherOptionsModal?.addEventListener('click', (e) => {
-  if (e.target === otherOptionsModal) {
-    closeOtherOptionsModal();
-  }
+  setOtherOptionsOpen(!isOtherOptionsOpen);
 });
 
 btnNewRound?.addEventListener('click', () => {
-  closeOtherOptionsModal();
+  setOtherOptionsOpen(false);
   roundScores = new Array(COURSES.length).fill(null);
   resetVoyageLoot();
   clearRoundProgress();
@@ -3755,7 +3757,7 @@ btnNewRound?.addEventListener('click', () => {
 });
 
 document.getElementById('btn-title-holes').addEventListener('click', () => {
-  closeOtherOptionsModal();
+  setOtherOptionsOpen(false);
   audio.unlock();
   openHolesModal();
 });
@@ -3772,7 +3774,7 @@ btnVsMode?.addEventListener('click', () => {
     showToast('Beat all 18 holes in Par or Die to unlock VS Mode!', 2200, 'danger');
     return;
   }
-  closeOtherOptionsModal();
+  setOtherOptionsOpen(false);
   startVsMode(0, { showVsIntro: true, opponent: 'ai' });
 });
 
@@ -3851,7 +3853,7 @@ function closeDownloadModal() {
 }
 
 btnDownloadApp?.addEventListener('click', () => {
-  closeOtherOptionsModal();
+  setOtherOptionsOpen(false);
   audio.unlock();
   audio.vibrate(6);
   openDownloadModal();
@@ -4165,9 +4167,9 @@ window.addEventListener('keydown', (e) => {
     closeDownloadModal();
     return;
   }
-  if (otherOptionsModal && !otherOptionsModal.classList.contains('hidden') && e.key === 'Escape') {
+  if (mode === 'title' && isOtherOptionsOpen && e.key === 'Escape') {
     e.preventDefault();
-    closeOtherOptionsModal();
+    setOtherOptionsOpen(false);
     return;
   }
   if (isParOrDieOpen && (e.key === 'Escape' || e.key === 'Enter' || e.key === ' ')) {

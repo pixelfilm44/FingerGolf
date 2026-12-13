@@ -397,6 +397,53 @@ function buildWall(w, mats, isSteampunk = false) {
   const bodyMat = w.bouncy ? mats.bumperBase : isSteampunk ? mats.steampunkWall : mats.wall;
   const capMat = w.bouncy ? mats.bumperRing : isSteampunk ? mats.steampunkWallCap : mats.wallCap;
 
+  if (isSteampunk && !w.bouncy) {
+    const midX = (w.x1 + w.x2) * 0.5;
+    const midZ = (w.z1 + w.z2) * 0.5;
+
+    const body = new THREE.Mesh(new THREE.BoxGeometry(thick * 0.92, h, len), bodyMat);
+    body.position.set(midX, w.y + h * 0.5, midZ);
+    body.rotation.y = angle;
+    body.castShadow = true;
+    body.receiveShadow = true;
+    group.add(body);
+
+    // Sleek gleaming gold-brass top rail
+    const cap = new THREE.Mesh(new THREE.BoxGeometry(thick + 0.055, 0.085, len + 0.04), capMat);
+    cap.position.set(midX, w.y + h + 0.02, midZ);
+    cap.rotation.y = angle;
+    cap.castShadow = true;
+    cap.receiveShadow = true;
+    group.add(cap);
+
+    // Slim gleaming brass base molding strip along the bottom edge
+    const baseTrim = new THREE.Mesh(new THREE.BoxGeometry(thick + 0.045, 0.05, len + 0.02), capMat);
+    baseTrim.position.set(midX, w.y + 0.025, midZ);
+    baseTrim.rotation.y = angle;
+    baseTrim.receiveShadow = true;
+    group.add(baseTrim);
+
+    // Refined chamfered/square gleaming brass corner posts with small brass cap finials
+    const postGeo = new THREE.BoxGeometry(thick + 0.08, h + 0.09, thick + 0.08);
+    const finialGeo = new THREE.CylinderGeometry(thick * 0.36, thick * 0.44, 0.06, 8);
+    for (const [px, pz] of [
+      [w.x1, w.z1],
+      [w.x2, w.z2],
+    ]) {
+      const post = new THREE.Mesh(postGeo, mats.brass);
+      post.position.set(px, w.y + (h + 0.07) * 0.5, pz);
+      post.castShadow = true;
+      post.receiveShadow = true;
+      group.add(post);
+
+      const finial = new THREE.Mesh(finialGeo, capMat);
+      finial.position.set(px, w.y + h + 0.095, pz);
+      group.add(finial);
+    }
+
+    return group;
+  }
+
   const body = new THREE.Mesh(new THREE.BoxGeometry(thick, h, len), bodyMat);
   body.position.set((w.x1 + w.x2) * 0.5, w.y + h * 0.5, (w.z1 + w.z2) * 0.5);
   body.rotation.y = angle;
@@ -429,34 +476,40 @@ function buildWall(w, mats, isSteampunk = false) {
   return group;
 }
 
-/** Build flat rotating brass floor gear */
+/** Build flat open-spoke sculptural gleaming brass floor gear */
 function buildFloorGear(m, mats) {
   const group = new THREE.Group();
   const r = m.r ?? 1.4;
-  const rim = new THREE.Mesh(new THREE.CylinderGeometry(r * 0.92, r * 0.94, 0.045, 24), mats.brass);
-  rim.position.y = 0.022;
+
+  // Open-spoke gleaming brass outer ring (emerald turf clearly visible inside!)
+  const rim = new THREE.Mesh(new THREE.TorusGeometry(r * 0.84, r * 0.072, 10, 36), mats.brass);
+  rim.rotation.x = Math.PI / 2;
+  rim.scale.z = 0.45; // Flatten torus height to sit low & rollable on the turf
+  rim.position.y = 0.026;
+  rim.castShadow = true;
   rim.receiveShadow = true;
   group.add(rim);
 
-  const innerDisc = new THREE.Mesh(new THREE.CylinderGeometry(r * 0.72, r * 0.72, 0.052, 20), mats.castIron);
-  innerDisc.position.y = 0.026;
-  innerDisc.receiveShadow = true;
-  group.add(innerDisc);
+  // Inner brass hub collar & copper center cap
+  const hubRing = new THREE.Mesh(new THREE.CylinderGeometry(0.28, 0.30, 0.048, 18), mats.brass);
+  hubRing.position.y = 0.024;
+  hubRing.receiveShadow = true;
+  group.add(hubRing);
 
-  const hub = new THREE.Mesh(new THREE.CylinderGeometry(0.21, 0.25, 0.22, 14), mats.copper);
-  hub.position.y = 0.11;
+  const hub = new THREE.Mesh(new THREE.CylinderGeometry(0.18, 0.21, 0.14, 16), mats.copper);
+  hub.position.y = 0.08;
   hub.castShadow = true;
   hub.receiveShadow = true;
   group.add(hub);
 
-  const hubCap = new THREE.Mesh(new THREE.CylinderGeometry(0.12, 0.12, 0.05, 6), mats.brass);
-  hubCap.position.y = 0.235;
+  const hubCap = new THREE.Mesh(new THREE.CylinderGeometry(0.11, 0.12, 0.05, 8), mats.gold || mats.brass);
+  hubCap.position.y = 0.16;
   group.add(hubCap);
 
-  const teethCount = 14;
+  const teethCount = 16;
   for (let i = 0; i < teethCount; i++) {
     const a = (i / teethCount) * Math.PI * 2;
-    const tooth = new THREE.Mesh(new THREE.BoxGeometry(r * 0.17, 0.045, r * 0.22), mats.brass);
+    const tooth = new THREE.Mesh(new THREE.BoxGeometry(r * 0.15, 0.044, r * 0.20), mats.brass);
     tooth.position.set(Math.sin(a) * r * 0.96, 0.022, Math.cos(a) * r * 0.96);
     tooth.rotation.y = a;
     tooth.receiveShadow = true;
@@ -465,9 +518,10 @@ function buildFloorGear(m, mats) {
 
   for (let i = 0; i < 6; i++) {
     const a = (i / 6) * Math.PI * 2;
-    const spoke = new THREE.Mesh(new THREE.BoxGeometry(r * 0.1, 0.058, r * 1.44), mats.brass);
-    spoke.position.y = 0.029;
+    const spoke = new THREE.Mesh(new THREE.BoxGeometry(r * 0.085, 0.048, r * 1.62), mats.brass);
+    spoke.position.y = 0.024;
     spoke.rotation.y = a;
+    spoke.receiveShadow = true;
     group.add(spoke);
   }
 
@@ -690,56 +744,52 @@ function buildBumper(b, mats, isSteampunk = false) {
   group.position.set(b.x, b.y, b.z);
 
   if (isSteampunk) {
-    // Cast-iron bolted mounting flange
+    // Sleek low-profile brass bell / gong bumper with warm cream-amber glowing dome
     const flange = new THREE.Mesh(
-      new THREE.CylinderGeometry(b.r * 1.04, b.r * 1.1, 0.08, 16),
+      new THREE.CylinderGeometry(b.r * 1.04, b.r * 1.12, 0.075, 20),
       mats.castIron || mats.iron
     );
-    flange.position.y = 0.04;
+    flange.position.y = 0.038;
     flange.receiveShadow = true;
     group.add(flange);
 
-    // Ribbed copper pressure-coil cylinder
-    const body = new THREE.Mesh(
-      new THREE.CylinderGeometry(b.r * 0.84, b.r * 0.9, 0.44, 18),
-      mats.copper || mats.bumperBase
+    const bellCollar = new THREE.Mesh(
+      new THREE.CylinderGeometry(b.r * 0.88, b.r * 0.98, 0.16, 20),
+      mats.brass || mats.bumperRing
     );
-    body.position.y = 0.25;
-    body.castShadow = true;
-    body.receiveShadow = true;
-    group.add(body);
+    bellCollar.position.y = 0.15;
+    bellCollar.castShadow = true;
+    bellCollar.receiveShadow = true;
+    group.add(bellCollar);
 
-    // Three gleaming brass Tesla / steam cooling coils
-    for (const hy of [0.15, 0.27, 0.39]) {
-      const coil = new THREE.Mesh(
-        new THREE.TorusGeometry(b.r * 0.92, 0.048, 8, 22),
-        mats.brass || mats.bumperRing
-      );
-      coil.rotation.x = Math.PI / 2;
-      coil.position.y = hy;
-      coil.castShadow = true;
-      group.add(coil);
-    }
+    const bellRing = new THREE.Mesh(
+      new THREE.TorusGeometry(b.r * 0.91, 0.045, 10, 24),
+      mats.gold || mats.brass
+    );
+    bellRing.rotation.x = Math.PI / 2;
+    bellRing.position.y = 0.23;
+    bellRing.castShadow = true;
+    group.add(bellRing);
 
-    // Glowing amber-cyan aether vacuum-capacitor dome & brass terminal spike
+    // Warm glowing cream-amber lantern dome
     const glassDome = new THREE.Mesh(
-      new THREE.SphereGeometry(b.r * 0.66, 16, 10, 0, Math.PI * 2, 0, Math.PI * 0.52),
+      new THREE.SphereGeometry(b.r * 0.78, 20, 12, 0, Math.PI * 2, 0, Math.PI * 0.54),
       new THREE.MeshStandardMaterial({
-        color: '#fde047',
+        color: '#fff2bd',
         emissive: '#f59e0b',
-        emissiveIntensity: 1.05,
+        emissiveIntensity: 1.35,
         roughness: 0.14,
-        metalness: 0.3,
+        metalness: 0.2,
       })
     );
-    glassDome.position.y = 0.45;
+    glassDome.position.y = 0.22;
     group.add(glassDome);
 
     const terminal = new THREE.Mesh(
-      new THREE.SphereGeometry(b.r * 0.2, 10, 8),
+      new THREE.SphereGeometry(b.r * 0.18, 12, 10),
       mats.gold
     );
-    terminal.position.y = 0.48 + b.r * 0.62;
+    terminal.position.y = 0.24 + b.r * 0.78;
     group.add(terminal);
 
     group.userData.pulse = 0;
@@ -1847,7 +1897,7 @@ export function buildCourseDiorama(course, mats, openedChestIndices = new Set())
 
   const flagRevealGroup = new THREE.Group();
   flagRevealGroup.position.set(cup.x, cup.y, cup.z);
-  const flag = createHoleFlag(isSteampunk ? mats.steampunkFlagTex : mats.jollyRogerTex);
+  const flag = createHoleFlag(isSteampunk ? mats.steampunkFlagTex : mats.jollyRogerTex, isSteampunk);
   flagRevealGroup.add(flag);
   cupGroup.add(flagRevealGroup);
 
@@ -1888,21 +1938,23 @@ export function buildCourseDiorama(course, mats, openedChestIndices = new Set())
   // Distinct rectangular mini-golf tee box (bright mat + twin side tee markers + start line)
   const teeGroup = new THREE.Group();
 
-  // Warm wooden OR riveted copper outer frame (rectangular — unmistakably different from the circular cup)
+  // Warm wooden OR gleaming brass outer frame (rectangular — unmistakably different from the circular cup)
   const teeFrame = new THREE.Mesh(
     new THREE.BoxGeometry(1.18, 0.022, 0.62),
-    isSteampunk ? mats.copper : mats.wood
+    isSteampunk ? mats.brass : mats.wood
   );
   teeFrame.position.y = 0.011;
   teeFrame.receiveShadow = true;
   teeGroup.add(teeFrame);
 
-  // Crisp bright turf OR patinated verdigris-baize tee mat inset
-  const teeTurfMat = new THREE.MeshStandardMaterial({
-    color: isSteampunk ? '#1f7056' : '#2eb872',
-    roughness: 0.82,
-    metalness: isSteampunk ? 0.15 : 0.02,
-  });
+  // Crisp bright turf OR rich dark walnut wood tee mat inset
+  const teeTurfMat = isSteampunk
+    ? mats.walnutDark
+    : new THREE.MeshStandardMaterial({
+        color: '#2eb872',
+        roughness: 0.82,
+        metalness: 0.02,
+      });
   const teePad = new THREE.Mesh(
     new THREE.BoxGeometry(1.04, 0.026, 0.48),
     teeTurfMat

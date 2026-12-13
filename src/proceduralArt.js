@@ -1948,9 +1948,9 @@ export function createMaterialLibrary() {
     vertical: true,
     hasJoints: false,
     hasPegs: false,
-    baseRGB: [72, 39, 24],
-    darkGrainRGB: [30, 14, 8],
-    highlightRGB: [108, 62, 38],
+    baseRGB: [58, 31, 18],
+    darkGrainRGB: [22, 10, 5],
+    highlightRGB: [92, 52, 30],
     seamAlpha: 0.62,
     ringStrength: 0.66,
   });
@@ -2103,28 +2103,28 @@ export function createMaterialLibrary() {
       map: mahoganyWood.map,
       bumpMap: mahoganyWood.bumpMap,
       bumpScale: 0.06,
-      roughness: 0.58,
-      metalness: 0.1,
+      roughness: 0.50,
+      metalness: 0.08,
     }),
     mahoganyExtrude: new THREE.MeshStandardMaterial({
       map: mahoganyExtTex.map,
       bumpMap: mahoganyExtTex.bumpMap,
       bumpScale: 0.065,
-      roughness: 0.58,
-      metalness: 0.1,
+      roughness: 0.50,
+      metalness: 0.08,
     }),
     walnutDark: new THREE.MeshStandardMaterial({
       map: walnutWood.map,
       bumpMap: walnutWood.bumpMap,
       bumpScale: 0.065,
-      roughness: 0.68,
+      roughness: 0.54,
       metalness: 0.08,
     }),
     walnutDarkExtrude: new THREE.MeshStandardMaterial({
       map: walnutExtTex.map,
       bumpMap: walnutExtTex.bumpMap,
       bumpScale: 0.07,
-      roughness: 0.68,
+      roughness: 0.54,
       metalness: 0.08,
     }),
     parlorOakFloor: new THREE.MeshStandardMaterial({
@@ -2140,11 +2140,11 @@ export function createMaterialLibrary() {
       metalness: 0.68,
     }),
     gold: new THREE.MeshStandardMaterial({
-      color: '#ffd147',
-      emissive: '#d48906',
-      emissiveIntensity: 0.18,
-      roughness: 0.26,
-      metalness: 0.72,
+      color: '#f0c75e',
+      emissive: '#9c6410',
+      emissiveIntensity: 0.14,
+      roughness: 0.18,
+      metalness: 0.92,
     }),
     islandSoil: new THREE.MeshStandardMaterial({
       color: '#d2a871',
@@ -2260,18 +2260,18 @@ export function createMaterialLibrary() {
     }),
     steampunkWall: new THREE.MeshStandardMaterial({
       map: createSteampunkWallTexture(),
-      roughness: 0.42,
-      metalness: 0.65,
+      roughness: 0.48,
+      metalness: 0.24,
     }),
     steampunkGreen: new THREE.MeshStandardMaterial({
       map: createSteampunkTurfTexture(),
-      roughness: 0.72,
-      metalness: 0.16,
+      roughness: 0.80,
+      metalness: 0.06,
     }),
     steampunkFast: new THREE.MeshStandardMaterial({
       map: createSteampunkFastTexture(),
-      roughness: 0.34,
-      metalness: 0.72,
+      roughness: 0.24,
+      metalness: 0.68,
     }),
     steampunkSand: new THREE.MeshStandardMaterial({
       map: createSteampunkSlagTexture(),
@@ -2279,19 +2279,19 @@ export function createMaterialLibrary() {
       metalness: 0.22,
     }),
     steampunkWallCap: new THREE.MeshStandardMaterial({
-      color: '#e5b154',
-      roughness: 0.28,
-      metalness: 0.78,
+      color: '#e8c05e',
+      roughness: 0.20,
+      metalness: 0.90,
     }),
     brass: new THREE.MeshStandardMaterial({
-      color: '#d4a246',
-      roughness: 0.28,
-      metalness: 0.82,
+      color: '#dcb04c',
+      roughness: 0.22,
+      metalness: 0.88,
     }),
     copper: new THREE.MeshStandardMaterial({
-      color: '#b8683a',
-      roughness: 0.34,
-      metalness: 0.76,
+      color: '#b86332',
+      roughness: 0.24,
+      metalness: 0.86,
     }),
     castIron: new THREE.MeshStandardMaterial({
       color: '#2e333a',
@@ -2397,7 +2397,7 @@ export function createConveyorTexture() {
 }
 
 
-/** Victorian patinated verdigris-emerald baize inlaid with riveted brass horological plates & etched gear arcs */
+/** Deep billiard-emerald checkered velvet baize inlaid with recessed dark-emerald grout seams */
 export function createSteampunkTurfTexture() {
   const size = 512;
   const canvas = document.createElement('canvas');
@@ -2405,75 +2405,38 @@ export function createSteampunkTurfTexture() {
   canvas.height = size;
   const ctx = canvas.getContext('2d');
 
-  // Deep Victorian emerald-verdigris baize base
-  ctx.fillStyle = '#1b644e';
+  // Deep billiard emerald-green base
+  ctx.fillStyle = '#186038';
   ctx.fillRect(0, 0, size, size);
 
-  // Tile into 4x4 horological movement baize panels with subtle bevel & brass inlay borders
+  // Tile into 4x4 square emerald billiard felt tiles with crisp dark-emerald grout seams
   const cells = 4;
   const cw = size / cells;
   for (let gx = 0; gx < cells; gx++) {
     for (let gy = 0; gy < cells; gy++) {
       const x0 = gx * cw;
       const y0 = gy * cw;
-      ctx.fillStyle = (gx + gy) % 2 === 0 ? '#1f6d55' : '#185945';
+      ctx.fillStyle = (gx + gy) % 2 === 0 ? '#1e6e42' : '#186038';
       ctx.fillRect(x0 + 3, y0 + 3, cw - 6, cw - 6);
 
-      // Subtle warm brass inlay hairline around each panel
-      ctx.strokeStyle = 'rgba(218, 168, 76, 0.34)';
-      ctx.lineWidth = 2;
-      ctx.strokeRect(x0 + 4, y0 + 4, cw - 8, cw - 8);
+      // Subtle bevel highlight inside top & left edge of each tile
+      ctx.strokeStyle = 'rgba(134, 239, 172, 0.10)';
+      ctx.lineWidth = 1.5;
+      ctx.strokeRect(x0 + 4.5, y0 + 4.5, cw - 9, cw - 9);
 
-      // Dark recessed iron seam groove
-      ctx.strokeStyle = 'rgba(12, 32, 24, 0.55)';
-      ctx.lineWidth = 2.5;
-      ctx.strokeRect(x0 + 1, y0 + 1, cw - 2, cw - 2);
-
-      // Brass corner rivets at panel junctions
-      for (const [rx, ry] of [
-        [x0 + 9, y0 + 9],
-        [x0 + cw - 9, y0 + 9],
-        [x0 + 9, y0 + cw - 9],
-        [x0 + cw - 9, y0 + cw - 9],
-      ]) {
-        ctx.fillStyle = 'rgba(229, 177, 84, 0.55)';
-        ctx.beginPath();
-        ctx.arc(rx, ry, 2.8, 0, Math.PI * 2);
-        ctx.fill();
-      }
+      // Crisp recessed dark-emerald grout seam
+      ctx.strokeStyle = '#0b2e1b';
+      ctx.lineWidth = 3.5;
+      ctx.strokeRect(x0 + 1.5, y0 + 1.5, cw - 3, cw - 3);
     }
   }
 
-  // Faint engraved golden horological calibration ring & degree tick marks in the center of 2x2 quadrants
-  for (const [cx, cy] of [
-    [128, 128],
-    [384, 384],
-  ]) {
-    ctx.strokeStyle = 'rgba(235, 188, 94, 0.18)';
-    ctx.lineWidth = 1.8;
-    ctx.beginPath();
-    ctx.arc(cx, cy, 78, 0, Math.PI * 2);
-    ctx.stroke();
-
-    ctx.beginPath();
-    ctx.arc(cx, cy, 56, 0, Math.PI * 2);
-    ctx.stroke();
-
-    for (let t = 0; t < 12; t++) {
-      const a = (t / 12) * Math.PI * 2;
-      ctx.beginPath();
-      ctx.moveTo(cx + Math.cos(a) * 58, cy + Math.sin(a) * 58);
-      ctx.lineTo(cx + Math.cos(a) * 76, cy + Math.sin(a) * 76);
-      ctx.stroke();
-    }
-  }
-
-  // Fine woven baize felt grain
+  // Fine velvet baize felt grain
   const rng = createRng(733);
-  for (let i = 0; i < 4200; i++) {
+  for (let i = 0; i < 4400; i++) {
     const x = rng() * size;
     const y = rng() * size;
-    ctx.fillStyle = rng() > 0.5 ? 'rgba(180, 240, 215, 0.055)' : 'rgba(8, 28, 22, 0.075)';
+    ctx.fillStyle = rng() > 0.5 ? 'rgba(167, 243, 208, 0.045)' : 'rgba(6, 24, 14, 0.075)';
     ctx.fillRect(x, y, 2, 2);
   }
 
@@ -2485,7 +2448,7 @@ export function createSteampunkTurfTexture() {
   return tex;
 }
 
-/** Burnished brushed-brass & copper riveted speed-runner plate for Steampunk 'fast' lanes */
+/** Warm polished inlaid champagne-brass & light-gold plank runner for Steampunk 'fast' lanes */
 export function createSteampunkFastTexture() {
   const size = 256;
   const canvas = document.createElement('canvas');
@@ -2494,32 +2457,31 @@ export function createSteampunkFastTexture() {
   const ctx = canvas.getContext('2d');
 
   const grad = ctx.createLinearGradient(0, 0, size, 0);
-  grad.addColorStop(0, '#9a5b2c');
-  grad.addColorStop(0.18, '#cf9b42');
-  grad.addColorStop(0.5, '#e4b558');
-  grad.addColorStop(0.82, '#cf9b42');
-  grad.addColorStop(1, '#9a5b2c');
+  grad.addColorStop(0, '#ba8938');
+  grad.addColorStop(0.22, '#d6ab56');
+  grad.addColorStop(0.5, '#ebd08c');
+  grad.addColorStop(0.78, '#d6ab56');
+  grad.addColorStop(1, '#ba8938');
   ctx.fillStyle = grad;
   ctx.fillRect(0, 0, size, size);
 
-  // Machined longitudinal brass speed grooves
-  for (let x = 24; x < size - 16; x += 16) {
-    ctx.fillStyle = 'rgba(255, 245, 200, 0.16)';
-    ctx.fillRect(x, 0, 2, size);
-    ctx.fillStyle = 'rgba(55, 32, 12, 0.22)';
-    ctx.fillRect(x + 2, 0, 2, size);
+  // Clean longitudinal inlaid brass plank seams
+  const plankCount = 4;
+  const pw = size / plankCount;
+  for (let p = 0; p < plankCount; p++) {
+    const px = p * pw;
+    ctx.fillStyle = 'rgba(255, 248, 220, 0.14)';
+    ctx.fillRect(px + 2, 0, 2, size);
+    ctx.fillStyle = 'rgba(72, 46, 14, 0.34)';
+    ctx.fillRect(px, 0, 2, size);
   }
 
-  // Transverse riveted boiler seams & copper rivets
+  // Subtle transverse inlay lines
   for (let y = 0; y < size; y += 64) {
-    ctx.fillStyle = 'rgba(48, 26, 10, 0.42)';
-    ctx.fillRect(0, y, size, 3);
-    for (let rx = 14; rx < size; rx += 28) {
-      ctx.fillStyle = '#f8d07a';
-      ctx.beginPath();
-      ctx.arc(rx, y + 10, 3.2, 0, Math.PI * 2);
-      ctx.fill();
-    }
+    ctx.fillStyle = 'rgba(72, 46, 14, 0.24)';
+    ctx.fillRect(0, y, size, 2);
+    ctx.fillStyle = 'rgba(255, 248, 220, 0.16)';
+    ctx.fillRect(0, y + 2, size, 1.5);
   }
 
   const tex = new THREE.CanvasTexture(canvas);
@@ -2563,7 +2525,7 @@ export function createSteampunkSlagTexture() {
   return tex;
 }
 
-/** Riveted copper & brass steampunk boiler-plate wall texture */
+/** Deep oiled dark-walnut & aged-bronze baseboard paneling texture for Steampunk rails */
 export function createSteampunkWallTexture() {
   const size = 256;
   const canvas = document.createElement('canvas');
@@ -2571,36 +2533,36 @@ export function createSteampunkWallTexture() {
   canvas.height = size;
   const ctx = canvas.getContext('2d');
 
-  ctx.fillStyle = '#7c4a2d';
+  ctx.fillStyle = '#382012';
   ctx.fillRect(0, 0, size, size);
 
   const grad = ctx.createLinearGradient(0, 0, 0, size);
-  grad.addColorStop(0, 'rgba(255,215,150,0.18)');
-  grad.addColorStop(0.5, 'rgba(0,0,0,0)');
-  grad.addColorStop(1, 'rgba(20,10,5,0.28)');
+  grad.addColorStop(0, 'rgba(232, 192, 94, 0.16)');
+  grad.addColorStop(0.25, 'rgba(0, 0, 0, 0)');
+  grad.addColorStop(0.75, 'rgba(0, 0, 0, 0.12)');
+  grad.addColorStop(1, 'rgba(18, 8, 4, 0.42)');
   ctx.fillStyle = grad;
   ctx.fillRect(0, 0, size, size);
 
-  // Panel seams
-  ctx.strokeStyle = '#3d2112';
-  ctx.lineWidth = 5;
-  ctx.strokeRect(4, 4, size - 8, size - 8);
+  // Subtle horizontal walnut wood grain lines
+  const rng = createRng(907);
+  for (let y = 0; y < size; y += 4) {
+    ctx.fillStyle = rng() > 0.5 ? 'rgba(22, 10, 5, 0.24)' : 'rgba(96, 54, 28, 0.18)';
+    ctx.fillRect(0, y, size, 2);
+  }
+
+  // Fine brass trim inset lines along top & bottom edges
+  ctx.fillStyle = 'rgba(220, 176, 76, 0.48)';
+  ctx.fillRect(0, 10, size, 4);
+  ctx.fillRect(0, size - 14, size, 4);
+
+  // Clean panel vertical seam
+  ctx.strokeStyle = '#1b0d06';
+  ctx.lineWidth = 4;
   ctx.beginPath();
   ctx.moveTo(size * 0.5, 0);
   ctx.lineTo(size * 0.5, size);
   ctx.stroke();
-
-  // Brass rivets
-  ctx.fillStyle = '#e5b154';
-  const rivetXs = [18, size * 0.5 - 18, size * 0.5 + 18, size - 18];
-  const rivetYs = [22, size * 0.5, size - 22];
-  for (const rx of rivetXs) {
-    for (const ry of rivetYs) {
-      ctx.beginPath();
-      ctx.arc(rx, ry, 5.5, 0, Math.PI * 2);
-      ctx.fill();
-    }
-  }
 
   const tex = new THREE.CanvasTexture(canvas);
   tex.colorSpace = THREE.SRGBColorSpace;
@@ -2609,7 +2571,7 @@ export function createSteampunkWallTexture() {
 }
 
 
-/** Steampunk Victorian brass-clockwork gear pennant flag texture */
+/** Steampunk Victorian charcoal-obsidian & gold-gear pennant flag texture */
 export function createSteampunkFlagTexture() {
   const w = 512;
   const h = 300;
@@ -2619,19 +2581,19 @@ export function createSteampunkFlagTexture() {
   const ctx = canvas.getContext('2d');
 
   const bg = ctx.createLinearGradient(0, 0, w, h);
-  bg.addColorStop(0, '#1e2f44');
-  bg.addColorStop(0.55, '#132032');
-  bg.addColorStop(1, '#0b1320');
+  bg.addColorStop(0, '#161310');
+  bg.addColorStop(0.55, '#1d1813');
+  bg.addColorStop(1, '#221c16');
   ctx.fillStyle = bg;
   ctx.fillRect(0, 0, w, h);
 
-  // Burnished copper & brass Victorian border bands
-  ctx.fillStyle = '#b45309';
-  ctx.fillRect(0, 0, w, 22);
-  ctx.fillRect(0, h - 22, w, 22);
-  ctx.fillStyle = '#fbbf24';
-  ctx.fillRect(0, 22, w, 6);
-  ctx.fillRect(0, h - 28, w, 6);
+  // Crisp gold pinstripe borders
+  ctx.fillStyle = '#dcb04c';
+  ctx.fillRect(0, 14, w, 6);
+  ctx.fillRect(0, h - 20, w, 6);
+  ctx.fillStyle = '#a87c28';
+  ctx.fillRect(0, 24, w, 2);
+  ctx.fillRect(0, h - 26, w, 2);
 
   // Dimensional brass clockwork gear & inner escapement spokes
   const cx = w * 0.44;
@@ -2644,9 +2606,9 @@ export function createSteampunkFlagTexture() {
   ctx.shadowOffsetY = 4;
 
   const gearGrad = ctx.createLinearGradient(-64, -64, 64, 64);
-  gearGrad.addColorStop(0, '#fef08a');
-  gearGrad.addColorStop(0.45, '#f59e0b');
-  gearGrad.addColorStop(1, '#92400e');
+  gearGrad.addColorStop(0, '#fde68a');
+  gearGrad.addColorStop(0.45, '#e8c05e');
+  gearGrad.addColorStop(1, '#9c6410');
   ctx.fillStyle = gearGrad;
 
   const teeth = 12;
@@ -2662,13 +2624,13 @@ export function createSteampunkFlagTexture() {
   ctx.fill();
 
   ctx.shadowColor = 'transparent';
-  ctx.fillStyle = '#132032';
+  ctx.fillStyle = '#191511';
   ctx.beginPath();
   ctx.arc(0, 0, 42, 0, Math.PI * 2);
   ctx.fill();
 
   // 4 clockwork wheel spokes + copper hub
-  ctx.strokeStyle = '#fbbf24';
+  ctx.strokeStyle = '#e8c05e';
   ctx.lineWidth = 8;
   for (let s = 0; s < 4; s++) {
     const a = (s / 4) * Math.PI;
@@ -2677,7 +2639,7 @@ export function createSteampunkFlagTexture() {
     ctx.lineTo(Math.cos(a) * 42, Math.sin(a) * 42);
     ctx.stroke();
   }
-  ctx.fillStyle = '#d97706';
+  ctx.fillStyle = '#c88d32';
   ctx.beginPath();
   ctx.arc(0, 0, 17, 0, Math.PI * 2);
   ctx.fill();
@@ -2689,8 +2651,8 @@ export function createSteampunkFlagTexture() {
 
   paintFlagFabricDetails(ctx, w, h, {
     headerWidth: 34,
-    headerColor: '#9a6b48',
-    stitchColor: 'rgba(251, 191, 36, 0.56)',
+    headerColor: '#6d502e',
+    stitchColor: 'rgba(232, 192, 94, 0.52)',
     hemInset: 11,
     seed: 2003,
   });
@@ -3197,143 +3159,143 @@ export const ATMOSPHERE_PRESETS = {
     moonlitBall: true,
   },
   brass_dusk: {
-    skyTop: '#2b1d2e',
-    skyMid: '#7c4338',
-    skyHorizon: '#e59a54',
-    skyBottom: '#2d2324',
-    sunDir: [-0.5, 0.25, -0.75],
-    sunColor: '#ffbe6b',
-    sunGlow: 1.05,
+    skyTop: '#140a06',
+    skyMid: '#241209',
+    skyHorizon: '#4a2814',
+    skyBottom: '#140a06',
+    sunDir: [-0.45, 0.35, -0.82],
+    sunColor: '#ffe0a3',
+    sunGlow: 0.72,
     moonMode: 0,
-    stars: 0.15,
-    fogColor: '#8d5742',
-    hemiSky: '#ffd9a8',
-    hemiGround: '#3d2b24',
-    hemiInt: 0.92,
-    sunLightColor: '#ffcf86',
-    sunInt: 1.95,
-    sunPos: [-12, 16, -10],
-    rimColor: '#60a5fa',
-    rimInt: 0.45,
-    cloudColor: '#f5cfa0',
-    cloudEmissive: '#78350f',
-    cloudEmissiveInt: 0.22,
-    waterDeep: '#1a2b34',
-    waterShallow: '#2f5662',
+    stars: 0.0,
+    fogColor: '#241209',
+    hemiSky: '#ffe0a3',
+    hemiGround: '#241209',
+    hemiInt: 0.88,
+    sunLightColor: '#ffe0a3',
+    sunInt: 1.92,
+    sunPos: [-10, 18, -10],
+    rimColor: '#f5a638',
+    rimInt: 0.62,
+    cloudColor: '#6b4228',
+    cloudEmissive: '#3d1f0d',
+    cloudEmissiveInt: 0.16,
+    waterDeep: '#12181c',
+    waterShallow: '#213a36',
     waterFoam: '#fcd34d',
-    exposure: 1.06,
+    exposure: 1.10,
     moonlitBall: false,
   },
   gaslight: {
-    skyTop: '#111827',
-    skyMid: '#282c3d',
-    skyHorizon: '#925d36',
-    skyBottom: '#151922',
-    sunDir: [0.4, 0.3, -0.8],
-    sunColor: '#fbbf24',
-    sunGlow: 0.6,
-    moonMode: 0.65,
-    stars: 0.55,
-    fogColor: '#362d33',
-    hemiSky: '#fde68a',
-    hemiGround: '#1f242e',
-    hemiInt: 0.78,
-    sunLightColor: '#fcd34d',
-    sunInt: 1.45,
-    sunPos: [10, 17, 8],
-    rimColor: '#38bdf8',
-    rimInt: 0.55,
-    cloudColor: '#6b6570',
-    cloudEmissive: '#78350f',
-    cloudEmissiveInt: 0.18,
-    waterDeep: '#0f1d28',
-    waterShallow: '#1e3c4c',
+    skyTop: '#120905',
+    skyMid: '#211108',
+    skyHorizon: '#462512',
+    skyBottom: '#120905',
+    sunDir: [0.38, 0.36, -0.84],
+    sunColor: '#ffd994',
+    sunGlow: 0.68,
+    moonMode: 0,
+    stars: 0.0,
+    fogColor: '#221109',
+    hemiSky: '#ffd994',
+    hemiGround: '#221108',
+    hemiInt: 0.82,
+    sunLightColor: '#ffe2ad',
+    sunInt: 1.75,
+    sunPos: [10, 17, 6],
+    rimColor: '#f5a638',
+    rimInt: 0.58,
+    cloudColor: '#5c3924',
+    cloudEmissive: '#381c0c',
+    cloudEmissiveInt: 0.14,
+    waterDeep: '#10171b',
+    waterShallow: '#1f3634',
     waterFoam: '#fde68a',
-    exposure: 1.04,
-    moonlitBall: true,
+    exposure: 1.09,
+    moonlitBall: false,
   },
   foundry: {
-    skyTop: '#241418',
-    skyMid: '#642c24',
-    skyHorizon: '#d97736',
-    skyBottom: '#221512',
-    sunDir: [0.35, 0.22, -0.85],
-    sunColor: '#fb923c',
-    sunGlow: 1.15,
+    skyTop: '#180b06',
+    skyMid: '#2d150a',
+    skyHorizon: '#592e15',
+    skyBottom: '#160a05',
+    sunDir: [0.35, 0.32, -0.88],
+    sunColor: '#ffd28a',
+    sunGlow: 0.85,
     moonMode: 0,
-    stars: 0.08,
-    fogColor: '#6e3a2c',
-    hemiSky: '#fed7aa',
-    hemiGround: '#361f18',
-    hemiInt: 0.88,
-    sunLightColor: '#fdba74',
-    sunInt: 1.85,
-    sunPos: [11, 15, -9],
-    rimColor: '#fbbf24',
-    rimInt: 0.52,
-    cloudColor: '#c28b70',
-    cloudEmissive: '#9a3412',
-    cloudEmissiveInt: 0.28,
-    waterDeep: '#1d242b',
-    waterShallow: '#374852',
+    stars: 0.0,
+    fogColor: '#2c150a',
+    hemiSky: '#ffd99e',
+    hemiGround: '#29140a',
+    hemiInt: 0.90,
+    sunLightColor: '#ffda99',
+    sunInt: 1.98,
+    sunPos: [11, 16, -9],
+    rimColor: '#fb923c',
+    rimInt: 0.66,
+    cloudColor: '#7a4427',
+    cloudEmissive: '#54240d',
+    cloudEmissiveInt: 0.20,
+    waterDeep: '#14191c',
+    waterShallow: '#293e38',
     waterFoam: '#fdba74',
-    exposure: 1.06,
+    exposure: 1.11,
     moonlitBall: false,
   },
   clockwork_night: {
-    skyTop: '#090e1c',
-    skyMid: '#18243c',
-    skyHorizon: '#3c4a66',
-    skyBottom: '#0b101a',
-    sunDir: [-0.35, 0.45, -0.78],
-    sunColor: '#c7d2fe',
-    sunGlow: 0.45,
-    moonMode: 1,
-    stars: 0.92,
-    fogColor: '#1b263b',
-    hemiSky: '#a5b4fc',
-    hemiGround: '#1a202c',
-    hemiInt: 0.72,
-    sunLightColor: '#fde68a',
-    sunInt: 1.32,
-    sunPos: [-9, 19, 10],
-    rimColor: '#38bdf8',
-    rimInt: 0.65,
-    cloudColor: '#435069',
-    cloudEmissive: '#1e293b',
-    cloudEmissiveInt: 0.16,
-    waterDeep: '#0a1626',
-    waterShallow: '#16354d',
-    waterFoam: '#7dd3fc',
-    exposure: 1.05,
-    moonlitBall: true,
+    skyTop: '#100805',
+    skyMid: '#1c0e07',
+    skyHorizon: '#3c2010',
+    skyBottom: '#100805',
+    sunDir: [-0.35, 0.42, -0.82],
+    sunColor: '#ffe0a3',
+    sunGlow: 0.58,
+    moonMode: 0.25,
+    stars: 0.18,
+    fogColor: '#1d0f08',
+    hemiSky: '#ffd89a',
+    hemiGround: '#1e0f07',
+    hemiInt: 0.78,
+    sunLightColor: '#ffe0a3',
+    sunInt: 1.68,
+    sunPos: [-9, 19, 8],
+    rimColor: '#f5a638',
+    rimInt: 0.64,
+    cloudColor: '#4b2d1b',
+    cloudEmissive: '#291408',
+    cloudEmissiveInt: 0.15,
+    waterDeep: '#0f161a',
+    waterShallow: '#1b3330',
+    waterFoam: '#fde68a',
+    exposure: 1.08,
+    moonlitBall: false,
   },
   aether_dawn: {
-    skyTop: '#1b3147',
-    skyMid: '#4f7a8a',
-    skyHorizon: '#e8b67d',
-    skyBottom: '#1c2b33',
-    sunDir: [0.55, 0.28, -0.72],
-    sunColor: '#fde68a',
-    sunGlow: 0.95,
+    skyTop: '#180d07',
+    skyMid: '#2e180c',
+    skyHorizon: '#5e361c',
+    skyBottom: '#180c06',
+    sunDir: [0.52, 0.34, -0.78],
+    sunColor: '#ffe8b8',
+    sunGlow: 0.88,
     moonMode: 0,
-    stars: 0.12,
-    fogColor: '#7a8a8e',
-    hemiSky: '#e0f2fe',
-    hemiGround: '#334155',
+    stars: 0.0,
+    fogColor: '#2e180c',
+    hemiSky: '#ffe8bd',
+    hemiGround: '#29150b',
     hemiInt: 0.96,
-    sunLightColor: '#fef08a',
-    sunInt: 1.9,
-    sunPos: [13, 18, -8],
-    rimColor: '#38bdf8',
-    rimInt: 0.42,
-    cloudColor: '#f1f5f9',
-    cloudEmissive: '#b45309',
-    cloudEmissiveInt: 0.12,
-    waterDeep: '#123040',
-    waterShallow: '#225e6e',
-    waterFoam: '#bae6fd',
-    exposure: 1.06,
+    sunLightColor: '#ffe6b3',
+    sunInt: 2.02,
+    sunPos: [12, 18, -8],
+    rimColor: '#f5b041',
+    rimInt: 0.58,
+    cloudColor: '#8f5d38',
+    cloudEmissive: '#592e14',
+    cloudEmissiveInt: 0.18,
+    waterDeep: '#121d20',
+    waterShallow: '#22453d',
+    waterFoam: '#fef08a',
+    exposure: 1.12,
     moonlitBall: false,
   },
   cabin_warm: {
@@ -3393,6 +3355,68 @@ export const ATMOSPHERE_PRESETS = {
     moonlitBall: true,
   },
 };
+
+/** Warm Steampunk PMREM environment map for rich metallic brass & copper reflections */
+export function createSteampunkEnvMap(renderer) {
+  const w = 512;
+  const h = 256;
+  const canvas = document.createElement('canvas');
+  canvas.width = w;
+  canvas.height = h;
+  const ctx = canvas.getContext('2d');
+
+  // Vertical studio interior gradient: dark walnut ceiling -> warm copper/amber horizon -> dark walnut floor
+  const bg = ctx.createLinearGradient(0, 0, 0, h);
+  bg.addColorStop(0.0, '#160b06');
+  bg.addColorStop(0.28, '#241209');
+  bg.addColorStop(0.46, '#7a3e1d');
+  bg.addColorStop(0.52, '#c97b32');
+  bg.addColorStop(0.60, '#6a3316');
+  bg.addColorStop(0.76, '#241209');
+  bg.addColorStop(1.0, '#160b06');
+  ctx.fillStyle = bg;
+  ctx.fillRect(0, 0, w, h);
+
+  // Warm tungsten lantern specular hotspots for bright metallic highlights
+  const hotspots = [
+    [w * 0.22, h * 0.40, 48, 'rgba(255, 243, 204, 0.92)', 'rgba(255, 190, 85, 0.45)'],
+    [w * 0.50, h * 0.34, 58, 'rgba(255, 243, 204, 0.95)', 'rgba(255, 190, 85, 0.50)'],
+    [w * 0.78, h * 0.40, 48, 'rgba(255, 243, 204, 0.92)', 'rgba(255, 190, 85, 0.45)'],
+    [w * 0.35, h * 0.52, 36, 'rgba(255, 190, 85, 0.75)', 'rgba(201, 123, 50, 0.25)'],
+    [w * 0.65, h * 0.52, 36, 'rgba(255, 190, 85, 0.75)', 'rgba(201, 123, 50, 0.25)'],
+  ];
+  for (const [hx, hy, hr, inner, mid] of hotspots) {
+    const g = ctx.createRadialGradient(hx, hy, 2, hx, hy, hr);
+    g.addColorStop(0, inner);
+    g.addColorStop(0.45, mid);
+    g.addColorStop(1, 'rgba(122, 62, 29, 0)');
+    ctx.fillStyle = g;
+    ctx.beginPath();
+    ctx.arc(hx, hy, hr, 0, Math.PI * 2);
+    ctx.fill();
+  }
+
+  // Two subtle pale ice-blue vertical reflection strips representing boiler sight-gauges
+  for (const sx of [w * 0.12, w * 0.88]) {
+    const sg = ctx.createLinearGradient(sx - 10, 0, sx + 10, 0);
+    sg.addColorStop(0, 'rgba(140, 211, 255, 0)');
+    sg.addColorStop(0.5, 'rgba(140, 211, 255, 0.65)');
+    sg.addColorStop(1, 'rgba(140, 211, 255, 0)');
+    ctx.fillStyle = sg;
+    ctx.fillRect(sx - 10, h * 0.36, 20, h * 0.26);
+  }
+
+  const equirectTex = new THREE.CanvasTexture(canvas);
+  equirectTex.mapping = THREE.EquirectangularReflectionMapping;
+  equirectTex.colorSpace = THREE.SRGBColorSpace;
+
+  const pmrem = new THREE.PMREMGenerator(renderer);
+  pmrem.compileEquirectangularShader();
+  const envTex = pmrem.fromEquirectangular(equirectTex).texture;
+  equirectTex.dispose();
+  pmrem.dispose();
+  return envTex;
+}
 
 /** Apply time-of-day, wet sheen, moonlight, and water mood to the active scene */
 export function applyAtmosphere(scene, renderer, lighting, skyDome, clouds, mats, weather) {
@@ -4855,21 +4879,27 @@ export function createFloatingClouds() {
 }
 
 /** Animated realistic woven pirate/steampunk pin flag with halyard rigging, gravity drape & downwind aerodynamics */
-export function createHoleFlag(jollyRogerTex = null) {
+export function createHoleFlag(jollyRogerTex = null, isSteampunk = false) {
   const group = new THREE.Group();
 
   const poleAssembly = new THREE.Group();
   group.add(poleAssembly);
 
-  const poleMat = new THREE.MeshStandardMaterial({
-    color: '#d9bf8c',
-    roughness: 0.38,
-    metalness: 0.32,
-  });
+  const poleMat = isSteampunk
+    ? new THREE.MeshStandardMaterial({
+        color: '#dcb04c',
+        roughness: 0.22,
+        metalness: 0.88,
+      })
+    : new THREE.MeshStandardMaterial({
+        color: '#d9bf8c',
+        roughness: 0.38,
+        metalness: 0.32,
+      });
   const brassMat = new THREE.MeshStandardMaterial({
-    color: '#ffd147',
-    roughness: 0.25,
-    metalness: 0.76,
+    color: isSteampunk ? '#e8c05e' : '#ffd147',
+    roughness: isSteampunk ? 0.20 : 0.25,
+    metalness: isSteampunk ? 0.90 : 0.76,
   });
   const ropeMat = new THREE.MeshStandardMaterial({
     color: '#e5d3b0',
@@ -5281,88 +5311,125 @@ export function createMiniPirate(variant = 0) {
 // 5. STEAMPUNK ALLEY 3D SCENERY PROPS
 // ============================================================
 
-/** Victorian wrought-iron street gaslamp with glowing amber lantern */
+/** Victorian wrought-iron street gaslamp with glowing warm-amber trapezoid lantern */
 export function createGasLamp(scale = 1) {
   const group = new THREE.Group();
-  const ironMat = new THREE.MeshStandardMaterial({ color: '#262b33', roughness: 0.55, metalness: 0.78 });
-  const brassMat = new THREE.MeshStandardMaterial({ color: '#d4a246', roughness: 0.28, metalness: 0.85 });
+  const ironMat = new THREE.MeshStandardMaterial({ color: '#17181c', roughness: 0.45, metalness: 0.65 });
+  const brassMat = new THREE.MeshStandardMaterial({ color: '#e8c05e', roughness: 0.20, metalness: 0.90 });
   const glassMat = new THREE.MeshStandardMaterial({
-    color: '#fef08a',
-    emissive: '#f59e0b',
-    emissiveIntensity: 1.4,
-    roughness: 0.15,
+    color: '#fff2bd',
+    emissive: '#ffaa2b',
+    emissiveIntensity: 1.75,
+    roughness: 0.14,
+  });
+  const haloMat = new THREE.MeshBasicMaterial({
+    color: '#ffbe55',
+    transparent: true,
+    opacity: 0.22,
+    depthWrite: false,
   });
 
-  const base = new THREE.Mesh(new THREE.CylinderGeometry(0.18, 0.26, 0.35, 8), ironMat);
-  base.position.y = 0.175;
+  const base = new THREE.Mesh(new THREE.CylinderGeometry(0.15, 0.26, 0.38, 12), ironMat);
+  base.position.y = 0.19;
   base.castShadow = true;
   group.add(base);
 
-  const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.09, 2.3, 8), ironMat);
-  pole.position.y = 1.45;
+  const baseCollar = new THREE.Mesh(new THREE.TorusGeometry(0.16, 0.03, 8, 16), brassMat);
+  baseCollar.rotation.x = Math.PI / 2;
+  baseCollar.position.y = 0.37;
+  group.add(baseCollar);
+
+  const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.052, 0.092, 2.25, 12), ironMat);
+  pole.position.y = 1.48;
   pole.castShadow = true;
   group.add(pole);
 
-  const collar = new THREE.Mesh(new THREE.CylinderGeometry(0.14, 0.12, 0.14, 8), brassMat);
-  collar.position.y = 2.55;
+  const collar = new THREE.Mesh(new THREE.CylinderGeometry(0.13, 0.10, 0.13, 10), brassMat);
+  collar.position.y = 2.58;
   group.add(collar);
 
-  const lantern = new THREE.Mesh(new THREE.CylinderGeometry(0.22, 0.14, 0.42, 6), glassMat);
-  lantern.position.y = 2.82;
+  // Warm-amber glowing trapezoid lantern glass
+  const lantern = new THREE.Mesh(new THREE.CylinderGeometry(0.24, 0.14, 0.42, 4), glassMat);
+  lantern.rotation.y = Math.PI / 4;
+  lantern.position.y = 2.85;
   group.add(lantern);
 
-  const cap = new THREE.Mesh(new THREE.ConeGeometry(0.28, 0.26, 6), brassMat);
-  cap.position.y = 3.16;
+  // 4 slim black corner mullions framing the glowing lantern panes
+  for (let i = 0; i < 4; i++) {
+    const a = (i / 4) * Math.PI * 2 + Math.PI / 4;
+    const mullion = new THREE.Mesh(new THREE.CylinderGeometry(0.014, 0.014, 0.44, 6), ironMat);
+    mullion.position.set(Math.cos(a) * 0.19, 2.85, Math.sin(a) * 0.19);
+    mullion.rotation.z = Math.cos(a) * -0.20;
+    mullion.rotation.x = Math.sin(a) * 0.20;
+    group.add(mullion);
+  }
+
+  // Subtle warm additive halo around lantern
+  const halo = new THREE.Mesh(new THREE.SphereGeometry(0.36, 12, 10), haloMat);
+  halo.position.y = 2.85;
+  group.add(halo);
+
+  // Peaked brass-trimmed roof cap
+  const cap = new THREE.Mesh(new THREE.ConeGeometry(0.29, 0.26, 4), ironMat);
+  cap.rotation.y = Math.PI / 4;
+  cap.position.y = 3.19;
   cap.castShadow = true;
   group.add(cap);
 
+  const capFinial = new THREE.Mesh(new THREE.SphereGeometry(0.055, 10, 8), brassMat);
+  capFinial.position.y = 3.34;
+  group.add(capFinial);
+
   group.scale.setScalar(scale);
   group.userData.update = (t) => {
-    glassMat.emissiveIntensity = 1.25 + Math.sin(t * 7.5 + scale * 4) * 0.18;
+    const flicker = Math.sin(t * 7.5 + scale * 4) * 0.16;
+    glassMat.emissiveIntensity = 1.75 + flicker;
+    haloMat.opacity = 0.20 + flicker * 0.08;
   };
   return group;
 }
 
-/** Brick & cast-iron foundry smokestack with rising translucent steam puffs */
+/** Burnished copper & dark-iron vertical pipe column banded with brass collar rings & rising steam puffs */
 export function createSmokestack(scale = 1) {
   const group = new THREE.Group();
-  const brickMat = new THREE.MeshStandardMaterial({ color: '#6b3a2e', roughness: 0.86, flatShading: true });
-  const ironMat = new THREE.MeshStandardMaterial({ color: '#2b3038', roughness: 0.55, metalness: 0.75 });
-  const brassMat = new THREE.MeshStandardMaterial({ color: '#d4a246', roughness: 0.3, metalness: 0.82 });
+  const copperMat = new THREE.MeshStandardMaterial({ color: '#b86332', roughness: 0.22, metalness: 0.88 });
+  const ironMat = new THREE.MeshStandardMaterial({ color: '#26211e', roughness: 0.48, metalness: 0.65 });
+  const brassMat = new THREE.MeshStandardMaterial({ color: '#e8c05e', roughness: 0.18, metalness: 0.92 });
 
-  const base = new THREE.Mesh(new THREE.BoxGeometry(1.15, 0.85, 1.15), brickMat);
-  base.position.y = 0.42;
+  const base = new THREE.Mesh(new THREE.CylinderGeometry(0.46, 0.56, 0.62, 16), ironMat);
+  base.position.y = 0.31;
   base.castShadow = true;
   base.receiveShadow = true;
   group.add(base);
 
-  const stack = new THREE.Mesh(new THREE.CylinderGeometry(0.28, 0.44, 3.2, 10), brickMat);
-  stack.position.y = 2.35;
+  const stack = new THREE.Mesh(new THREE.CylinderGeometry(0.28, 0.38, 3.4, 16), copperMat);
+  stack.position.y = 2.3;
   stack.castShadow = true;
   group.add(stack);
 
-  for (const ry of [1.5, 2.7, 3.6]) {
-    const band = new THREE.Mesh(new THREE.TorusGeometry(0.36 - (ry - 1.5) * 0.03, 0.045, 6, 12), brassMat);
+  for (const ry of [0.68, 1.55, 2.55, 3.55]) {
+    const r = 0.41 - (ry - 0.68) * 0.032;
+    const band = new THREE.Mesh(new THREE.TorusGeometry(r, 0.052, 10, 20), brassMat);
     band.rotation.x = Math.PI / 2;
     band.position.y = ry;
     group.add(band);
   }
 
-  const rim = new THREE.Mesh(new THREE.CylinderGeometry(0.36, 0.3, 0.22, 10), ironMat);
-  rim.position.y = 3.98;
+  const rim = new THREE.Mesh(new THREE.CylinderGeometry(0.35, 0.29, 0.22, 16), brassMat);
+  rim.position.y = 4.02;
   group.add(rim);
 
   // Drifting steam puffs
   const puffs = [];
   const puffMat = new THREE.MeshStandardMaterial({
-    color: '#f1f5f9',
+    color: '#f8fafc',
     transparent: true,
-    opacity: 0.45,
+    opacity: 0.38,
     roughness: 1,
     depthWrite: false,
   });
   for (let i = 0; i < 4; i++) {
-    const p = new THREE.Mesh(new THREE.DodecahedronGeometry(0.26, 0), puffMat.clone());
+    const p = new THREE.Mesh(new THREE.DodecahedronGeometry(0.24, 0), puffMat.clone());
     p.position.y = 4.2 + i * 0.55;
     group.add(p);
     puffs.push({ mesh: p, offset: i * 0.25 });
@@ -5372,85 +5439,100 @@ export function createSmokestack(scale = 1) {
   group.userData.update = (t) => {
     for (const p of puffs) {
       const cycle = (t * 0.45 + p.offset) % 1;
-      p.mesh.position.y = 4.1 + cycle * 2.2;
-      p.mesh.position.x = Math.sin(t * 1.4 + p.offset * 6) * 0.25 * cycle;
-      p.mesh.scale.setScalar(0.6 + cycle * 1.4);
-      p.mesh.material.opacity = (1 - cycle) * 0.42;
+      p.mesh.position.y = 4.15 + cycle * 2.2;
+      p.mesh.position.x = Math.sin(t * 1.4 + p.offset * 6) * 0.22 * cycle;
+      p.mesh.scale.setScalar(0.6 + cycle * 1.35);
+      p.mesh.material.opacity = (1 - cycle) * 0.38;
     }
   };
   return group;
 }
 
-/** Pressurized copper & brass horizontal steam boiler with glowing furnace grate */
+/** Pressurized dark-walnut & copper horizontal steam boiler barrel with glowing amber furnace headlight */
 export function createSteamBoiler(scale = 1, rotY = 0) {
   const group = new THREE.Group();
-  const copperMat = new THREE.MeshStandardMaterial({ color: '#b8683a', roughness: 0.34, metalness: 0.76 });
-  const brassMat = new THREE.MeshStandardMaterial({ color: '#e5b154', roughness: 0.26, metalness: 0.86 });
-  const ironMat = new THREE.MeshStandardMaterial({ color: '#262b33', roughness: 0.6, metalness: 0.72 });
+  const barrelMat = new THREE.MeshStandardMaterial({ color: '#4d2817', roughness: 0.44, metalness: 0.28 });
+  const copperMat = new THREE.MeshStandardMaterial({ color: '#b86332', roughness: 0.22, metalness: 0.88 });
+  const brassMat = new THREE.MeshStandardMaterial({ color: '#e8c05e', roughness: 0.18, metalness: 0.92 });
+  const ironMat = new THREE.MeshStandardMaterial({ color: '#1f1c1a', roughness: 0.52, metalness: 0.72 });
   const glowMat = new THREE.MeshStandardMaterial({
-    color: '#fb923c',
-    emissive: '#ea580c',
-    emissiveIntensity: 1.3,
-    roughness: 0.2,
+    color: '#fff0b3',
+    emissive: '#ff9f1c',
+    emissiveIntensity: 1.65,
+    roughness: 0.15,
   });
 
-  const tank = new THREE.Mesh(new THREE.CylinderGeometry(0.55, 0.55, 1.45, 12), copperMat);
+  const tank = new THREE.Mesh(new THREE.CylinderGeometry(0.55, 0.55, 1.45, 18), barrelMat);
   tank.rotation.z = Math.PI / 2;
   tank.position.y = 0.85;
   tank.castShadow = true;
   group.add(tank);
 
-  for (const sx of [-0.45, 0, 0.45]) {
-    const hoop = new THREE.Mesh(new THREE.TorusGeometry(0.56, 0.04, 6, 14), brassMat);
+  for (const sx of [-0.54, 0, 0.54]) {
+    const hoop = new THREE.Mesh(new THREE.TorusGeometry(0.56, 0.044, 10, 22), brassMat);
     hoop.rotation.y = Math.PI / 2;
     hoop.position.set(sx, 0.85, 0);
     group.add(hoop);
   }
 
   for (const sx of [-0.45, 0.45]) {
-    const leg = new THREE.Mesh(new THREE.BoxGeometry(0.22, 0.5, 0.82), ironMat);
-    leg.position.set(sx, 0.25, 0);
+    const leg = new THREE.Mesh(new THREE.BoxGeometry(0.22, 0.48, 0.82), ironMat);
+    leg.position.set(sx, 0.24, 0);
     leg.castShadow = true;
     group.add(leg);
   }
 
-  const gauge = new THREE.Mesh(new THREE.CylinderGeometry(0.18, 0.18, 0.08, 12), brassMat);
+  // Side brass flywheel / gauge cap
+  const gauge = new THREE.Mesh(new THREE.CylinderGeometry(0.19, 0.19, 0.10, 16), brassMat);
   gauge.rotation.x = Math.PI / 2;
-  gauge.position.set(0, 1.05, 0.56);
+  gauge.position.set(0, 0.85, 0.56);
   group.add(gauge);
 
-  const firebox = new THREE.Mesh(new THREE.CircleGeometry(0.24, 10), glowMat);
-  firebox.position.set(0.73, 0.85, 0);
+  // Glowing circular warm-amber furnace headlight framed by a brass bezel
+  const fireboxBezel = new THREE.Mesh(new THREE.TorusGeometry(0.27, 0.042, 10, 20), brassMat);
+  fireboxBezel.rotation.y = Math.PI / 2;
+  fireboxBezel.position.set(0.73, 0.85, 0);
+  group.add(fireboxBezel);
+
+  const firebox = new THREE.Mesh(new THREE.CircleGeometry(0.25, 16), glowMat);
+  firebox.position.set(0.74, 0.85, 0);
   firebox.rotation.y = Math.PI / 2;
   group.add(firebox);
 
-  const pipe = new THREE.Mesh(new THREE.CylinderGeometry(0.11, 0.11, 0.7, 8), brassMat);
-  pipe.position.set(-0.2, 1.65, 0);
+  // Vertical brass & copper smokestack chimney
+  const pipe = new THREE.Mesh(new THREE.CylinderGeometry(0.10, 0.12, 0.78, 12), copperMat);
+  pipe.position.set(-0.22, 1.68, 0);
+  pipe.castShadow = true;
   group.add(pipe);
+
+  const pipeCap = new THREE.Mesh(new THREE.TorusGeometry(0.12, 0.028, 8, 16), brassMat);
+  pipeCap.rotation.x = Math.PI / 2;
+  pipeCap.position.set(-0.22, 2.06, 0);
+  group.add(pipeCap);
 
   group.rotation.y = rotY;
   group.scale.setScalar(scale);
   return group;
 }
 
-/** Giant decorative spinning brass clockwork cogwheel */
+/** Giant decorative spinning gleaming brass clockwork cogwheel */
 export function createGiantClockGear(scale = 1, rotY = 0) {
   const group = new THREE.Group();
-  const brassMat = new THREE.MeshStandardMaterial({ color: '#d4a246', roughness: 0.28, metalness: 0.84 });
-  const darkMat = new THREE.MeshStandardMaterial({ color: '#3b2f24', roughness: 0.55, metalness: 0.7 });
+  const brassMat = new THREE.MeshStandardMaterial({ color: '#e8c05e', roughness: 0.20, metalness: 0.90 });
+  const bronzeMat = new THREE.MeshStandardMaterial({ color: '#8f5926', roughness: 0.34, metalness: 0.80 });
 
   const wheel = new THREE.Group();
-  const rim = new THREE.Mesh(new THREE.TorusGeometry(0.95, 0.14, 8, 20), brassMat);
+  const rim = new THREE.Mesh(new THREE.TorusGeometry(0.95, 0.14, 12, 32), brassMat);
   rim.castShadow = true;
   wheel.add(rim);
 
-  const hub = new THREE.Mesh(new THREE.CylinderGeometry(0.26, 0.26, 0.24, 12), darkMat);
+  const hub = new THREE.Mesh(new THREE.CylinderGeometry(0.26, 0.28, 0.24, 16), bronzeMat);
   hub.rotation.x = Math.PI / 2;
   wheel.add(hub);
 
   for (let i = 0; i < 6; i++) {
     const a = (i / 6) * Math.PI * 2;
-    const spoke = new THREE.Mesh(new THREE.BoxGeometry(0.12, 1.82, 0.1), brassMat);
+    const spoke = new THREE.Mesh(new THREE.BoxGeometry(0.11, 1.82, 0.1), brassMat);
     spoke.rotation.z = a;
     wheel.add(spoke);
   }
@@ -5472,29 +5554,33 @@ export function createGiantClockGear(scale = 1, rotY = 0) {
   return group;
 }
 
-/** Overhead copper steam-pipe arch spanning the fairway */
+/** Overhead burnished copper steam-pipe arch with gleaming gold-brass collars spanning the fairway */
 export function createCopperPipeArch(scale = 1) {
   const group = new THREE.Group();
-  const copperMat = new THREE.MeshStandardMaterial({ color: '#b8683a', roughness: 0.34, metalness: 0.78 });
-  const brassMat = new THREE.MeshStandardMaterial({ color: '#e5b154', roughness: 0.26, metalness: 0.86 });
+  const copperMat = new THREE.MeshStandardMaterial({ color: '#b35e2e', roughness: 0.22, metalness: 0.88 });
+  const brassMat = new THREE.MeshStandardMaterial({ color: '#e8c05e', roughness: 0.18, metalness: 0.92 });
 
-  const arch = new THREE.Mesh(new THREE.TorusGeometry(2.45, 0.16, 8, 20, Math.PI), copperMat);
+  const arch = new THREE.Mesh(new THREE.TorusGeometry(2.45, 0.16, 16, 36, Math.PI), copperMat);
   arch.position.y = 0.9;
   arch.castShadow = true;
   group.add(arch);
 
   for (const side of [-1, 1]) {
-    const post = new THREE.Mesh(new THREE.CylinderGeometry(0.18, 0.22, 1.0, 10), copperMat);
+    const post = new THREE.Mesh(new THREE.CylinderGeometry(0.17, 0.20, 1.0, 14), copperMat);
     post.position.set(side * 2.45, 0.5, 0);
     post.castShadow = true;
     group.add(post);
 
-    const flange = new THREE.Mesh(new THREE.CylinderGeometry(0.26, 0.26, 0.12, 10), brassMat);
+    const flange = new THREE.Mesh(new THREE.CylinderGeometry(0.25, 0.25, 0.14, 16), brassMat);
     flange.position.set(side * 2.45, 0.92, 0);
     group.add(flange);
+
+    const baseCollar = new THREE.Mesh(new THREE.CylinderGeometry(0.24, 0.26, 0.14, 16), brassMat);
+    baseCollar.position.set(side * 2.45, 0.07, 0);
+    group.add(baseCollar);
   }
 
-  const keystone = new THREE.Mesh(new THREE.CylinderGeometry(0.24, 0.24, 0.28, 10), brassMat);
+  const keystone = new THREE.Mesh(new THREE.CylinderGeometry(0.23, 0.23, 0.30, 16), brassMat);
   keystone.rotation.z = Math.PI / 2;
   keystone.position.set(0, 3.35, 0);
   group.add(keystone);

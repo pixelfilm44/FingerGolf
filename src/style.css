@@ -1154,7 +1154,21 @@ textarea {
   text-decoration: underline;
   text-underline-offset: 3px;
   cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 3px;
   transition: opacity 120ms ease-out, transform 120ms ease-out;
+}
+
+.title-link-chevron {
+  font-size: 18px;
+  text-decoration: none;
+  transition: transform 280ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.title-text-link[aria-expanded='true'] .title-link-chevron {
+  transform: rotate(180deg);
 }
 
 .share-text-link:hover,
@@ -1165,6 +1179,38 @@ textarea {
 .share-text-link:active,
 .title-text-link:active {
   transform: scale(0.96);
+}
+
+/* Expandable Other Options Scroll Section */
+.other-options-drawer {
+  display: grid;
+  grid-template-rows: 0fr;
+  opacity: 0;
+  margin-top: -10px;
+  pointer-events: none;
+  transition:
+    grid-template-rows 340ms cubic-bezier(0.22, 1, 0.36, 1),
+    opacity 220ms ease,
+    margin-top 340ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.other-options-drawer.is-open {
+  grid-template-rows: 1fr;
+  opacity: 1;
+  margin-top: 2px;
+  pointer-events: auto;
+}
+
+.other-options-drawer-inner {
+  overflow: hidden;
+}
+
+.other-options-list {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding-top: 10px;
+  border-top: 1px solid rgba(125, 87, 0, 0.24);
 }
 
 .small-btn {
@@ -1224,7 +1270,7 @@ textarea {
   transition: transform 120ms ease-out, background-color 120ms ease-out, border-color 120ms ease-out;
 }
 
-.modal-actions .download-app-btn {
+.other-options-list .download-app-btn {
   margin-top: 0;
 }
 
