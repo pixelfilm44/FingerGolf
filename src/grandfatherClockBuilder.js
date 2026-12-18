@@ -431,7 +431,12 @@ export function buildCupHydraulicLiftAssembly(cup, liftStyle = 'hydraulicRam', o
 
   let liftMode = 'idle'; // 'idle' | 'open' | 'reject'
   let liftElapsed = 0;
+  let isPowered = false;
   const LIFT_DURATION = 1.16;
+
+  const setPowered = (powered) => {
+    isPowered = Boolean(powered);
+  };
 
   const triggerIris = (mode = 'open') => {
     liftMode = mode;
@@ -484,12 +489,15 @@ export function buildCupHydraulicLiftAssembly(cup, liftStyle = 'hydraulicRam', o
         blowoffFlap.rotation.x = openFlap * 1.42;
       }
     } else {
-      // Gentle idle pressure gauge needle breathing
-      needlePivot.rotation.z = 0.72 + Math.sin(realTime * 2.4) * 0.06;
+      // Gentle idle pressure gauge needle breathing (pressurizes slightly when current floor's clock part starts!)
+      const restNeedle = isPowered ? 0.28 : 0.72;
+      needlePivot.rotation.z += (restNeedle + Math.sin(realTime * 2.4) * 0.06 - needlePivot.rotation.z) * Math.min(1, dt * 8);
+      const targetGlass = isPowered ? 0.58 : 0.18;
+      glassLinerMat.emissiveIntensity += (targetGlass - glassLinerMat.emissiveIntensity) * Math.min(1, dt * 6);
     }
   };
 
-  return { group, exitCurve, scupperCurve, triggerIris, update };
+  return { group, exitCurve, scupperCurve, triggerIris, setPowered, update };
 }
 
 /**
@@ -977,8 +985,21 @@ export function buildHydraulicPadVisual(surf, evalPadFn, mats) {
 
   group.add(deckGroup);
 
-  const update = (courseTime) => {
-    const st = evalPadFn(lift, courseTime);
+  const update = (courseTime, isActive = true, activatedAt = 0) => {
+    if (!isActive) {
+      deckGroup.position.y = lowY;
+      const rodBot = lowY - 0.95;
+      const rodTop = lowY - 0.18;
+      const rodLen = Math.max(0.25, rodTop - rodBot);
+      ramRod.scale.y = rodLen;
+      ramRod.position.set(surf.x, rodBot + rodLen * 0.5, surf.z);
+      statusMat.color.set('#d97706');
+      statusMat.emissive.set('#b45309');
+      statusMat.emissiveIntensity = 0.32 + 0.16 * Math.sin(courseTime * 3.5);
+      return;
+    }
+
+    const st = evalPadFn(lift, Math.max(0, courseTime - activatedAt));
     const curY = st.y;
     deckGroup.position.y = curY;
 
@@ -989,6 +1010,7 @@ export function buildHydraulicPadVisual(surf, evalPadFn, mats) {
     ramRod.position.set(surf.x, rodBot + rodLen * 0.5, surf.z);
 
     // Glow emerald at top/bottom dwell so player sees when it's docked, cyan while pumping!
+    statusMat.emissiveIntensity = 0.75;
     if (Math.abs(st.vy) < 0.04) {
       statusMat.color.set('#34d399');
       statusMat.emissive.set('#059669');
@@ -998,7 +1020,7 @@ export function buildHydraulicPadVisual(surf, evalPadFn, mats) {
     }
   };
 
-  update(0);
+  update(0, !lift.activateGateId, 0);
   return { group, update };
 }
 
@@ -1299,6 +1321,152 @@ function buildParlorFloorBelow(dropY, showLowerClockBody, mats) {
 }
 
 /**
+ * Build 3D Vertical Helical Brass Loop-the-Loop Track (Hole 1: Boiler Plinth Loop)
+ * Matches physics parametrization:
+ *   x(theta) = entryX + (exitX - entryX) * (theta / 2PI)
+ *   z(theta) = zCenter - sin(theta) * radius
+ *   y(theta) = y + radius - cos(theta) * radius
+ */
+export function buildVerticalLoopVisual(loop, mats = {}) {
+  const group = new THREE.Group();
+  const entryX = loop.entryX ?? -0.45;
+  const exitX = loop.exitX ?? 0.45;
+  const y0 = loop.y ?? 0;
+  const zC = loop.zCenter ?? 1.6;
+  const R = loop.radius ?? 1.45;
+  const trackW = (loop.width ?? 0.92) * 0.92;
+  const halfW = trackW * 0.5;
+
+  const brassMat = mats.brass || mats.gold || new THREE.MeshStandardMaterial({ color: '#d4a246', roughness: 0.28, metalness: 0.85 });
+  const copperMat = mats.copper || brassMat;
+  const ironMat = mats.castIron || mats.iron || new THREE.MeshStandardMaterial({ color: '#27272a', roughness: 0.5, metalness: 0.78 });
+
+  const segs = 64;
+  const ribbonMat = new THREE.MeshStandardMaterial({
+    color: '#c48b38',
+    roughness: 0.34,
+    metalness: 0.78,
+    side: THREE.DoubleSide,
+  });
+
+  // Build curved ribbon track + raised twin side guard rails
+  const buildRibbonGeo = (wHalf, rOffset = 0, railYOff = 0) => {
+    const positions = [];
+    const indices = [];
+    for (let i = 0; i <= segs; i++) {
+      const u = i / segs;
+      const theta = u * Math.PI * 2;
+      const cx = entryX + (exitX - entryX) * u;
+      const cy = y0 + R - Math.cos(theta) * (R + rOffset);
+      const cz = zC - Math.sin(theta) * (R + rOffset);
+      // Inward normal for rail height offset
+      const ny = Math.cos(theta) * railYOff;
+      const nz = Math.sin(theta) * railYOff;
+      positions.push(cx - wHalf, cy + ny, cz + nz);
+      positions.push(cx + wHalf, cy + ny, cz + nz);
+    }
+    for (let i = 0; i < segs; i++) {
+      const a = i * 2;
+      const b = i * 2 + 1;
+      const c = (i + 1) * 2;
+      const d = (i + 1) * 2 + 1;
+      indices.push(a, b, c, b, d, c);
+    }
+    const geo = new THREE.BufferGeometry();
+    geo.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
+    geo.setIndex(indices);
+    geo.computeVertexNormals();
+    return geo;
+  };
+
+  const trackMesh = new THREE.Mesh(buildRibbonGeo(halfW, 0, 0.015), ribbonMat);
+  trackMesh.castShadow = true;
+  trackMesh.receiveShadow = true;
+  group.add(trackMesh);
+
+  // Outer brass backing spine & twin guardrails along left/right edges
+  for (const side of [-1, 1]) {
+    const pts = [];
+    for (let i = 0; i <= segs; i++) {
+      const u = i / segs;
+      const theta = u * Math.PI * 2;
+      const cx = entryX + (exitX - entryX) * u + side * (halfW + 0.02);
+      const cy = y0 + R - Math.cos(theta) * (R - 0.05);
+      const cz = zC - Math.sin(theta) * (R - 0.05);
+      pts.push(new THREE.Vector3(cx, cy, cz));
+    }
+    const railCurve = new THREE.CatmullRomCurve3(pts);
+    const rail = new THREE.Mesh(new THREE.TubeGeometry(railCurve, 56, 0.045, 7, false), brassMat);
+    rail.castShadow = true;
+    group.add(rail);
+  }
+
+  // Structural cast-iron support stanchions anchoring the loop crown to the deck
+  for (const sx of [entryX - halfW - 0.14, exitX + halfW + 0.14]) {
+    const post = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.085, R * 2.02, 10), ironMat);
+    post.position.set(sx, y0 + R, zC);
+    post.castShadow = true;
+    group.add(post);
+
+    const collar = new THREE.Mesh(new THREE.CylinderGeometry(0.14, 0.17, 0.12, 10), copperMat);
+    collar.position.set(sx, y0 + 0.06, zC);
+    group.add(collar);
+  }
+  const topBeam = new THREE.Mesh(new THREE.BoxGeometry(Math.abs(exitX - entryX) + trackW + 0.45, 0.12, 0.16), ironMat);
+  topBeam.position.set((entryX + exitX) * 0.5, y0 + R * 2 + 0.06, zC);
+  group.add(topBeam);
+
+  // Apex Ratchet Trigger Beacon at the very top of the loop (y = y0 + 2*R)
+  const apexBeaconMat = new THREE.MeshStandardMaterial({
+    color: '#fbbf24',
+    emissive: '#f59e0b',
+    emissiveIntensity: 0.75,
+    roughness: 0.2,
+  });
+  const apexBeacon = new THREE.Mesh(new THREE.OctahedronGeometry(0.19, 0), apexBeaconMat);
+  apexBeacon.position.set((entryX + exitX) * 0.5, y0 + R * 2 + 0.28, zC);
+  group.add(apexBeacon);
+
+  // Entry direction chevrons on deck right before the loop mouth
+  const entryRingMat = new THREE.MeshBasicMaterial({
+    color: '#fbbf24',
+    transparent: true,
+    opacity: 0.75,
+    side: THREE.DoubleSide,
+    depthWrite: false,
+  });
+  const entryPad = new THREE.Mesh(new THREE.PlaneGeometry(trackW * 0.72, 0.42), entryRingMat);
+  entryPad.rotation.x = -Math.PI / 2;
+  entryPad.position.set(entryX, y0 + 0.016, zC + 0.65);
+  group.add(entryPad);
+
+  let cleared = false;
+  let flash = 0;
+
+  const triggerApex = () => {
+    cleared = true;
+    flash = 1.0;
+    apexBeaconMat.color.set('#34d399');
+    apexBeaconMat.emissive.set('#10b981');
+    apexBeaconMat.emissiveIntensity = 1.85;
+    entryRingMat.color.set('#34d399');
+  };
+
+  const update = (realTime, dt = 0.016) => {
+    apexBeacon.rotation.y = realTime * (cleared ? 5.2 : 1.6);
+    if (flash > 0.005) {
+      flash = Math.max(0, flash - dt * 2.0);
+      apexBeacon.scale.setScalar(1 + flash * 0.65);
+    } else {
+      apexBeacon.scale.setScalar(1 + Math.sin(realTime * 4) * 0.06);
+    }
+    entryRingMat.opacity = 0.45 + Math.sin(realTime * 4.5) * 0.25;
+  };
+
+  return { group, triggerApex, update };
+}
+
+/**
  * Build the Complete 6-Zone Open-Cutaway Grandfather Clock Surroundings for any Steampunk Clock Hole!
  */
 export function buildGrandfatherClockEnvironment(course, mats) {
@@ -1312,9 +1480,14 @@ export function buildGrandfatherClockEnvironment(course, mats) {
   const animGears = [];
   const animWeights = [];
   const steamWisps = [];
+  const powerSpines = [];
+  let spineSurgeTimer = 0;
   let bgPendulumPivot = null;
   let moonPhaseDisc = null;
   let distantHands = null;
+  let backlitDialMat = null;
+  let activeParts = Math.max(0, (course.id || 1) - 1);
+  let lastUpdateTime = null;
 
   const walnutDark =
     mats.walnutDark ||
@@ -1469,18 +1642,18 @@ export function buildGrandfatherClockEnvironment(course, mats) {
       const underGear = makeClockGearMesh(1.85, 0.2, 14, brassMat, copperMat);
       underGear.position.set(cx + side * 1.7, baseY - 0.58, cz + side * 0.4);
       group.add(underGear);
-      animGears.push({ mesh: underGear, axis: 'y', omega: side * 0.52 });
+      animGears.push({ mesh: underGear, axis: 'y', omega: side * 0.52, minParts: 2, angle: 0, spinScale: 0 });
 
       // Deck-top meshing Steampunk Gear Pair right on the outer clock shoulder (always visible in phone camera!)
       const deckGearA = makeClockGearMesh(0.95, 0.12, 12, goldMat, copperMat);
       deckGearA.position.set(cx + side * (rx - 0.92), baseY + 0.08, cz - 1.6);
       group.add(deckGearA);
-      animGears.push({ mesh: deckGearA, axis: 'y', omega: side * 0.85 });
+      animGears.push({ mesh: deckGearA, axis: 'y', omega: side * 0.85, minParts: 1, angle: 0, spinScale: 0 });
 
       const deckGearB = makeClockGearMesh(0.68, 0.12, 10, copperMat, ironMat);
       deckGearB.position.set(cx + side * (rx - 0.88), baseY + 0.09, cz - 0.05);
       group.add(deckGearB);
-      animGears.push({ mesh: deckGearB, axis: 'y', omega: -side * 1.19 });
+      animGears.push({ mesh: deckGearB, axis: 'y', omega: -side * 1.19, minParts: 2, angle: 0, spinScale: 0 });
 
       // Pressurized Longitudinal Copper Steam-Pipe Manifold & Spinning Red/Brass Hand-Wheel Valve along each flank!
       const pipeLen = rz * 1.48;
@@ -1522,7 +1695,7 @@ export function buildGrandfatherClockEnvironment(course, mats) {
         valveWheel.add(sp);
       }
       group.add(valveWheel);
-      animGears.push({ mesh: valveWheel, axis: 'x', omega: side * 0.65 });
+      animGears.push({ mesh: valveWheel, axis: 'x', omega: side * 0.65, minParts: 3, angle: 0, spinScale: 0 });
 
       // Gentle rising white steam puff rings from exhaust whistle tip atop the standpipe
       const wispMat = new THREE.MeshBasicMaterial({
@@ -1540,6 +1713,7 @@ export function buildGrandfatherClockEnvironment(course, mats) {
         mat: wispMat,
         baseY: baseY + 0.9,
         phase: side > 0 ? 0 : 0.5,
+        minParts: 3,
       });
     }
 
@@ -1572,7 +1746,107 @@ export function buildGrandfatherClockEnvironment(course, mats) {
     }
     govGroup.add(govRotor);
     group.add(govGroup);
-    animGears.push({ mesh: govRotor, axis: 'y', omega: 3.4 });
+    animGears.push({ mesh: govRotor, axis: 'y', omega: 3.4, minParts: 3, angle: 0, spinScale: 0 });
+
+    // Twin Shared Vertical Power Spines connecting the floor below -> current clutch -> next floor above!
+    for (const side of [-1, 1]) {
+      const spineX = cx + side * (rx + 0.34);
+      const spineZ = cz - rz * 0.52;
+      const spineGroup = new THREE.Group();
+      spineGroup.position.set(spineX, 0, spineZ);
+
+      const lowerH = 5.85;
+      const lowerCenterY = baseY - 4.8 + lowerH * 0.5;
+      const upperH = 7.35;
+      const upperCenterY = baseY + 1.45 + upperH * 0.5;
+
+      // Rotating fluted brass drive shaft (lower incoming from floor below, upper outgoing to next floor)
+      const lowerShaft = new THREE.Group();
+      lowerShaft.position.y = lowerCenterY;
+      const lowerRod = new THREE.Mesh(new THREE.CylinderGeometry(0.11, 0.11, lowerH, 10), brassMat);
+      lowerShaft.add(lowerRod);
+      const lowerBevel = makeClockGearMesh(0.38, 0.08, 10, goldMat, copperMat);
+      lowerBevel.position.y = lowerH * 0.5 - 0.04;
+      lowerShaft.add(lowerBevel);
+      spineGroup.add(lowerShaft);
+
+      const upperShaft = new THREE.Group();
+      upperShaft.position.y = upperCenterY;
+      const upperRod = new THREE.Mesh(new THREE.CylinderGeometry(0.11, 0.11, upperH, 10), brassMat);
+      upperShaft.add(upperRod);
+      const upperBevel = makeClockGearMesh(0.38, 0.08, 10, goldMat, copperMat);
+      upperBevel.position.y = -upperH * 0.5 + 0.06;
+      upperShaft.add(upperBevel);
+      spineGroup.add(upperShaft);
+
+      // Parallel glowing pressurized steam/aether glass conduits
+      const lowerConduitMat = new THREE.MeshStandardMaterial({
+        color: '#0f172a',
+        emissive: '#38bdf8',
+        emissiveIntensity: (course.id || 1) > 1 ? 0.95 : 0.12,
+        roughness: 0.2,
+      });
+      const upperConduitMat = new THREE.MeshStandardMaterial({
+        color: '#0f172a',
+        emissive: '#f59e0b',
+        emissiveIntensity: 0.12,
+        roughness: 0.2,
+      });
+      const conduitOffX = side * 0.22;
+      const lowerConduit = new THREE.Mesh(new THREE.CylinderGeometry(0.065, 0.065, lowerH, 8), lowerConduitMat);
+      lowerConduit.position.set(conduitOffX, lowerCenterY, 0);
+      spineGroup.add(lowerConduit);
+
+      const upperConduit = new THREE.Mesh(new THREE.CylinderGeometry(0.065, 0.065, upperH, 8), upperConduitMat);
+      upperConduit.position.set(conduitOffX, upperCenterY, 0);
+      spineGroup.add(upperConduit);
+
+      // Mid-deck Brass Clutch Coupler sleeve + status ring (slides shut when this hole's clock part starts!)
+      const clutchSleeve = new THREE.Mesh(new THREE.CylinderGeometry(0.21, 0.21, 0.36, 12), copperMat);
+      clutchSleeve.position.y = baseY + 1.25 + 0.28;
+      spineGroup.add(clutchSleeve);
+
+      const clutchRingMat = new THREE.MeshStandardMaterial({
+        color: '#94a3b8',
+        emissive: '#f59e0b',
+        emissiveIntensity: 0.25,
+        roughness: 0.22,
+      });
+      const clutchRing = new THREE.Mesh(new THREE.TorusGeometry(0.24, 0.045, 7, 16), clutchRingMat);
+      clutchRing.rotation.x = Math.PI / 2;
+      clutchRing.position.y = baseY + 1.25;
+      spineGroup.add(clutchRing);
+
+      // Climbing Golden-Cyan Energy Surge Ring (races upward on part activation!)
+      const surgeMat = new THREE.MeshBasicMaterial({
+        color: '#fde047',
+        transparent: true,
+        opacity: 0.9,
+      });
+      const surgeRing = new THREE.Mesh(new THREE.TorusGeometry(0.36, 0.065, 8, 20), surgeMat);
+      surgeRing.rotation.x = Math.PI / 2;
+      surgeRing.visible = false;
+      spineGroup.add(surgeRing);
+
+      group.add(spineGroup);
+      powerSpines.push({
+        side,
+        lowerShaft,
+        upperShaft,
+        lowerConduitMat,
+        upperConduitMat,
+        clutchSleeve,
+        clutchRingMat,
+        surgeRing,
+        surgeMat,
+        baseY,
+        lowerSpin: (course.id || 1) > 1 ? 1 : 0,
+        upperSpin: 0,
+        clutchGap: 0.28,
+        angle: 0,
+        upperAngle: 0,
+      });
+    }
   }
 
   // =========================================================================
@@ -1655,18 +1929,18 @@ export function buildGrandfatherClockEnvironment(course, mats) {
       group.add(backAmberLight);
 
       const bgGearSpecs = [
-        { x: -1.4, y: 6.4, z: 0.0, r: 4.8, teeth: 22, spd: 0.08, mat: brassMat },
-        { x: 3.6, y: 4.2, z: 0.35, r: 3.6, teeth: 18, spd: -0.11, mat: goldMat },
-        { x: -4.6, y: 3.1, z: 0.5, r: 3.1, teeth: 16, spd: -0.13, mat: copperMat },
-        { x: 0.8, y: 2.2, z: 0.65, r: 2.8, teeth: 14, spd: 0.15, mat: brassMat },
-        { x: 4.2, y: 7.8, z: -0.15, r: 3.3, teeth: 16, spd: 0.10, mat: brassMat },
+        { x: -1.4, y: 6.4, z: 0.0, r: 4.8, teeth: 22, spd: 0.08, mat: brassMat, minParts: 1 },
+        { x: 3.6, y: 4.2, z: 0.35, r: 3.6, teeth: 18, spd: -0.11, mat: goldMat, minParts: 2 },
+        { x: -4.6, y: 3.1, z: 0.5, r: 3.1, teeth: 16, spd: -0.13, mat: copperMat, minParts: 4 },
+        { x: 0.8, y: 2.2, z: 0.65, r: 2.8, teeth: 14, spd: 0.15, mat: brassMat, minParts: 5 },
+        { x: 4.2, y: 7.8, z: -0.15, r: 3.3, teeth: 16, spd: 0.10, mat: brassMat, minParts: 8 },
       ];
       for (const gs of bgGearSpecs) {
         const bgGear = makeClockGearMesh(gs.r, 0.34, gs.teeth, gs.mat, copperMat);
         bgGear.rotation.x = Math.PI / 2;
         bgGear.position.set(cx + gs.x, baseY + gs.y, backdropZ + gs.z);
         group.add(bgGear);
-        animGears.push({ mesh: bgGear, axis: 'y', omega: gs.spd });
+        animGears.push({ mesh: bgGear, axis: 'y', omega: gs.spd, minParts: gs.minParts, angle: 0, spinScale: 0 });
       }
     }
   }
@@ -1755,7 +2029,7 @@ export function buildGrandfatherClockEnvironment(course, mats) {
       hook.position.y = 1.28;
       weightGroup.add(hook);
       group.add(weightGroup);
-      animWeights.push({ mesh: weightGroup, baseY: baseY + 0.9 + side * 0.4, phase: side * 1.4 });
+      animWeights.push({ mesh: weightGroup, baseY: baseY + 0.9 + side * 0.4, phase: side * 1.4, minParts: 4, spinScale: 0, clockPhase: 0 });
     }
 
     // Monumental Background Grandfather Pendulum Trunk sweeping smoothly behind the North (-Z) edge!
@@ -1792,7 +2066,7 @@ export function buildGrandfatherClockEnvironment(course, mats) {
       drumGear.rotation.z = Math.PI / 2;
       drumGear.position.x = -side * 0.42;
       barrelMount.add(drumGear);
-      animGears.push({ mesh: drumGear, axis: 'y', omega: side * 0.42 });
+      animGears.push({ mesh: drumGear, axis: 'y', omega: side * 0.42, minParts: 8, angle: 0, spinScale: 0 });
 
       // Spiral-tapered Brass Fusee Cone forward of the mainspring barrel
       const fusee = new THREE.Mesh(new THREE.CylinderGeometry(0.45, 1.1, 1.45, 16), goldMat);
@@ -1826,7 +2100,7 @@ export function buildGrandfatherClockEnvironment(course, mats) {
         gMount.add(ruby);
 
         group.add(gMount);
-        animGears.push({ mesh: gMesh, axis: 'y', omega: side * spd });
+        animGears.push({ mesh: gMesh, axis: 'y', omega: side * spd, minParts: 11, angle: 0, spinScale: 0 });
       }
     }
   } else if (zone === 'dialHood') {
@@ -1841,11 +2115,11 @@ export function buildGrandfatherClockEnvironment(course, mats) {
     dialGroup.add(archBacking);
 
     const dialTex = createClockFaceDialTexture();
-    const backlitDialMat = new THREE.MeshStandardMaterial({
+    backlitDialMat = new THREE.MeshStandardMaterial({
       map: dialTex,
       emissive: '#fef08a',
       emissiveMap: dialTex,
-      emissiveIntensity: 0.68,
+      emissiveIntensity: activeParts >= 14 ? 0.68 : 0.14,
       roughness: 0.32,
     });
     const greatDial = new THREE.Mesh(new THREE.CircleGeometry(3.25, 36), backlitDialMat);
@@ -1935,7 +2209,7 @@ export function buildGrandfatherClockEnvironment(course, mats) {
     const coreSun = new THREE.Mesh(new THREE.SphereGeometry(0.24, 12, 10), warmGlow);
     armillary.add(ringA, ringB, coreSun);
     pedGroup.add(armillary);
-    animGears.push({ mesh: armillary, axis: 'y', omega: 0.75 });
+    animGears.push({ mesh: armillary, axis: 'y', omega: 0.75, minParts: 17, angle: 0, spinScale: 0 });
 
     group.add(pedGroup);
   }
@@ -2041,33 +2315,114 @@ export function buildGrandfatherClockEnvironment(course, mats) {
     }
   }
 
-  const update = (realTime) => {
+  let pendulumSpinScale = activeParts >= 7 ? 1 : 0;
+  let pendulumPhase = 0;
+  let moonSpinScale = activeParts >= 15 ? 1 : 0;
+  let handsSpinScale = activeParts >= 18 ? 1 : 0;
+
+  const setActiveParts = (count, opts = {}) => {
+    const next = Math.max(0, Math.min(18, count));
+    if (opts.justActivated && next >= (course.id || 1)) {
+      spineSurgeTimer = 1.15;
+    }
+    activeParts = next;
+  };
+
+  const update = (realTime, dtOverride = null) => {
+    const dt = dtOverride !== null ? dtOverride : lastUpdateTime === null ? 0.016 : Math.min(0.05, Math.max(0.001, realTime - lastUpdateTime));
+    lastUpdateTime = realTime;
+
+    const warmth = 0.42 + (activeParts / 18) * 0.58;
+    warmGlow.emissiveIntensity = 1.75 * warmth;
+    aetherGlow.emissiveIntensity = 0.6 + (activeParts >= 3 ? 0.85 : 0.0);
+    if (backlitDialMat) {
+      const targetDial = activeParts >= 14 ? 0.72 : 0.14;
+      backlitDialMat.emissiveIntensity += (targetDial - backlitDialMat.emissiveIntensity) * Math.min(1, dt * 4);
+    }
+
     for (const cg of animGears) {
-      cg.mesh.rotation[cg.axis] = realTime * cg.omega;
+      const target = activeParts >= (cg.minParts ?? 1) ? 1 : 0;
+      cg.spinScale += (target - cg.spinScale) * Math.min(1, dt * 3.2);
+      if (cg.spinScale > 0.002) {
+        cg.angle += dt * cg.omega * cg.spinScale;
+        cg.mesh.rotation[cg.axis] = cg.angle;
+      }
     }
     for (const w of animWeights) {
-      w.mesh.position.y = w.baseY + Math.sin(realTime * 0.45 + w.phase) * 0.55;
+      const target = activeParts >= (w.minParts ?? 4) ? 1 : 0;
+      w.spinScale += (target - w.spinScale) * Math.min(1, dt * 3.0);
+      if (w.spinScale > 0.002) {
+        w.clockPhase += dt * 0.45 * w.spinScale;
+      }
+      w.mesh.position.y = w.baseY + Math.sin(w.clockPhase + w.phase) * 0.55 * w.spinScale;
     }
     if (bgPendulumPivot) {
-      bgPendulumPivot.rotation.z = Math.sin(realTime * 1.25) * 0.28;
+      const target = activeParts >= 7 ? 1 : 0;
+      pendulumSpinScale += (target - pendulumSpinScale) * Math.min(1, dt * 2.5);
+      if (pendulumSpinScale > 0.002) {
+        pendulumPhase += dt * 1.25 * pendulumSpinScale;
+      }
+      bgPendulumPivot.rotation.z = Math.sin(pendulumPhase) * 0.28 * pendulumSpinScale;
     }
     if (moonPhaseDisc) {
-      moonPhaseDisc.rotation.z = realTime * 0.08;
+      const target = activeParts >= 15 ? 1 : 0;
+      moonSpinScale += (target - moonSpinScale) * Math.min(1, dt * 2.8);
+      moonPhaseDisc.rotation.z += dt * 0.08 * moonSpinScale;
     }
     if (distantHands) {
-      distantHands.rotation.z = -realTime * 0.25;
+      const target = activeParts >= 18 ? 1 : 0;
+      handsSpinScale += (target - handsSpinScale) * Math.min(1, dt * 3.2);
+      distantHands.rotation.z -= dt * 0.25 * handsSpinScale;
     }
     for (const gl of lanterns) {
       gl.pivot.rotation.z = Math.sin(realTime * 1.6 + gl.phase) * 0.09;
       gl.pivot.rotation.x = Math.cos(realTime * 1.3 + gl.phase) * 0.06;
     }
     for (const sw of steamWisps) {
-      const cycle = (realTime * 0.85 + sw.phase) % 1;
-      sw.mesh.position.y = sw.baseY + cycle * 1.35;
-      sw.mesh.scale.setScalar(0.65 + cycle * 1.45);
-      sw.mat.opacity = (1 - cycle) * 0.36;
+      const active = activeParts >= (sw.minParts ?? 3);
+      sw.mesh.visible = active;
+      if (active) {
+        const cycle = (realTime * 0.85 + sw.phase) % 1;
+        sw.mesh.position.y = sw.baseY + cycle * 1.35;
+        sw.mesh.scale.setScalar(0.65 + cycle * 1.45);
+        sw.mat.opacity = (1 - cycle) * 0.36;
+      }
+    }
+    if (spineSurgeTimer > 0) {
+      spineSurgeTimer = Math.max(0, spineSurgeTimer - dt);
+    }
+    const holeId = course.id || 1;
+    for (const sp of powerSpines) {
+      const lowerOn = holeId > 1 || activeParts >= 1;
+      const upperOn = activeParts >= holeId;
+      sp.lowerSpin += ((lowerOn ? 1 : 0) - sp.lowerSpin) * Math.min(1, dt * 4.5);
+      sp.upperSpin += ((upperOn ? 1 : 0) - sp.upperSpin) * Math.min(1, dt * 4.5);
+      const omega = sp.side * 2.2;
+      sp.angle += dt * omega * sp.lowerSpin;
+      sp.upperAngle += dt * omega * sp.upperSpin;
+      sp.lowerShaft.rotation.y = sp.angle;
+      sp.upperShaft.rotation.y = sp.upperAngle;
+
+      const targetGap = upperOn ? 0 : 0.28;
+      sp.clutchGap += (targetGap - sp.clutchGap) * Math.min(1, dt * 7.5);
+      sp.clutchSleeve.position.y = sp.baseY + 1.25 + sp.clutchGap;
+
+      sp.lowerConduitMat.emissiveIntensity += ((lowerOn ? 1.15 : 0.14) - sp.lowerConduitMat.emissiveIntensity) * Math.min(1, dt * 5);
+      sp.upperConduitMat.emissiveIntensity += ((upperOn ? 1.25 : 0.14) - sp.upperConduitMat.emissiveIntensity) * Math.min(1, dt * 5);
+      sp.clutchRingMat.emissive.set(upperOn ? '#34d399' : '#f59e0b');
+      sp.clutchRingMat.emissiveIntensity += ((upperOn ? 1.35 : 0.28) - sp.clutchRingMat.emissiveIntensity) * Math.min(1, dt * 6);
+
+      if (spineSurgeTimer > 0) {
+        const u = 1 - spineSurgeTimer / 1.15;
+        sp.surgeRing.visible = true;
+        sp.surgeRing.position.y = sp.baseY - 0.5 + u * 9.1;
+        sp.surgeRing.scale.setScalar(1.0 + Math.sin(u * Math.PI) * 0.48);
+        sp.surgeMat.opacity = Math.sin(u * Math.PI) * 0.95;
+      } else {
+        sp.surgeRing.visible = false;
+      }
     }
   };
 
-  return { group, lanterns, update };
+  return { group, lanterns, setActiveParts, update };
 }

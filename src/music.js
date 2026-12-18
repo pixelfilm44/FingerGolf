@@ -493,6 +493,7 @@ export class SteampunkClockScore {
     this.ducked = false;
     this.slowMo = false;
     this.zone = 'plinth';
+    this.activationLevel = 18;
 
     this.baseVolume = 0.23; // Balanced instrumental level behind gameplay SFX
     this.tickBaseVolume = 0.25; // Crisp, unmistakable Grandfather Clock Tick-Tock layer
@@ -551,6 +552,12 @@ export class SteampunkClockScore {
 
   setZone(zone) {
     if (zone) this.zone = zone;
+  }
+
+  setActivationLevel(level) {
+    if (typeof level === 'number' && Number.isFinite(level)) {
+      this.activationLevel = Math.max(0, Math.min(18, level));
+    }
   }
 
   _updateGains(rampTime = 0.35) {
@@ -633,15 +640,19 @@ export class SteampunkClockScore {
     const beatInBar = step % 8;
     const bar = STEAMPUNK_BARS[barIdx];
 
-    // 1. GRANDFATHER CLOCK TICK–TOCK & ESCAPEMENT RATCHET
+    // 1. GRANDFATHER CLOCK TICK–TOCK & ESCAPEMENT RATCHET (progressively awakens with clock parts!)
     // Quarter-note beats (0, 2, 4, 6) alternate crisp TICK (0, 4) and resonant TOCK (2, 6)
+    const lvl = this.activationLevel ?? 18;
     if (beatInBar % 2 === 0) {
-      const isTick = beatInBar === 0 || beatInBar === 4;
-      const accent = beatInBar === 0 ? 1.0 : beatInBar === 4 ? 0.93 : 0.88;
-      this._playGrandfatherTickTock(t, isTick, accent);
-    } else {
+      if (lvl >= 7) {
+        const isTick = beatInBar === 0 || beatInBar === 4;
+        const lvlScale = 0.58 + 0.42 * Math.min(1, (lvl - 7) / 11);
+        const accent = (beatInBar === 0 ? 1.0 : beatInBar === 4 ? 0.93 : 0.88) * lvlScale;
+        this._playGrandfatherTickTock(t, isTick, accent);
+      }
+    } else if (lvl >= 1) {
       // Delicate watchmaker hairspring / gear-train micro-ratchet on offbeats
-      const ratchetBoost = this.zone === 'mainspring' || this.zone === 'movement' ? 1.3 : 1.0;
+      const ratchetBoost = (this.zone === 'mainspring' || this.zone === 'movement' ? 1.3 : 1.0) * (0.55 + 0.45 * (lvl / 18));
       this._playGearMicroClick(t, 0.024 * ratchetBoost);
     }
 
@@ -650,9 +661,9 @@ export class SteampunkClockScore {
       this._playSteamOrganPad(bar.pad, t, CLOCK_STEP_DUR * 8.05);
     }
 
-    // 3. Westminster Belfry Tubular Chime at phrase landmarks
-    if (beatInBar === 0 && bar.chime) {
-      const chimeAmp = this.zone === 'belfryCrown' || this.zone === 'dialHood' ? 0.13 : 0.085;
+    // 3. Westminster Belfry Tubular Chime at phrase landmarks (awakens at Dial/Belfry, fuller at 18/18!)
+    if (beatInBar === 0 && bar.chime && lvl >= 14) {
+      const chimeAmp = lvl >= 18 ? 0.16 : this.zone === 'belfryCrown' || this.zone === 'dialHood' ? 0.12 : 0.085;
       this._playWestminsterChime(bar.chime, t, chimeAmp);
     }
 
@@ -675,14 +686,16 @@ export class SteampunkClockScore {
       this._playClockworkCelesta(arpMidi, t, accent);
     }
 
-    // 6. Boiler Iron Drum & Pressurized Steam-Piston "Chuff" Percussion
-    if (beatInBar === 0) {
-      this._playBoilerDrum(t, 0.14, 96);
-    } else if (beatInBar === 4) {
-      this._playBoilerDrum(t, 0.09, 124);
-      if (barIdx % 2 === 1) {
-        const steamBoost = this.zone === 'plinth' || this.zone === 'mainspring' ? 1.25 : 1.0;
-        this._playSteamChuff(t, 0.052 * steamBoost, barIdx === 7 || barIdx === 15 ? 0.24 : 0.15);
+    // 6. Boiler Iron Drum & Pressurized Steam-Piston "Chuff" Percussion (awakens at H3/H4!)
+    if (lvl >= 3) {
+      if (beatInBar === 0) {
+        this._playBoilerDrum(t, 0.14, 96);
+      } else if (beatInBar === 4) {
+        this._playBoilerDrum(t, 0.09, 124);
+        if (lvl >= 4 && barIdx % 2 === 1) {
+          const steamBoost = this.zone === 'plinth' || this.zone === 'mainspring' ? 1.25 : 1.0;
+          this._playSteamChuff(t, 0.052 * steamBoost, barIdx === 7 || barIdx === 15 ? 0.24 : 0.15);
+        }
       }
     }
 
@@ -1039,5 +1052,268 @@ export class SteampunkClockScore {
     g.connect(this.masterFilter);
     src.start(t);
     src.stop(t + dur + 0.02);
+  }
+}
+
+const MOUNTAIN_STEP_DUR = 0.28;
+const MOUNTAIN_BARS = [
+  { bass: [45, 45, 52, 48], arp: [57, 60, 64, 67, 64, 60, 62, 60], pad: [45, 52, 60], bell: 69 },
+  { bass: [41, 41, 48, 45], arp: [53, 57, 60, 64, 60, 57, 59, 57], pad: [41, 48, 57], bell: null },
+  { bass: [43, 43, 50, 47], arp: [55, 59, 62, 67, 62, 59, 60, 59], pad: [43, 50, 59], bell: 67 },
+  { bass: [40, 40, 47, 43], arp: [52, 55, 59, 64, 59, 55, 57, 55], pad: [40, 47, 55], bell: null },
+  { bass: [45, 45, 52, 50], arp: [57, 60, 64, 69, 64, 60, 62, 60], pad: [45, 52, 60], bell: 72 },
+  { bass: [43, 43, 50, 47], arp: [55, 59, 62, 65, 62, 59, 57, 55], pad: [43, 50, 59], bell: null },
+  { bass: [41, 41, 48, 45], arp: [53, 57, 60, 64, 60, 57, 55, 53], pad: [41, 48, 57], bell: 69 },
+  { bass: [40, 40, 47, 43], arp: [52, 56, 59, 64, 59, 56, 55, 52], pad: [40, 47, 56], bell: 64 },
+];
+const MOUNTAIN_TOTAL_STEPS = MOUNTAIN_BARS.length * 8;
+
+export class MountainDungeonScore {
+  constructor(ctx, noiseBuffer) {
+    this.ctx = ctx;
+    this.noiseBuffer = noiseBuffer;
+    this.playing = false;
+    this.muted = false;
+    this.ducked = false;
+    this.slowMo = false;
+    this.zone = 'snowPeak';
+    this.baseVolume = 0.22;
+    this.stepIndex = 0;
+    this.nextStepTime = 0;
+    this.timerId = null;
+
+    this.masterGain = ctx.createGain();
+    this.masterGain.gain.value = 0.0001;
+
+    this.masterFilter = ctx.createBiquadFilter();
+    this.masterFilter.type = 'lowpass';
+    this.masterFilter.frequency.value = 3400;
+    this.masterFilter.Q.value = 0.55;
+
+    this.echoInput = ctx.createGain();
+    this.echoInput.gain.value = 0.28;
+    this.echoDelay = ctx.createDelay(1.0);
+    this.echoDelay.delayTime.value = MOUNTAIN_STEP_DUR * 1.5;
+    this.echoFilter = ctx.createBiquadFilter();
+    this.echoFilter.type = 'lowpass';
+    this.echoFilter.frequency.value = 1800;
+    this.echoFeedback = ctx.createGain();
+    this.echoFeedback.gain.value = 0.3;
+
+    this.echoInput.connect(this.echoDelay);
+    this.echoDelay.connect(this.echoFilter);
+    this.echoFilter.connect(this.echoFeedback);
+    this.echoFeedback.connect(this.echoDelay);
+    this.echoFilter.connect(this.masterFilter);
+
+    this.masterFilter.connect(this.masterGain);
+    this.masterGain.connect(ctx.destination);
+
+    this._onVisibilityChange = () => {
+      if (!this.playing) return;
+      if (document.hidden) {
+        this._stopTimer();
+      } else {
+        this.nextStepTime = this.ctx.currentTime + 0.08;
+        this._startTimer();
+      }
+    };
+    if (typeof document !== 'undefined') {
+      document.addEventListener('visibilitychange', this._onVisibilityChange);
+    }
+  }
+
+  setZone(zone) {
+    if (zone) this.zone = zone;
+  }
+
+  setActivationLevel(level) {
+    if (typeof level === 'number' && Number.isFinite(level)) {
+      this.activationLevel = Math.max(0, Math.min(18, level));
+    }
+  }
+
+  _updateGains(rampTime = 0.35) {
+    const t = this.ctx.currentTime;
+    const target =
+      !this.playing || this.muted
+        ? 0.0001
+        : this.baseVolume * (this.ducked || this.slowMo ? 0.36 : 1.0);
+    this.masterGain.gain.cancelScheduledValues(t);
+    this.masterGain.gain.setTargetAtTime(target, t, rampTime * 0.35);
+  }
+
+  start() {
+    if (this.playing) {
+      this._updateGains(0.35);
+      return;
+    }
+    this.playing = true;
+    this.stepIndex = 0;
+    this.nextStepTime = this.ctx.currentTime + 0.08;
+    this._updateGains(0.5);
+    if (typeof document === 'undefined' || !document.hidden) {
+      this._startTimer();
+    }
+  }
+
+  stop() {
+    if (!this.playing) return;
+    this.playing = false;
+    this._stopTimer();
+    this._updateGains(0.28);
+  }
+
+  setMuted(muted) {
+    this.muted = muted;
+    this._updateGains(0.15);
+  }
+
+  setDucked(ducked, slowMo = false) {
+    if (this.ducked === ducked && this.slowMo === slowMo) return;
+    this.ducked = ducked;
+    this.slowMo = slowMo;
+    this._updateGains(0.26);
+  }
+
+  _startTimer() {
+    if (this.timerId !== null) return;
+    this.timerId = window.setInterval(() => this._schedule(), 75);
+    this._schedule();
+  }
+
+  _stopTimer() {
+    if (this.timerId !== null) {
+      clearInterval(this.timerId);
+      this.timerId = null;
+    }
+  }
+
+  _schedule() {
+    if (!this.playing || this.ctx.state !== 'running') return;
+    const lookahead = 0.24;
+    if (this.nextStepTime < this.ctx.currentTime - 0.5) {
+      this.nextStepTime = this.ctx.currentTime + 0.06;
+    }
+    while (this.nextStepTime < this.ctx.currentTime + lookahead) {
+      this._scheduleStep(this.stepIndex, this.nextStepTime);
+      this.stepIndex = (this.stepIndex + 1) % MOUNTAIN_TOTAL_STEPS;
+      this.nextStepTime += MOUNTAIN_STEP_DUR;
+    }
+  }
+
+  _scheduleStep(step, t) {
+    const barIdx = Math.floor(step / 8);
+    const beatInBar = step % 8;
+    const bar = MOUNTAIN_BARS[barIdx];
+    const isSnow = this.zone === 'snowPeak';
+    const isCore = this.zone === 'magmaCaverns' || this.zone === 'earthCore';
+
+    // Pad chord on bar downbeat
+    if (beatInBar === 0) {
+      for (const midi of bar.pad) {
+        const osc = this.ctx.createOscillator();
+        osc.type = isSnow ? 'sine' : isCore ? 'sawtooth' : 'triangle';
+        osc.frequency.setValueAtTime(midiToHz(midi), t);
+        const f = this.ctx.createBiquadFilter();
+        f.type = 'lowpass';
+        f.frequency.value = isSnow ? 1400 : isCore ? 780 : 950;
+        const g = this.ctx.createGain();
+        const dur = MOUNTAIN_STEP_DUR * 8;
+        g.gain.setValueAtTime(0.0001, t);
+        g.gain.linearRampToValueAtTime(isCore ? 0.045 : 0.055, t + 0.35);
+        g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+        osc.connect(f);
+        f.connect(g);
+        g.connect(this.masterFilter);
+        osc.start(t);
+        osc.stop(t + dur + 0.05);
+      }
+    }
+
+    // Deep stone/magma bass pulse
+    if (beatInBar % 2 === 0) {
+      const midi = bar.bass[beatInBar / 2] - (isCore ? 12 : 0);
+      const osc = this.ctx.createOscillator();
+      osc.type = isCore ? 'sawtooth' : 'triangle';
+      osc.frequency.setValueAtTime(midiToHz(midi), t);
+      const f = this.ctx.createBiquadFilter();
+      f.type = 'lowpass';
+      f.frequency.value = isCore ? 420 : 520;
+      const g = this.ctx.createGain();
+      g.gain.setValueAtTime(0.0001, t);
+      g.gain.linearRampToValueAtTime(beatInBar === 0 ? 0.22 : 0.14, t + 0.02);
+      g.gain.exponentialRampToValueAtTime(0.0001, t + MOUNTAIN_STEP_DUR * 1.4);
+      osc.connect(f);
+      f.connect(g);
+      g.connect(this.masterFilter);
+      osc.start(t);
+      osc.stop(t + MOUNTAIN_STEP_DUR * 1.5);
+    }
+
+    // Frost chime / Dungeon harp arpeggio
+    const arpMidi = bar.arp[beatInBar];
+    if (arpMidi !== undefined) {
+      const osc = this.ctx.createOscillator();
+      osc.type = isSnow ? 'sine' : 'triangle';
+      osc.frequency.setValueAtTime(midiToHz(arpMidi + (isSnow ? 12 : 0)), t);
+      const g = this.ctx.createGain();
+      g.gain.setValueAtTime(0.0001, t);
+      g.gain.linearRampToValueAtTime(isSnow ? 0.08 : 0.095, t + 0.01);
+      g.gain.exponentialRampToValueAtTime(0.0001, t + (isSnow ? 0.55 : 0.36));
+      osc.connect(g);
+      g.connect(this.echoInput);
+      g.connect(this.masterFilter);
+      osc.start(t);
+      osc.stop(t + 0.6);
+    }
+
+    // Cavern / Earth Core drum pulse
+    if ((isCore && (beatInBar === 0 || beatInBar === 3 || beatInBar === 4 || beatInBar === 6)) || (!isSnow && beatInBar === 0)) {
+      const drum = this.ctx.createOscillator();
+      drum.type = 'sine';
+      drum.frequency.setValueAtTime(isCore ? 88 : 74, t);
+      drum.frequency.exponentialRampToValueAtTime(36, t + 0.14);
+      const dg = this.ctx.createGain();
+      dg.gain.setValueAtTime(isCore ? 0.2 : 0.12, t);
+      dg.gain.exponentialRampToValueAtTime(0.0001, t + 0.16);
+      drum.connect(dg);
+      dg.connect(this.masterFilter);
+      drum.start(t);
+      drum.stop(t + 0.18);
+    }
+
+    // Subtle firelight hearth crackle in dungeons
+    if (!isSnow && this.noiseBuffer && beatInBar % 3 === 1) {
+      const src = this.ctx.createBufferSource();
+      src.buffer = this.noiseBuffer;
+      const bp = this.ctx.createBiquadFilter();
+      bp.type = 'bandpass';
+      bp.frequency.value = 3200;
+      bp.Q.value = 2.8;
+      const ng = this.ctx.createGain();
+      ng.gain.setValueAtTime(0.024, t);
+      ng.gain.exponentialRampToValueAtTime(0.0001, t + 0.035);
+      src.connect(bp);
+      bp.connect(ng);
+      ng.connect(this.masterFilter);
+      src.start(t);
+      src.stop(t + 0.04);
+    }
+
+    // Frosty summit bell or ominous crypt chime
+    if (beatInBar === 0 && bar.bell) {
+      const bell = this.ctx.createOscillator();
+      bell.type = 'sine';
+      bell.frequency.setValueAtTime(midiToHz(bar.bell + (isSnow ? 12 : 0)), t);
+      const bg = this.ctx.createGain();
+      bg.gain.setValueAtTime(0.0001, t);
+      bg.gain.linearRampToValueAtTime(0.075, t + 0.01);
+      bg.gain.exponentialRampToValueAtTime(0.0001, t + 0.95);
+      bell.connect(bg);
+      bg.connect(this.echoInput);
+      bell.start(t);
+      bell.stop(t + 1.0);
+    }
   }
 }

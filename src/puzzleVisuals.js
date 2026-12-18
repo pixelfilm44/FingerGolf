@@ -672,7 +672,7 @@ function buildCursedSeal(n) {
   return { group, crystal, halo, activated: false };
 }
 
-function buildPuzzleGate(g, mats) {
+function buildPuzzleGate(g, mats, course = null) {
   if (g.kind === 'bridge') {
     const group = new THREE.Group();
     const bridgeColor = g.color || '#eab308';
@@ -713,6 +713,177 @@ function buildPuzzleGate(g, mats) {
   const thick = g.thick ?? 0.28;
 
   const isCracked = g.kind === 'crackedWall';
+  const isHiddenDoor = g.kind === 'hiddenDoor';
+  const isLockedDoor = g.kind === 'lockedDoor';
+  const zone = course?.mountainDungeon?.zone || null;
+
+  if (isHiddenDoor) {
+    if (g.style === 'steampunkVault') {
+      const ironMat = mats.castIron || new THREE.MeshStandardMaterial({ color: '#27272a', roughness: 0.48, metalness: 0.78 });
+      const brassMat = mats.brass || mats.gold || new THREE.MeshStandardMaterial({ color: '#d4a246', roughness: 0.28, metalness: 0.84 });
+
+      const body = new THREE.Mesh(new THREE.BoxGeometry(thick, h, len), ironMat);
+      body.position.set(0, h * 0.5, 0);
+      body.castShadow = true;
+      body.receiveShadow = true;
+      group.add(body);
+
+      const cap = new THREE.Mesh(new THREE.BoxGeometry(thick + 0.06, 0.08, len + 0.06), brassMat);
+      cap.position.set(0, h + 0.03, 0);
+      group.add(cap);
+
+      const seamMat = new THREE.MeshBasicMaterial({
+        color: g.color || '#f59e0b',
+        transparent: true,
+        opacity: 0.55,
+      });
+      for (const side of [-1, 1]) {
+        const seam = new THREE.Mesh(new THREE.BoxGeometry(thick + 0.04, h * 0.88, 0.05), seamMat);
+        seam.position.set(0, h * 0.44, side * len * 0.44);
+        group.add(seam);
+      }
+
+      // Central brass gear medallion
+      const badge = new THREE.Mesh(new THREE.CylinderGeometry(0.22, 0.22, thick + 0.06, 12), brassMat);
+      badge.rotation.z = Math.PI / 2;
+      badge.position.set(0, h * 0.52, 0);
+      group.add(badge);
+
+      group.position.set((g.x1 + g.x2) * 0.5, g.y ?? 0, (g.z1 + g.z2) * 0.5);
+      group.rotation.y = angle;
+      const open = Boolean(g.openInitially);
+      if (open) {
+        group.position.y = (g.y ?? 0) - h - 0.15;
+        group.visible = false;
+      }
+      return { def: g, group, h, baseY: g.y ?? 0, open, anim: open ? 1 : 0, isCracked: false, isHiddenDoor: true, isSteampunkVault: true, seamMat };
+    }
+
+    const wallMat =
+      zone === 'snowPeak' || zone === 'iceCavern'
+        ? mats.snowWall || mats.dungeonWall
+        : zone === 'magmaCaverns' || zone === 'earthCore'
+        ? mats.coreWall || mats.dungeonWall
+        : mats.dungeonWall || mats.wall;
+    const capMat =
+      zone === 'snowPeak' || zone === 'iceCavern'
+        ? mats.snowWallCap || mats.dungeonWallCap
+        : zone === 'magmaCaverns' || zone === 'earthCore'
+        ? mats.coreWallCap || mats.dungeonWallCap
+        : mats.dungeonWallCap || mats.wallCap;
+
+    const body = new THREE.Mesh(new THREE.BoxGeometry(thick, h, len), wallMat);
+    body.position.set(0, h * 0.5, 0);
+    body.castShadow = true;
+    body.receiveShadow = true;
+    group.add(body);
+
+    const cap = new THREE.Mesh(new THREE.BoxGeometry(thick + 0.04, 0.06, len + 0.04), capMat);
+    cap.position.set(0, h + 0.02, 0);
+    group.add(cap);
+
+    // Subtle Zelda-style masonry seam lines & faint glowing rune crack so attentive players spot it
+    const seamMat = new THREE.MeshBasicMaterial({
+      color: g.color || '#fde047',
+      transparent: true,
+      opacity: 0.22,
+    });
+    const topSeam = new THREE.Mesh(new THREE.BoxGeometry(thick + 0.03, 0.035, len * 0.9), seamMat);
+    topSeam.position.set(0, h * 0.84, 0);
+    group.add(topSeam);
+    for (const side of [-1, 1]) {
+      const sideSeam = new THREE.Mesh(new THREE.BoxGeometry(thick + 0.03, h * 0.84, 0.035), seamMat);
+      sideSeam.position.set(0, h * 0.42, side * len * 0.42);
+      group.add(sideSeam);
+    }
+
+    group.position.set((g.x1 + g.x2) * 0.5, g.y ?? 0, (g.z1 + g.z2) * 0.5);
+    group.rotation.y = angle;
+    const open = Boolean(g.openInitially);
+    if (open) {
+      group.position.y = (g.y ?? 0) - h - 0.15;
+      group.visible = false;
+    }
+    return { def: g, group, h, baseY: g.y ?? 0, open, anim: open ? 1 : 0, isCracked: false, isHiddenDoor: true, seamMat };
+  }
+
+  if (isLockedDoor) {
+    const keyColor = g.color || '#38bdf8';
+    const doorWoodMat = new THREE.MeshStandardMaterial({
+      color: '#291e1a',
+      roughness: 0.72,
+      metalness: 0.15,
+    });
+    const body = new THREE.Mesh(new THREE.BoxGeometry(thick, h, len), doorWoodMat);
+    body.position.set(0, h * 0.5, 0);
+    body.castShadow = true;
+    body.receiveShadow = true;
+    group.add(body);
+
+    const ironMat = mats.castIron || mats.iron || new THREE.MeshStandardMaterial({ color: '#334155', metalness: 0.85, roughness: 0.3 });
+    for (const py of [h * 0.25, h * 0.72]) {
+      const band = new THREE.Mesh(new THREE.BoxGeometry(thick + 0.04, 0.08, len * 0.96), ironMat);
+      band.position.set(0, py, 0);
+      group.add(band);
+    }
+    for (const endZ of [-len * 0.48, len * 0.48]) {
+      const pillar = new THREE.Mesh(new THREE.BoxGeometry(thick + 0.14, h + 0.18, 0.22), mats.dungeonWallCap || ironMat);
+      pillar.position.set(0, (h + 0.18) * 0.5, endZ);
+      pillar.castShadow = true;
+      group.add(pillar);
+    }
+
+    const runeMat = new THREE.MeshStandardMaterial({
+      color: keyColor,
+      emissive: keyColor,
+      emissiveIntensity: 0.9,
+      roughness: 0.25,
+    });
+    const runeStrip = new THREE.Mesh(new THREE.BoxGeometry(thick + 0.05, 0.07, len * 0.76), runeMat);
+    runeStrip.position.set(0, h * 0.48, 0);
+    group.add(runeStrip);
+
+    // Floating 3D Padlock emblem centered above the door
+    const lockGroup = new THREE.Group();
+    lockGroup.position.set(0, h + 0.26, 0);
+    const lockMat = new THREE.MeshStandardMaterial({
+      color: keyColor,
+      emissive: keyColor,
+      emissiveIntensity: 0.85,
+      metalness: 0.75,
+      roughness: 0.22,
+    });
+    const lockBody = new THREE.Mesh(new THREE.BoxGeometry(0.28, 0.28, 0.16), lockMat);
+    lockGroup.add(lockBody);
+    const shackle = new THREE.Mesh(new THREE.TorusGeometry(0.11, 0.032, 8, 16, Math.PI), ironMat);
+    shackle.position.y = 0.14;
+    lockGroup.add(shackle);
+    group.add(lockGroup);
+
+    group.position.set((g.x1 + g.x2) * 0.5, g.y ?? 0, (g.z1 + g.z2) * 0.5);
+    group.rotation.y = angle;
+    const open = Boolean(g.openInitially);
+    if (open) {
+      group.position.y = (g.y ?? 0) - h - 0.15;
+      group.visible = false;
+    }
+    return {
+      def: g,
+      group,
+      h,
+      baseY: g.y ?? 0,
+      baseX: (g.x1 + g.x2) * 0.5,
+      baseZ: (g.z1 + g.z2) * 0.5,
+      open,
+      anim: open ? 1 : 0,
+      isCracked: false,
+      isLockedDoor: true,
+      lockGroup,
+      lockMat,
+      shake: 0,
+    };
+  }
+
   // Switch walls are heavy armored steel/iron metal with a glowing color-coded circuit band
   const bodyMat = new THREE.MeshStandardMaterial({
     color: isCracked ? '#57534e' : '#4b5563',
@@ -776,9 +947,225 @@ function buildPuzzleGate(g, mats) {
   return { def: g, group, h, baseY: g.y ?? 0, open, anim: open ? 1 : 0, isCracked };
 }
 
-function buildCupSealVisual(cup) {
+function buildUnderGear(n, mats) {
   const group = new THREE.Group();
-  group.position.set(cup.x, cup.y + 0.03, cup.z);
+  group.position.set(n.x, n.y ?? 0, n.z);
+
+  const r = n.r ?? 0.78;
+  const gearR = n.gearRadius ?? 0.92;
+  const brassMat = mats.brass || mats.gold || new THREE.MeshStandardMaterial({ color: '#d4a246', roughness: 0.28, metalness: 0.84 });
+  const copperMat = mats.copper || brassMat;
+  const ironMat = mats.castIron || mats.iron || new THREE.MeshStandardMaterial({ color: '#27272a', roughness: 0.5, metalness: 0.78 });
+  const goldMat = mats.gold || brassMat;
+
+  // Twin cast-iron gantry arch columns straddling the rolling lane
+  const spanX = r + 0.24;
+  const archH = 1.32;
+  for (const sx of [-1, 1]) {
+    const post = new THREE.Mesh(new THREE.CylinderGeometry(0.08, 0.11, archH, 10), ironMat);
+    post.position.set(sx * spanX, archH * 0.5, 0);
+    post.castShadow = true;
+    group.add(post);
+
+    const foot = new THREE.Mesh(new THREE.CylinderGeometry(0.16, 0.19, 0.1, 10), brassMat);
+    foot.position.set(sx * spanX, 0.05, 0);
+    group.add(foot);
+  }
+
+  // Overhead horizontal axle beam
+  const axle = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.06, spanX * 2 + 0.22, 12), ironMat);
+  axle.rotation.z = Math.PI / 2;
+  axle.position.set(0, archH, 0);
+  axle.castShadow = true;
+  group.add(axle);
+
+  // Suspended vertical brass cogwheel (in YZ plane, spinning around X so its bottom teeth hover just above ball height!)
+  const wheelPivot = new THREE.Group();
+  wheelPivot.position.set(0, archH, 0);
+
+  const rim = new THREE.Mesh(new THREE.TorusGeometry(gearR * 0.84, 0.075, 8, 24), brassMat);
+  rim.rotation.y = Math.PI / 2;
+  rim.castShadow = true;
+  wheelPivot.add(rim);
+
+  const hub = new THREE.Mesh(new THREE.CylinderGeometry(0.22, 0.22, 0.18, 14), copperMat);
+  hub.rotation.z = Math.PI / 2;
+  wheelPivot.add(hub);
+
+  for (let i = 0; i < 6; i++) {
+    const a = (i / 6) * Math.PI * 2;
+    const spoke = new THREE.Mesh(new THREE.BoxGeometry(0.08, gearR * 1.62, 0.08), brassMat);
+    spoke.rotation.x = a;
+    wheelPivot.add(spoke);
+  }
+
+  const teethCount = 14;
+  for (let i = 0; i < teethCount; i++) {
+    const a = (i / teethCount) * Math.PI * 2;
+    const tooth = new THREE.Mesh(new THREE.BoxGeometry(0.11, gearR * 0.22, gearR * 0.16), goldMat);
+    tooth.position.set(0, Math.cos(a) * gearR * 0.96, Math.sin(a) * gearR * 0.96);
+    tooth.rotation.x = -a;
+    tooth.castShadow = true;
+    wheelPivot.add(tooth);
+  }
+  group.add(wheelPivot);
+
+  // Glowing status hub gems on both sides of the axle
+  const statusMat = new THREE.MeshStandardMaterial({
+    color: '#94a3b8',
+    emissive: '#f59e0b',
+    emissiveIntensity: 0.35,
+    roughness: 0.2,
+  });
+  for (const sx of [-1, 1]) {
+    const gem = new THREE.Mesh(new THREE.OctahedronGeometry(0.13, 0), statusMat);
+    gem.position.set(sx * (spanX + 0.04), archH + 0.18, 0);
+    group.add(gem);
+  }
+
+  // Flush floor trigger strip underneath the gear
+  const stripMat = new THREE.MeshBasicMaterial({
+    color: n.color || '#f59e0b',
+    transparent: true,
+    opacity: 0.32,
+    side: THREE.DoubleSide,
+    depthWrite: false,
+  });
+  const floorRing = new THREE.Mesh(new THREE.RingGeometry(r * 0.56, r * 0.72, 24), stripMat);
+  floorRing.rotation.x = -Math.PI / 2;
+  floorRing.position.y = 0.016;
+  group.add(floorRing);
+
+  return {
+    group,
+    wheelPivot,
+    statusMat,
+    stripMat,
+    omega: n.omega ?? 2.6,
+    spinScale: 0,
+    angle: 0,
+    activated: false,
+  };
+}
+
+function buildImpactPad(n, mats) {
+  const group = new THREE.Group();
+  group.position.set(n.x, n.y ?? 0, n.z);
+
+  const w = n.w ?? 6.0;
+  const d = n.d ?? 3.4;
+  const brassMat = mats.brass || mats.gold || new THREE.MeshStandardMaterial({ color: '#d4a246', roughness: 0.28, metalness: 0.84 });
+  const ironMat = mats.castIron || mats.iron || new THREE.MeshStandardMaterial({ color: '#27272a', roughness: 0.52, metalness: 0.76 });
+
+  const plateGroup = new THREE.Group();
+  plateGroup.position.y = 0.022;
+
+  const padMat = new THREE.MeshStandardMaterial({
+    color: '#926c28',
+    emissive: '#d97706',
+    emissiveIntensity: 0.24,
+    roughness: 0.34,
+    metalness: 0.78,
+  });
+  const plate = new THREE.Mesh(new THREE.BoxGeometry(w, 0.055, d), padMat);
+  plate.receiveShadow = true;
+  plateGroup.add(plate);
+
+  // Brass border rails around the impact deck
+  for (const sz of [-1, 1]) {
+    const railZ = new THREE.Mesh(new THREE.BoxGeometry(w + 0.08, 0.07, 0.12), brassMat);
+    railZ.position.set(0, 0.01, sz * (d * 0.5 - 0.04));
+    plateGroup.add(railZ);
+  }
+  for (const sx of [-1, 1]) {
+    const railX = new THREE.Mesh(new THREE.BoxGeometry(0.12, 0.07, d + 0.08), brassMat);
+    railX.position.set(sx * (w * 0.5 - 0.04), 0.01, 0);
+    plateGroup.add(railX);
+  }
+
+  // 4 corner spring rivets & central impact bullseye emblem
+  for (const sx of [-1, 1]) {
+    for (const sz of [-1, 1]) {
+      const spring = new THREE.Mesh(new THREE.CylinderGeometry(0.16, 0.18, 0.09, 10), ironMat);
+      spring.position.set(sx * (w * 0.5 - 0.28), 0.015, sz * (d * 0.5 - 0.28));
+      plateGroup.add(spring);
+    }
+  }
+
+  const ringMat = new THREE.MeshBasicMaterial({
+    color: n.color || '#f59e0b',
+    transparent: true,
+    opacity: 0.78,
+    side: THREE.DoubleSide,
+    depthWrite: false,
+  });
+  const targetRing = new THREE.Mesh(new THREE.RingGeometry(0.75, 0.96, 28), ringMat);
+  targetRing.rotation.x = -Math.PI / 2;
+  targetRing.position.y = 0.032;
+  plateGroup.add(targetRing);
+
+  const innerRing = new THREE.Mesh(new THREE.RingGeometry(0.28, 0.42, 24), ringMat);
+  innerRing.rotation.x = -Math.PI / 2;
+  innerRing.position.y = 0.032;
+  plateGroup.add(innerRing);
+
+  group.add(plateGroup);
+
+  return { group, plateGroup, padMat, ringMat, slamAnim: 0, activated: false };
+}
+
+function buildCupSealVisual(cup, style = 'ghostly', mats = {}) {
+  const group = new THREE.Group();
+  const baseY = cup.y + 0.03;
+  group.position.set(cup.x, baseY, cup.z);
+
+  if (style === 'brassLid') {
+    const brassMat = mats.brass || mats.gold || new THREE.MeshStandardMaterial({ color: '#d4a246', roughness: 0.28, metalness: 0.86 });
+    const copperMat = mats.copper || new THREE.MeshStandardMaterial({ color: '#b8623b', roughness: 0.35, metalness: 0.8 });
+    const ringMat = new THREE.MeshStandardMaterial({
+      color: '#fbbf24',
+      emissive: '#f59e0b',
+      emissiveIntensity: 0.9,
+      roughness: 0.22,
+    });
+
+    const lidBody = new THREE.Mesh(
+      new THREE.CylinderGeometry(cup.radius + 0.07, cup.radius + 0.1, 0.09, 24),
+      brassMat
+    );
+    lidBody.castShadow = true;
+    group.add(lidBody);
+
+    const domeCap = new THREE.Mesh(
+      new THREE.CylinderGeometry(cup.radius * 0.55, cup.radius * 0.78, 0.07, 20),
+      copperMat
+    );
+    domeCap.position.y = 0.07;
+    group.add(domeCap);
+
+    // Brass latch handle on top
+    const handle = new THREE.Mesh(new THREE.TorusGeometry(0.11, 0.026, 8, 16, Math.PI), brassMat);
+    handle.position.y = 0.11;
+    group.add(handle);
+
+    const outerRing = new THREE.Mesh(new THREE.TorusGeometry(cup.radius + 0.11, 0.035, 8, 24), ringMat);
+    outerRing.rotation.x = Math.PI / 2;
+    outerRing.position.y = 0.02;
+    group.add(outerRing);
+
+    return {
+      group,
+      outerRing,
+      ringMat,
+      style: 'brassLid',
+      baseX: cup.x,
+      baseY,
+      baseZ: cup.z,
+      sealed: true,
+      popping: false,
+      popElapsed: 0,
+    };
+  }
 
   const ringMat = new THREE.MeshStandardMaterial({
     color: '#2dd4bf',
@@ -810,7 +1197,7 @@ function buildCupSealVisual(cup) {
     group.add(chain);
   }
 
-  return { group, outerRing, ringMat, sealed: true };
+  return { group, outerRing, ringMat, style: 'ghostly', baseX: cup.x, baseY, baseZ: cup.z, sealed: true };
 }
 
 function buildRuneLine(rl) {
@@ -841,12 +1228,77 @@ function buildRuneLine(rl) {
   return { group, mat, solved: false, id: rl.id };
 }
 
-export function buildPuzzleVisuals(course, mats) {
+function buildDungeonKeyVisual(k) {
+  const group = new THREE.Group();
+  group.position.set(k.x, k.y ?? 0, k.z);
+  const color = k.color || '#38bdf8';
+
+  const keyMat = new THREE.MeshStandardMaterial({
+    color,
+    emissive: color,
+    emissiveIntensity: 1.05,
+    metalness: 0.85,
+    roughness: 0.18,
+  });
+
+  const keyPivot = new THREE.Group();
+  keyPivot.position.y = 0.54;
+
+  // Ornate bow ring
+  const bow = new THREE.Mesh(new THREE.TorusGeometry(0.16, 0.036, 8, 18), keyMat);
+  bow.position.y = 0.2;
+  keyPivot.add(bow);
+
+  const innerGem = new THREE.Mesh(
+    new THREE.OctahedronGeometry(0.07, 0),
+    new THREE.MeshBasicMaterial({ color: '#ffffff' })
+  );
+  innerGem.position.y = 0.2;
+  keyPivot.add(innerGem);
+
+  // Shaft & bit teeth
+  const shaft = new THREE.Mesh(new THREE.CylinderGeometry(0.032, 0.032, 0.44, 10), keyMat);
+  shaft.position.y = -0.08;
+  keyPivot.add(shaft);
+
+  const tooth1 = new THREE.Mesh(new THREE.BoxGeometry(0.12, 0.055, 0.045), keyMat);
+  tooth1.position.set(0.07, -0.22, 0);
+  keyPivot.add(tooth1);
+
+  const tooth2 = new THREE.Mesh(new THREE.BoxGeometry(0.09, 0.055, 0.045), keyMat);
+  tooth2.position.set(0.055, -0.13, 0);
+  keyPivot.add(tooth2);
+
+  group.add(keyPivot);
+
+  // Floor rune aura disc
+  const ringMat = new THREE.MeshBasicMaterial({
+    color,
+    transparent: true,
+    opacity: 0.72,
+    side: THREE.DoubleSide,
+    depthWrite: false,
+  });
+  const ring = new THREE.Mesh(new THREE.RingGeometry(0.32, 0.44, 24), ringMat);
+  ring.rotation.x = -Math.PI / 2;
+  ring.position.y = 0.02;
+  group.add(ring);
+
+  const light = new THREE.PointLight(color, 1.35, 4.8, 1.6);
+  light.position.set(0, 0.72, 0);
+  group.add(light);
+
+  return { def: k, group, keyPivot, ringMat, collected: false };
+}
+
+export function buildPuzzleVisuals(course, mats, ownedKeys = new Set()) {
   const root = new THREE.Group();
   const nodeRefs = [];
   const gateRefs = new Map();
+  const keyRefs = new Map();
   const runeLineRefs = [];
   let cupSealRef = null;
+  let lightBallStrength = 0;
 
   if (course.runeLines) {
     for (const rl of course.runeLines) {
@@ -860,7 +1312,7 @@ export function buildPuzzleVisuals(course, mats) {
 
   if (course.puzzleGates) {
     for (const g of course.puzzleGates) {
-      const ref = buildPuzzleGate(g, mats);
+      const ref = buildPuzzleGate(g, mats, course);
       if (g.openInitially && !ref.isCracked && g.kind !== 'bridge') {
         ref.open = true;
         ref.anim = 1;
@@ -887,6 +1339,8 @@ export function buildPuzzleVisuals(course, mats) {
       else if (n.kind === 'bell') ref = buildBell(n, mats);
       else if (n.kind === 'stormConduit') ref = buildStormConduit(n, mats);
       else if (n.kind === 'cursedSeal') ref = buildCursedSeal(n);
+      else if (n.kind === 'underGear') ref = buildUnderGear(n, mats);
+      else if (n.kind === 'impactPad') ref = buildImpactPad(n, mats);
 
       if (ref) {
         ref.kind = n.kind;
@@ -899,8 +1353,20 @@ export function buildPuzzleVisuals(course, mats) {
     }
   }
 
+  if (course.dungeonKeys) {
+    for (const k of course.dungeonKeys) {
+      const ref = buildDungeonKeyVisual(k);
+      if (ownedKeys && ownedKeys.has(k.id)) {
+        ref.collected = true;
+        ref.group.visible = false;
+      }
+      root.add(ref.group);
+      keyRefs.set(k.id, ref);
+    }
+  }
+
   if (course.cupSealed) {
-    cupSealRef = buildCupSealVisual(course.cup);
+    cupSealRef = buildCupSealVisual(course.cup, course.cupSealStyle || 'ghostly', mats);
     root.add(cupSealRef.group);
   }
 
@@ -940,6 +1406,17 @@ export function buildPuzzleVisuals(course, mats) {
       ref.ringMat.color.set('#fde047');
     } else if (ref.kind === 'cursedSeal') {
       ref.group.visible = false;
+    } else if (ref.kind === 'underGear') {
+      ref.statusMat.color.set('#34d399');
+      ref.statusMat.emissive.set('#10b981');
+      ref.statusMat.emissiveIntensity = 1.45;
+      ref.stripMat.color.set('#34d399');
+      ref.stripMat.opacity = 0.78;
+    } else if (ref.kind === 'impactPad') {
+      ref.slamAnim = 1.0;
+      ref.padMat.emissive.set('#10b981');
+      ref.padMat.emissiveIntensity = 0.72;
+      ref.ringMat.color.set('#34d399');
     }
   };
 
@@ -990,6 +1467,25 @@ export function buildPuzzleVisuals(course, mats) {
     }
   };
 
+  const collectKey = (keyId) => {
+    const ref = keyRefs.get(keyId);
+    if (ref) {
+      ref.collected = true;
+      ref.group.visible = false;
+    }
+  };
+
+  const shakeLockedDoor = (gateId) => {
+    const ref = gateRefs.get(gateId);
+    if (ref && ref.isLockedDoor) {
+      ref.shake = 1.0;
+    }
+  };
+
+  const setLightBallActive = (strength) => {
+    lightBallStrength = typeof strength === 'number' ? Math.max(0, Math.min(1, strength)) : strength ? 1 : 0;
+  };
+
   const turnClockWheel = (index) => {
     const ref = nodeRefs[index];
     if (!ref || (ref.kind !== 'clockWheel' && ref.kind !== 'helmWheel')) return;
@@ -1000,7 +1496,12 @@ export function buildPuzzleVisuals(course, mats) {
   const unsealCup = () => {
     if (cupSealRef) {
       cupSealRef.sealed = false;
-      cupSealRef.group.visible = false;
+      if (cupSealRef.style === 'brassLid') {
+        cupSealRef.popping = true;
+        cupSealRef.popElapsed = 0;
+      } else {
+        cupSealRef.group.visible = false;
+      }
     }
   };
 
@@ -1059,6 +1560,21 @@ export function buildPuzzleVisuals(course, mats) {
         ref.crystal.rotation.y = realTime * 2.4 + i;
         ref.crystal.position.y = 0.55 + Math.sin(realTime * 3.2 + i) * 0.08;
         ref.halo.rotation.z = realTime * 1.8;
+      } else if (ref.kind === 'underGear') {
+        const targetSpin = ref.activated ? 1 : 0;
+        ref.spinScale += (targetSpin - ref.spinScale) * Math.min(1, dt * 3.8);
+        if (ref.spinScale > 0.002) {
+          ref.angle += dt * ref.omega * ref.spinScale;
+          ref.wheelPivot.rotation.x = ref.angle;
+        }
+      } else if (ref.kind === 'impactPad') {
+        if (ref.slamAnim > 0.005) {
+          ref.slamAnim = Math.max(0, ref.slamAnim - dt * 2.2);
+          const dip = Math.sin(ref.slamAnim * Math.PI * 2.5) * ref.slamAnim * 0.055;
+          ref.plateGroup.position.y = 0.022 - Math.abs(dip);
+        } else {
+          ref.plateGroup.position.y = ref.activated ? 0.014 : 0.022;
+        }
       } else if (ref.kind === 'clockWheel' || ref.kind === 'helmWheel') {
         ref.curAngle += (ref.targetAngle - ref.curAngle) * Math.min(1, dt * 8.5);
         if (ref.kind === 'helmWheel') {
@@ -1076,6 +1592,23 @@ export function buildPuzzleVisuals(course, mats) {
 
     // Animate barriers smoothly lowering (open) or rising back up (closed)
     for (const ref of gateRefs.values()) {
+      if (ref.isHiddenDoor && ref.seamMat && !ref.isSteampunkVault) {
+        ref.seamMat.opacity = 0.18 + lightBallStrength * 0.78 + Math.sin(realTime * 3.2) * 0.04;
+      }
+      if (ref.isLockedDoor && !ref.open) {
+        if (ref.lockGroup) {
+          ref.lockGroup.rotation.y = Math.sin(realTime * 2.2) * 0.25;
+        }
+        if (ref.shake > 0.01) {
+          ref.shake = Math.max(0, ref.shake - dt * 2.8);
+          const jitter = Math.sin(realTime * 55) * 0.07 * ref.shake;
+          ref.group.position.x = ref.baseX + jitter;
+          if (ref.lockMat) ref.lockMat.emissive.set('#ef4444');
+        } else {
+          ref.group.position.x = ref.baseX;
+          if (ref.lockMat) ref.lockMat.emissive.set(ref.def.color || '#38bdf8');
+        }
+      }
       if (ref.isCracked || ref.shattered || ref.def.kind === 'bridge') continue;
       if (ref.open && ref.anim < 1) {
         ref.anim = Math.min(1, ref.anim + dt * 2.8);
@@ -1088,10 +1621,35 @@ export function buildPuzzleVisuals(course, mats) {
       }
     }
 
-    // Pulse cup seal
-    if (cupSealRef && cupSealRef.sealed) {
-      cupSealRef.outerRing.rotation.z = realTime * 1.4;
-      cupSealRef.ringMat.emissiveIntensity = 1.0 + Math.sin(realTime * 4) * 0.35;
+    // Animate collectible floating Dungeon Keys
+    for (const kRef of keyRefs.values()) {
+      if (kRef.collected) continue;
+      kRef.keyPivot.rotation.y = realTime * 2.1;
+      kRef.keyPivot.position.y = 0.56 + Math.sin(realTime * 3.4) * 0.07;
+      kRef.ringMat.opacity = 0.48 + Math.sin(realTime * 4.2) * 0.22;
+    }
+
+    // Pulse cup seal or animate spring-loaded brass lid popping off!
+    if (cupSealRef) {
+      if (cupSealRef.popping) {
+        cupSealRef.popElapsed += dt;
+        const t = cupSealRef.popElapsed;
+        const yOff = 6.8 * t - 11.0 * t * t;
+        cupSealRef.group.position.set(
+          cupSealRef.baseX + t * 2.2,
+          cupSealRef.baseY + yOff,
+          cupSealRef.baseZ - t * 1.4
+        );
+        cupSealRef.group.rotation.x = t * 7.5;
+        cupSealRef.group.rotation.z = -t * 5.2;
+        if (t >= 1.15) {
+          cupSealRef.popping = false;
+          cupSealRef.group.visible = false;
+        }
+      } else if (cupSealRef.sealed) {
+        cupSealRef.outerRing.rotation.z = realTime * 1.4;
+        cupSealRef.ringMat.emissiveIntensity = 1.0 + Math.sin(realTime * 4) * 0.35;
+      }
     }
 
     // Pulse rune lines softly
@@ -1141,6 +1699,19 @@ export function buildPuzzleVisuals(course, mats) {
         ref.ringMat.color.set(isAct ? '#fde047' : '#60a5fa');
       } else if (ref.kind === 'cursedSeal') {
         ref.group.visible = !isAct;
+      } else if (ref.kind === 'underGear') {
+        ref.spinScale = isAct ? 1 : 0;
+        ref.statusMat.color.set(isAct ? '#34d399' : '#94a3b8');
+        ref.statusMat.emissive.set(isAct ? '#10b981' : '#f59e0b');
+        ref.statusMat.emissiveIntensity = isAct ? 1.45 : 0.35;
+        ref.stripMat.color.set(isAct ? '#34d399' : ref.def.color || '#f59e0b');
+        ref.stripMat.opacity = isAct ? 0.78 : 0.32;
+      } else if (ref.kind === 'impactPad') {
+        ref.slamAnim = 0;
+        ref.plateGroup.position.y = isAct ? 0.014 : 0.022;
+        ref.padMat.emissive.set(isAct ? '#10b981' : '#d97706');
+        ref.padMat.emissiveIntensity = isAct ? 0.72 : 0.24;
+        ref.ringMat.color.set(isAct ? '#34d399' : ref.def.color || '#f59e0b');
       }
     }
 
@@ -1160,8 +1731,17 @@ export function buildPuzzleVisuals(course, mats) {
       }
     }
 
+    for (const [keyId, kRef] of keyRefs.entries()) {
+      const isCollected = Boolean(phys.ownedKeys?.has(keyId));
+      kRef.collected = isCollected;
+      kRef.group.visible = !isCollected;
+    }
+
     if (cupSealRef) {
       cupSealRef.sealed = Boolean(phys.cupSealed);
+      cupSealRef.popping = false;
+      cupSealRef.group.position.set(cupSealRef.baseX, cupSealRef.baseY, cupSealRef.baseZ);
+      cupSealRef.group.rotation.set(0, 0, 0);
       cupSealRef.group.visible = Boolean(phys.cupSealed);
     }
 
@@ -1181,6 +1761,9 @@ export function buildPuzzleVisuals(course, mats) {
     setCrystalState,
     openGate,
     setGateOpen,
+    collectKey,
+    shakeLockedDoor,
+    setLightBallActive,
     turnClockWheel,
     unsealCup,
     markSolved,

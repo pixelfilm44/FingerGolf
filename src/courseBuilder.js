@@ -23,8 +23,20 @@ import {
   createClockFaceDialTexture,
   getSharedSailclothMaterial,
 } from './proceduralArt.js';
-import { evalMoverState, evalSteamVentState, evalHydraulicPadState, evalShipSwell } from './physics.js';
+import { evalMoverState, evalSteamVentState, evalHydraulicPadState, evalShipSwell, evalFireballState } from './physics.js';
 import { buildPuzzleVisuals } from './puzzleVisuals.js';
+import {
+  buildMountainDungeonEnvironment,
+  buildMountainCupChuteAssembly,
+  buildMountainArrivalChuteAssembly,
+  buildFireballVisual,
+  buildDungeonGolem,
+  createPineTree,
+  createSnowRock,
+  createDungeonBrazier,
+  createLavaCrystal,
+  createStoneArch,
+} from './mountainDungeonBuilder.js';
 import {
   buildPirateShipEnvironment,
   buildCupChuteAssembly,
@@ -44,6 +56,7 @@ import {
   buildCuckooHammerMover,
   buildHydraulicPadVisual,
   buildClockworkAutomaton,
+  buildVerticalLoopVisual,
 } from './grandfatherClockBuilder.js';
 
 /**
@@ -58,7 +71,9 @@ import {
 
 /** Build a flat or sloped pad with optional true recessed circular hole cutout */
 function buildGreenPad(surf, cup, mats, opts = {}) {
-  const { isPirateShip = false, isSteampunk = false, shortcutCup = null } = opts;
+  const { isPirateShip = false, isSteampunk = false, isMountain = false, mountainZone = null, shortcutCup = null } = opts;
+  const isSnowZone = isMountain && (mountainZone === 'snowPeak' || mountainZone === 'iceCavern');
+  const isCoreZone = isMountain && (mountainZone === 'magmaCaverns' || mountainZone === 'earthCore');
   const halfW = surf.w * 0.5;
   const halfD = surf.d * 0.5;
   const canCutHole = surf.type === 'green' || surf.type === 'wood';
@@ -85,13 +100,25 @@ function buildGreenPad(surf, cup, mats, opts = {}) {
   const thickness = 0.34;
   const mat =
     surf.type === 'fast'
-      ? isSteampunk && mats.steampunkFast
+      ? isMountain
+        ? isSnowZone
+          ? mats.snowFast
+          : isCoreZone
+          ? mats.coreFast
+          : mats.dungeonFast
+        : isSteampunk && mats.steampunkFast
         ? mats.steampunkFast
         : isPirateShip && mats.shipFast
         ? mats.shipFast
         : mats.fastGreen
       : surf.type === 'sand'
-      ? isSteampunk && mats.steampunkSand
+      ? isMountain
+        ? isSnowZone
+          ? mats.snowSand
+          : isCoreZone
+          ? mats.coreSand
+          : mats.dungeonSand
+        : isSteampunk && mats.steampunkSand
         ? mats.steampunkSand
         : isPirateShip && mats.shipSand
         ? mats.shipSand
@@ -102,6 +129,12 @@ function buildGreenPad(surf, cup, mats, opts = {}) {
       ? mats.boost
       : surf.type === 'conveyor'
       ? mats.conveyor
+      : isMountain
+      ? isSnowZone
+        ? mats.snowGreen
+        : isCoreZone
+        ? mats.coreGreen
+        : mats.dungeonGreen
       : isSteampunk && mats.steampunkGreen
       ? mats.steampunkGreen
       : isPirateShip && mats.shipGreen
@@ -335,7 +368,7 @@ function buildFloatingIslandBase(island, cup, mats, seed) {
 }
 
 /** Build weathered pirate fort timber OR steampunk riveted copper wall segment (or invisible aether wall) */
-function buildWall(w, mats, isSteampunk = false) {
+function buildWall(w, mats, isSteampunk = false, mountainZone = null) {
   const group = new THREE.Group();
   const dx = w.x2 - w.x1;
   const dz = w.z2 - w.z1;
@@ -394,8 +427,30 @@ function buildWall(w, mats, isSteampunk = false) {
     return group;
   }
 
-  const bodyMat = w.bouncy ? mats.bumperBase : isSteampunk ? mats.steampunkWall : mats.wall;
-  const capMat = w.bouncy ? mats.bumperRing : isSteampunk ? mats.steampunkWallCap : mats.wallCap;
+  const isSnowZone = mountainZone === 'snowPeak' || mountainZone === 'iceCavern';
+  const isCoreZone = mountainZone === 'magmaCaverns' || mountainZone === 'earthCore';
+  const bodyMat = w.bouncy
+    ? mats.bumperBase
+    : mountainZone
+    ? isSnowZone
+      ? mats.snowWall
+      : isCoreZone
+      ? mats.coreWall
+      : mats.dungeonWall
+    : isSteampunk
+    ? mats.steampunkWall
+    : mats.wall;
+  const capMat = w.bouncy
+    ? mats.bumperRing
+    : mountainZone
+    ? isSnowZone
+      ? mats.snowWallCap
+      : isCoreZone
+      ? mats.coreWallCap
+      : mats.dungeonWallCap
+    : isSteampunk
+    ? mats.steampunkWallCap
+    : mats.wallCap;
 
   if (isSteampunk && !w.bouncy) {
     const midX = (w.x1 + w.x2) * 0.5;
@@ -461,7 +516,13 @@ function buildWall(w, mats, isSteampunk = false) {
 
   // Corner mooring posts
   const postGeo = new THREE.CylinderGeometry(thick * 0.56, thick * 0.6, h + 0.08, 10);
-  const postMat = w.bouncy ? mats.bumperRing : isSteampunk ? mats.brass : mats.darkWood;
+  const postMat = w.bouncy
+    ? mats.bumperRing
+    : mountainZone
+    ? capMat
+    : isSteampunk
+    ? mats.brass
+    : mats.darkWood;
   for (const [px, pz] of [
     [w.x1, w.z1],
     [w.x2, w.z2],
@@ -1384,6 +1445,9 @@ function buildGrandClockStructure(course, mats) {
   const dialTex = createClockFaceDialTexture();
   const dialMat = new THREE.MeshStandardMaterial({
     map: dialTex,
+    emissive: '#fbbf24',
+    emissiveMap: dialTex,
+    emissiveIntensity: 0.12,
     roughness: 0.48,
     metalness: 0.16,
     polygonOffset: true,
@@ -1476,7 +1540,44 @@ function buildGrandClockStructure(course, mats) {
   const crownGear = makeGearMesh(3.4, 0.24, 18, mats.gold, mats.copper);
   crownGearMount.add(crownGear);
   pediment.add(crownGearMount);
-  animGears.push({ mesh: crownGear, axis: 'y', omega: 0.34 });
+  animGears.push({ mesh: crownGear, axis: 'y', omega: 0.34, minParts: 18 });
+
+  // Master Pediment Clock Dial & Hour/Minute Hands (poised at 11:59 until Hole 18 is sunk -> springs to life!)
+  const masterDialGroup = new THREE.Group();
+  masterDialGroup.position.set(0, 4.15, 0.22);
+  const masterDialTex = createClockFaceDialTexture();
+  const masterDialMat = new THREE.MeshStandardMaterial({
+    map: masterDialTex,
+    emissive: '#fbbf24',
+    emissiveMap: masterDialTex,
+    emissiveIntensity: 0.28,
+    roughness: 0.28,
+  });
+  const masterDial = new THREE.Mesh(new THREE.CircleGeometry(1.18, 28), masterDialMat);
+  masterDialGroup.add(masterDial);
+  const masterBezel = new THREE.Mesh(new THREE.TorusGeometry(1.22, 0.08, 8, 28), mats.gold);
+  masterDialGroup.add(masterBezel);
+
+  const hourPivot = new THREE.Group();
+  hourPivot.position.z = 0.05;
+  hourPivot.rotation.z = 0.06; // ~11:59
+  const hourHand = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.62, 0.04), mats.gold);
+  hourHand.position.y = 0.24;
+  hourPivot.add(hourHand);
+  masterDialGroup.add(hourPivot);
+
+  const minutePivot = new THREE.Group();
+  minutePivot.position.z = 0.07;
+  minutePivot.rotation.z = 0.14; // ~11:59
+  const minuteHand = new THREE.Mesh(new THREE.BoxGeometry(0.055, 0.88, 0.04), mats.brass);
+  minuteHand.position.y = 0.36;
+  minutePivot.add(minuteHand);
+  masterDialGroup.add(minutePivot);
+
+  const centerCap = new THREE.Mesh(new THREE.SphereGeometry(0.09, 10, 8), warmGlow);
+  centerCap.position.z = 0.08;
+  masterDialGroup.add(centerCap);
+  pediment.add(masterDialGroup);
 
   const belfryLight = new THREE.PointLight('#fbbf24', 3.4, 15.5, 1.4);
   belfryLight.position.set(0, 3.8, 1.6);
@@ -1572,7 +1673,83 @@ function buildGrandClockStructure(course, mats) {
     group.add(weight);
   }
 
-  return { group, animGears, lanterns, belfryBells };
+  // ---- 5. 4-TIER POWER RELAY CONDUITS & 6 ZONE INDICATOR LANTERNS ----
+  const tierConduitMats = [];
+  const zone6Mats = [];
+  const mkRelayMat = (emissiveColor, baseIntensity) =>
+    new THREE.MeshStandardMaterial({
+      color: '#1e293b',
+      emissive: emissiveColor,
+      emissiveIntensity: baseIntensity,
+      roughness: 0.22,
+      metalness: 0.4,
+    });
+
+  const t12Mat = mkRelayMat('#f59e0b', 0.85);
+  const t23Mat = mkRelayMat('#fbbf24', 0.72);
+  const t34Mat = mkRelayMat('#facc15', 0.25);
+  tierConduitMats.push(t12Mat, t23Mat, t34Mat);
+
+  for (const side of [-1, 1]) {
+    // Tier 1 -> Tier 2 conduit
+    const c12 = new THREE.CatmullRomCurve3([
+      new THREE.Vector3(side * 5.65, 0.12, 13.8),
+      new THREE.Vector3(side * 5.65, 0.25, 8.8),
+      new THREE.Vector3(side * 6.35, 1.72, 5.2),
+    ]);
+    group.add(new THREE.Mesh(new THREE.TubeGeometry(c12, 18, 0.085, 8, false), t12Mat));
+
+    // Tier 2 -> Tier 3 conduit
+    const c23 = new THREE.CatmullRomCurve3([
+      new THREE.Vector3(side * 6.35, 1.72, 1.5),
+      new THREE.Vector3(side * 6.35, 1.85, -3.0),
+      new THREE.Vector3(side * 5.35, 3.32, -8.8),
+    ]);
+    group.add(new THREE.Mesh(new THREE.TubeGeometry(c23, 18, 0.085, 8, false), t23Mat));
+
+    // Tier 3 -> Tier 4 conduit
+    const c34 = new THREE.CatmullRomCurve3([
+      new THREE.Vector3(side * 5.35, 3.32, -13.8),
+      new THREE.Vector3(side * 4.85, 3.65, -17.4),
+      new THREE.Vector3(side * 3.75, 4.92, -21.8),
+    ]);
+    group.add(new THREE.Mesh(new THREE.TubeGeometry(c34, 18, 0.085, 8, false), t34Mat));
+  }
+
+  // 6 Zone Relay Beacons along the 4 tiers (Zones 1-5 glowing on arrival; Zone 6 Crown beacons ignite at 18/18)
+  const zoneBeacons = [
+    { x: -5.45, y: 0.42, z: 16.0, color: '#f59e0b', lit: true },
+    { x: 5.45, y: 0.42, z: 16.0, color: '#fbbf24', lit: true },
+    { x: -6.35, y: 2.02, z: 3.8, color: '#ea580c', lit: true },
+    { x: 6.35, y: 2.02, z: 3.8, color: '#f43f5e', lit: true },
+    { x: -5.45, y: 3.62, z: -12.2, color: '#38bdf8', lit: true },
+    { x: -3.65, y: 5.22, z: -22.6, color: '#facc15', lit: false, z6: true },
+    { x: 3.65, y: 5.22, z: -22.6, color: '#facc15', lit: false, z6: true },
+  ];
+  for (const zb of zoneBeacons) {
+    const ped = new THREE.Mesh(new THREE.CylinderGeometry(0.22, 0.28, 0.42, 10), mats.brass);
+    ped.position.set(zb.x, zb.y - 0.22, zb.z);
+    group.add(ped);
+    const jMat = mkRelayMat(zb.color, zb.lit ? 1.25 : 0.14);
+    const jewel = new THREE.Mesh(new THREE.OctahedronGeometry(0.24, 0), jMat);
+    jewel.position.set(zb.x, zb.y + 0.16, zb.z);
+    group.add(jewel);
+    if (zb.z6) zone6Mats.push(jMat);
+  }
+
+  return {
+    group,
+    animGears,
+    lanterns,
+    belfryBells,
+    masterDialMat,
+    hourPivot,
+    minutePivot,
+    dialMat,
+    tierConduitMats,
+    zone6Mats,
+    belfryLight,
+  };
 }
 
 /** Build a falling haunted ship wreckage obstacle mesh (barrel, beam, crate, or keg) */
@@ -1675,19 +1852,25 @@ function buildFallingObstacleMesh(obs, mats) {
 }
 
 /** Build entire 3D pirate island diorama group for a hole */
-export function buildCourseDiorama(course, mats, openedChestIndices = new Set()) {
+export function buildCourseDiorama(course, mats, openedChestIndices = new Set(), ownedKeys = new Set()) {
   const root = new THREE.Group();
   const isSteampunk = course.theme === 'steampunk';
+  const isMountain = course.theme === 'mountain';
   const isPirateShip = Boolean(course.pirateShip);
   const isGrandfatherClock = Boolean(course.grandfatherClock);
+  const isMountainDungeon = Boolean(course.mountainDungeon);
+  const mountainZone = course.mountainDungeon?.zone || null;
   const boostMeshes = [];
   const conveyorMeshes = [];
   const hydraulicPadRefs = [];
   const hiddenWallRefs = new Map();
   const steamVentRefs = [];
+  const fireballRefs = [];
   const tubeRefs = [];
+  const loopRefs = [];
   const steampunkAnimProps = [];
   const openGateIdSet = new Set();
+  const openGateTimes = new Map();
   let lightBallStrength = 0;
   const bumperMeshes = [];
   const moverRefs = [];
@@ -1699,8 +1882,13 @@ export function buildCourseDiorama(course, mats, openedChestIndices = new Set())
   let ghostLanterns = [];
   let clockAnimGears = [];
   let clockBelfryBells = [];
+  let grandClockCtrl = null;
+  let clockActiveParts = Math.max(0, (course.id || 1) - 1);
+  let clockHandsActiveSpin = 0;
+  let clockFinaleTimer = 0;
   let pirateShipEnv = null;
   let grandfatherClockEnv = null;
+  let mountainEnv = null;
   let mainCupChute = null;
   let mainArrivalChute = null;
   let shortcutCupVis = null;
@@ -1708,7 +1896,7 @@ export function buildCourseDiorama(course, mats, openedChestIndices = new Set())
   let shortcutArrivalChute = null;
   let cupSurface = null;
 
-  // 1. Pirate Galleon 6-Zone Ship Architecture — OR Grandfather Clock 6-Zone Interior — OR Haunted Ghost Galleon — OR Floating Island!
+  // 1. Pirate Galleon 6-Zone Ship Architecture — OR Grandfather Clock 6-Zone Interior — OR Mountain/Dungeon — OR Floating Island!
   if (isPirateShip) {
     pirateShipEnv = buildPirateShipEnvironment(course, mats);
     root.add(pirateShipEnv.group);
@@ -1721,7 +1909,11 @@ export function buildCourseDiorama(course, mats, openedChestIndices = new Set())
       ghostLanterns = clock.lanterns;
       clockAnimGears = clock.animGears;
       clockBelfryBells = clock.belfryBells;
+      grandClockCtrl = clock;
     }
+  } else if (isMountainDungeon) {
+    mountainEnv = buildMountainDungeonEnvironment(course, mats);
+    root.add(mountainEnv.group);
   } else if (course.hauntedShip) {
     const ship = buildHauntedShipHull(mats);
     root.add(ship.group);
@@ -1732,6 +1924,7 @@ export function buildCourseDiorama(course, mats, openedChestIndices = new Set())
     ghostLanterns = clock.lanterns;
     clockAnimGears = clock.animGears;
     clockBelfryBells = clock.belfryBells;
+    grandClockCtrl = clock;
   } else {
     root.add(buildFloatingIslandBase(course.island, course.cup, mats, course.id));
   }
@@ -1755,14 +1948,30 @@ export function buildCourseDiorama(course, mats, openedChestIndices = new Set())
       bed.rotation.x = -Math.PI / 2;
       bed.position.set(surf.x, surf.y0 - 0.3, surf.z);
       root.add(bed);
+    } else if (surf.type === 'lava') {
+      const geo = new THREE.PlaneGeometry(surf.w, surf.d, 28, 28);
+      const lava = new THREE.Mesh(geo, mats.lava);
+      lava.rotation.x = -Math.PI / 2;
+      lava.position.set(surf.x, surf.y0, surf.z);
+      root.add(lava);
+
+      const magmaBed = new THREE.Mesh(
+        new THREE.PlaneGeometry(surf.w + 0.1, surf.d + 0.1),
+        new THREE.MeshBasicMaterial({ color: '#450a03' })
+      );
+      magmaBed.rotation.x = -Math.PI / 2;
+      magmaBed.position.set(surf.x, surf.y0 - 0.32, surf.z);
+      root.add(magmaBed);
     } else if (surf.hydraulicLift) {
       const hPad = buildHydraulicPadVisual(surf, evalHydraulicPadState, mats);
       root.add(hPad.group);
-      hydraulicPadRefs.push(hPad);
+      hydraulicPadRefs.push({ vis: hPad, surf });
     } else {
       const pad = buildGreenPad(surf, course.cup, mats, {
         isPirateShip,
         isSteampunk,
+        isMountain,
+        mountainZone,
         shortcutCup: course.shortcutCup || null,
       });
       root.add(pad);
@@ -1840,6 +2049,25 @@ export function buildCourseDiorama(course, mats, openedChestIndices = new Set())
       );
       root.add(mainArrivalChute.group);
     }
+  } else if (isMountainDungeon) {
+    const hullEdgeX = (cup.x >= 0 ? 1 : -1) * ((course.island?.rx ?? 5.5) + 0.5);
+    mainCupChute = buildMountainCupChuteAssembly(
+      cup,
+      course.mountainDungeon.chuteStyle || 'stoneShaft',
+      { isShortcut: false, hullSideX: hullEdgeX },
+      mats
+    );
+    cupGroup.add(mainCupChute.group);
+
+    if (course.id > 1) {
+      mainArrivalChute = buildMountainArrivalChuteAssembly(
+        course.tee,
+        course.mountainDungeon.arrivalStyle || course.mountainDungeon.chuteStyle || 'stoneShaft',
+        { isShortcut: false },
+        mats
+      );
+      root.add(mainArrivalChute.group);
+    }
   } else {
     const cupFloor = new THREE.Mesh(
       new THREE.CircleGeometry(cup.radius, 24),
@@ -1897,7 +2125,10 @@ export function buildCourseDiorama(course, mats, openedChestIndices = new Set())
 
   const flagRevealGroup = new THREE.Group();
   flagRevealGroup.position.set(cup.x, cup.y, cup.z);
-  const flag = createHoleFlag(isSteampunk ? mats.steampunkFlagTex : mats.jollyRogerTex, isSteampunk);
+  const flag = createHoleFlag(
+    isSteampunk ? mats.steampunkFlagTex : isMountain ? mats.mountainFlagTex : mats.jollyRogerTex,
+    isSteampunk || isMountain
+  );
   flagRevealGroup.add(flag);
   cupGroup.add(flagRevealGroup);
 
@@ -2025,7 +2256,7 @@ export function buildCourseDiorama(course, mats, openedChestIndices = new Set())
   // 4. Walls (including invisible aether walls exposed by Light Ball)
   for (let wi = 0; wi < course.walls.length; wi++) {
     const w = course.walls[wi];
-    const wm = buildWall(w, mats, isSteampunk);
+    const wm = buildWall(w, mats, isSteampunk, mountainZone);
     root.add(wm);
     if (w.hidden) {
       hiddenWallRefs.set(wi, wm);
@@ -2066,10 +2297,14 @@ export function buildCourseDiorama(course, mats, openedChestIndices = new Set())
     });
   }
 
-  // 5b3. Cute Mini-Pirate Hole Guards OR Wind-Up Brass Tick-Bot Automatons (Hole 10+)
+  // 5b3. Cute Mini-Pirate Hole Guards OR Wind-Up Brass Tick-Bot Automatons OR Dungeon Golems
   if (course.pirates && course.pirates.length > 0) {
     course.pirates.forEach((p, idx) => {
-      const pirateMesh = isSteampunk ? buildClockworkAutomaton(idx) : createMiniPirate(idx);
+      const pirateMesh = isSteampunk
+        ? buildClockworkAutomaton(idx)
+        : isMountain
+        ? buildDungeonGolem(idx)
+        : createMiniPirate(idx);
       pirateMesh.position.set(p.x, p.y ?? 0, p.z);
       root.add(pirateMesh);
       pirateRefs.push(pirateMesh);
@@ -2087,7 +2322,7 @@ export function buildCourseDiorama(course, mats, openedChestIndices = new Set())
   }
 
   // 5d. Zelda-Style Interactive Dungeon Puzzle Visuals & Glowing Rune Signposting
-  const puzzleVis = buildPuzzleVisuals(course, mats);
+  const puzzleVis = buildPuzzleVisuals(course, mats, ownedKeys);
   root.add(puzzleVis.root);
   let activeCrystalState = 'blue';
   const frozenMoverSet = new Set();
@@ -2236,7 +2471,12 @@ export function buildCourseDiorama(course, mats, openedChestIndices = new Set())
     } else if (m.kind === 'gear') {
       const gearMesh = buildFloorGear(m, mats);
       root.add(gearMesh);
-      moverRefs.push({ def: m, mesh: gearMesh });
+      moverRefs.push({
+        def: m,
+        mesh: gearMesh,
+        curAngle: m.phase || 0,
+        spinScale: m.activateGateId ? 0 : 1,
+      });
     } else if (m.kind === 'piston') {
       const pist = buildSteamPiston(m, mats);
       root.add(pist.group);
@@ -2284,6 +2524,24 @@ export function buildCourseDiorama(course, mats, openedChestIndices = new Set())
     }
   }
 
+  // 6c2. Steampunk Vertical 3D Loop-the-Loop Tracks
+  if (course.loops && course.loops.length > 0) {
+    for (const lp of course.loops) {
+      const lr = buildVerticalLoopVisual(lp, mats);
+      root.add(lr.group);
+      loopRefs.push(lr);
+    }
+  }
+
+  // 6d. Volcanic Fireball Hazards
+  if (course.fireballs && course.fireballs.length > 0) {
+    course.fireballs.forEach((fb, idx) => {
+      const fbv = buildFireballVisual(fb, idx < 2);
+      root.add(fbv.group);
+      fireballRefs.push({ def: fb, vis: fbv });
+    });
+  }
+
   // 7. Scenery Props around the island (Pirate Cove & Steampunk Alley)
   const isNight =
     course.weather?.timeOfDay === 'moonlit' ||
@@ -2292,7 +2550,9 @@ export function buildCourseDiorama(course, mats, openedChestIndices = new Set())
     course.weather?.timeOfDay === 'tempest' ||
     course.weather?.timeOfDay === 'bilge_glow' ||
     course.weather?.timeOfDay === 'gaslight' ||
-    course.weather?.timeOfDay === 'clockwork_night';
+    course.weather?.timeOfDay === 'clockwork_night' ||
+    isMountainDungeon;
+  const maxFireLights = isMountainDungeon ? 6 : 2;
   let nightTorchLights = 0;
   let propSeed = course.id * 100;
   for (const s of course.scenery) {
@@ -2313,7 +2573,7 @@ export function buildCourseDiorama(course, mats, openedChestIndices = new Set())
       steampunkAnimProps.push(prop);
     } else if (s.type === 'torch') {
       prop = createPirateTorch(s.scale ?? 1);
-      if (isNight && nightTorchLights < 2) {
+      if (isNight && nightTorchLights < maxFireLights) {
         const pt = new THREE.PointLight('#ff8c38', 2.4, 10.5, 1.6);
         pt.position.set(0, 1.65, 0);
         prop.add(pt);
@@ -2321,6 +2581,24 @@ export function buildCourseDiorama(course, mats, openedChestIndices = new Set())
         nightTorchLights++;
       }
       torchProps.push({ prop, phase: propSeed * 1.3 });
+    } else if (s.type === 'dungeonBrazier') {
+      prop = createDungeonBrazier(s.scale ?? 1, propSeed);
+      if (isNight && nightTorchLights < maxFireLights) {
+        const pt = new THREE.PointLight('#ff842b', 3.4, 15.0, 1.5);
+        pt.position.set(0, 1.25, 0);
+        prop.add(pt);
+        prop.userData.light = pt;
+        nightTorchLights++;
+      }
+      torchProps.push({ prop, phase: propSeed * 1.3 });
+    } else if (s.type === 'pineTree') {
+      prop = createPineTree(s.scale ?? 1, propSeed);
+    } else if (s.type === 'snowRock') {
+      prop = createSnowRock(s.scale ?? 1, propSeed);
+    } else if (s.type === 'lavaCrystal') {
+      prop = createLavaCrystal(s.scale ?? 1, propSeed);
+    } else if (s.type === 'stoneArch') {
+      prop = createStoneArch(s.scale ?? 1);
     } else if (s.type === 'anchor') {
       prop = createShipAnchor(s.scale ?? 1, s.rot ?? 0);
     } else if (s.type === 'gaslamp') {
@@ -2359,6 +2637,9 @@ export function buildCourseDiorama(course, mats, openedChestIndices = new Set())
     mats.water.uniforms.uTime.value = realTime;
     if (mats.moonlitOcean) {
       mats.moonlitOcean.uniforms.uTime.value = realTime;
+    }
+    if (mats.lava) {
+      mats.lava.uniforms.uTime.value = realTime;
     }
     for (const bm of boostMeshes) {
       bm.material.map.offset.y = -(realTime * 1.45) % 1;
@@ -2454,19 +2735,94 @@ export function buildCourseDiorama(course, mats, openedChestIndices = new Set())
       sp.userData.update?.(realTime, activeWind);
     }
 
-    // Animate Grand Clocktower exposed interlocking gears & decorative belfry bells
+    // Animate Grand Clocktower exposed interlocking gears, master dial hands & decorative belfry bells
+    const fullClockActive = clockActiveParts >= 18;
+    if (clockFinaleTimer > 0) {
+      clockFinaleTimer = Math.min(4.0, clockFinaleTimer + dt);
+    }
+    const cascadeU = fullClockActive
+      ? clockFinaleTimer > 0
+        ? clockFinaleTimer
+        : 4.0
+      : 0;
     for (const cg of clockAnimGears) {
-      cg.mesh.rotation[cg.axis] = realTime * cg.omega;
+      const req = cg.minParts ?? 17;
+      let spdMul = fullClockActive ? 1.65 : clockActiveParts >= req ? 1.0 : 0.0;
+      if (fullClockActive && cascadeU < 1.65 && (cg.minParts ?? 0) >= 18) {
+        spdMul = cascadeU > 1.2 ? ((cascadeU - 1.2) / 0.45) * 1.65 : 0;
+      }
+      if (spdMul > 0) {
+        cg.angle = (cg.angle ?? 0) + dt * cg.omega * spdMul;
+        cg.mesh.rotation[cg.axis] = cg.angle;
+      }
+    }
+    if (grandClockCtrl) {
+      const t12Active = fullClockActive && cascadeU >= 0.05;
+      const t3Active = fullClockActive && cascadeU >= 0.6;
+      const t4Active = fullClockActive && cascadeU >= 1.2;
+
+      if (grandClockCtrl.tierConduitMats) {
+        const [m12, m23, m34] = grandClockCtrl.tierConduitMats;
+        m12.emissiveIntensity += ((t12Active ? 1.85 : 0.85) - m12.emissiveIntensity) * Math.min(1, dt * 6);
+        m23.emissiveIntensity += ((t3Active ? 1.85 : 0.72) - m23.emissiveIntensity) * Math.min(1, dt * 6);
+        m34.emissiveIntensity += ((t4Active ? 1.95 : 0.25) - m34.emissiveIntensity) * Math.min(1, dt * 6);
+      }
+      if (grandClockCtrl.dialMat) {
+        const targetFloorDial = t3Active ? 0.82 : 0.12;
+        grandClockCtrl.dialMat.emissiveIntensity +=
+          (targetFloorDial - grandClockCtrl.dialMat.emissiveIntensity) * Math.min(1, dt * 4.5);
+      }
+      if (grandClockCtrl.zone6Mats) {
+        for (const jm of grandClockCtrl.zone6Mats) {
+          jm.emissiveIntensity += ((t4Active ? 1.75 : 0.14) - jm.emissiveIntensity) * Math.min(1, dt * 6);
+        }
+      }
+      if (grandClockCtrl.belfryLight) {
+        const targetLight = t4Active ? 7.0 : 3.4;
+        grandClockCtrl.belfryLight.intensity +=
+          (targetLight - grandClockCtrl.belfryLight.intensity) * Math.min(1, dt * 5);
+      }
+
+      const targetDialGlow = t4Active ? 1.45 : 0.28;
+      grandClockCtrl.masterDialMat.emissiveIntensity +=
+        (targetDialGlow - grandClockCtrl.masterDialMat.emissiveIntensity) * Math.min(1, dt * 5);
+
+      if (fullClockActive && cascadeU >= 1.2 && cascadeU < 1.9) {
+        // Snap hands crisply from 11:59 (0.06 / 0.14) onto 12:00 Midnight (0 / 0)!
+        grandClockCtrl.hourPivot.rotation.z += (0 - grandClockCtrl.hourPivot.rotation.z) * Math.min(1, dt * 14);
+        grandClockCtrl.minutePivot.rotation.z += (0 - grandClockCtrl.minutePivot.rotation.z) * Math.min(1, dt * 14);
+      } else {
+        const handsCanSweep = fullClockActive && cascadeU >= 1.9;
+        clockHandsActiveSpin += ((handsCanSweep ? 1 : 0) - clockHandsActiveSpin) * Math.min(1, dt * 3.5);
+        if (clockHandsActiveSpin > 0.002) {
+          grandClockCtrl.minutePivot.rotation.z -= dt * 1.45 * clockHandsActiveSpin;
+          grandClockCtrl.hourPivot.rotation.z -= dt * 0.22 * clockHandsActiveSpin;
+        }
+      }
     }
     for (const bb of clockBelfryBells) {
-      bb.pivot.rotation.z = Math.sin(realTime * 1.6 + bb.phase) * 0.11;
+      const bellsLive = fullClockActive && cascadeU >= 1.2;
+      const bellAmp = bellsLive ? 0.34 : 0.09;
+      const bellSpd = bellsLive ? 3.2 : 1.6;
+      bb.pivot.rotation.z = Math.sin(realTime * bellSpd + bb.phase) * bellAmp;
     }
 
-    // Sway haunted ship ghostly lanterns, pirate galleon & grandfather clock environments
+    // Sway haunted ship ghostly lanterns, pirate galleon, grandfather clock & mountain dungeon environments
     pirateShipEnv?.update(realTime, activeWind, swellRoll);
-    grandfatherClockEnv?.update(realTime);
+    grandfatherClockEnv?.update(realTime, dt);
+    mountainEnv?.update(realTime);
+    for (const lr of loopRefs) {
+      lr.update(realTime, dt);
+    }
+    for (const fb of fireballRefs) {
+      const st = evalFireballState(fb.def, courseTime);
+      fb.vis.update(st, realTime);
+    }
     for (const hp of hydraulicPadRefs) {
-      hp.update(courseTime);
+      const liftGateId = hp.surf.hydraulicLift.activateGateId;
+      const isLiftActive = !liftGateId || openGateIdSet.has(liftGateId);
+      const activatedAt = liftGateId && openGateTimes.has(liftGateId) ? openGateTimes.get(liftGateId) : 0;
+      hp.vis.update(courseTime, isLiftActive, activatedAt);
     }
     mainCupChute?.update(realTime, dt);
     shortcutCupChute?.update(realTime, dt);
@@ -2521,8 +2877,17 @@ export function buildCourseDiorama(course, mats, openedChestIndices = new Set())
       const mr = moverRefs[mi];
       if (mr.smashed) continue;
       const isOffByGate = Boolean(mr.def.offGateId && openGateIdSet.has(mr.def.offGateId));
+      const hasActivate = Boolean(mr.def.activateGateId);
+      const isActivated = !hasActivate || openGateIdSet.has(mr.def.activateGateId);
+      const moverTime =
+        hasActivate && isActivated && openGateTimes.has(mr.def.activateGateId)
+          ? Math.max(0, courseTime - openGateTimes.get(mr.def.activateGateId))
+          : courseTime;
       const isFrozen = frozenMoverSet.has(mi) || isOffByGate;
-      if (isOffByGate && (mr.def.kind === 'piston' || mr.def.kind === 'cannonCarriage' || mr.def.kind === 'cuckooHammer')) {
+      if (
+        (isOffByGate || (hasActivate && !isActivated)) &&
+        (mr.def.kind === 'piston' || mr.def.kind === 'cannonCarriage' || mr.def.kind === 'cuckooHammer')
+      ) {
         mr.mesh.position.set(mr.def.x, mr.def.y, mr.def.z);
         mr.updateCannonFx?.(0, false, realTime);
         continue;
@@ -2530,53 +2895,67 @@ export function buildCourseDiorama(course, mats, openedChestIndices = new Set())
       const isCrystalRetracted = Boolean(mr.def.crystalColor && activeCrystalState === mr.def.crystalColor);
 
       if (mr.def.kind === 'gate') {
-        const st = isFrozen ? { cx: mr.mesh.position.x, cz: mr.mesh.position.z } : evalMoverState(mr.def, courseTime);
+        const st = isFrozen ? { cx: mr.mesh.position.x, cz: mr.mesh.position.z } : evalMoverState(mr.def, moverTime);
         const targetY = isCrystalRetracted || isFrozen ? mr.def.y - mr.def.h - 0.12 : mr.def.y;
         const curY = mr.mesh.position.y + (targetY - mr.mesh.position.y) * Math.min(1, dt * 10);
         mr.mesh.position.set(st.cx, curY, st.cz);
       } else if (mr.def.kind === 'turnstile') {
-        if (!isFrozen) {
-          const st = evalMoverState(mr.def, courseTime);
+        if (hasActivate && !isActivated) {
+          mr.mesh.rotation.y = -(mr.def.dormantAngle ?? 0);
+        } else if (!isFrozen) {
+          const st = evalMoverState(mr.def, moverTime);
           mr.mesh.rotation.y = -st.angle;
         } else if (frozenMoverTargetAngles.has(mi)) {
           const targetY = -frozenMoverTargetAngles.get(mi);
           mr.mesh.rotation.y += (targetY - mr.mesh.rotation.y) * Math.min(1, dt * 10);
         }
       } else if (mr.def.kind === 'escapement') {
-        const st = isFrozen
-          ? { angle: frozenMoverTargetAngles.get(mi) ?? 0, stepCount: 0 }
-          : evalMoverState(mr.def, courseTime);
-        mr.updateEscapement?.(st, isFrozen);
+        const st =
+          hasActivate && !isActivated
+            ? { angle: mr.def.dormantAngle ?? 0, stepCount: 0 }
+            : isFrozen
+            ? { angle: frozenMoverTargetAngles.get(mi) ?? 0, stepCount: 0 }
+            : evalMoverState(mr.def, moverTime);
+        mr.updateEscapement?.(st, isFrozen || (hasActivate && !isActivated));
       } else if (mr.def.kind === 'windmill' || mr.def.kind === 'shipWheel') {
-        if (!isFrozen) {
-          const st = evalMoverState(mr.def, courseTime);
+        if (hasActivate && !isActivated) {
+          mr.mesh.rotation.z = mr.def.phase ?? 0;
+        } else if (!isFrozen) {
+          const st = evalMoverState(mr.def, moverTime);
           mr.mesh.rotation.z = st.angle;
         }
       } else if (mr.def.kind === 'pendulum') {
-        if (isFrozen) {
+        if (isFrozen || (hasActivate && !isActivated)) {
           // Lock pendulum raised cleanly to the side out of the ball's path!
           const targetAngle = (mr.def.maxAngle ?? 0.84) * 1.08;
           const targetZ = mr.axis === 'z' ? -targetAngle : targetAngle;
           mr.mesh.rotation.z += (targetZ - mr.mesh.rotation.z) * Math.min(1, dt * 6);
         } else {
-          const st = evalMoverState(mr.def, courseTime);
+          const st = evalMoverState(mr.def, moverTime);
           mr.mesh.rotation.z = mr.axis === 'z' ? -st.theta : st.theta;
         }
       } else if (mr.def.kind === 'gear') {
         if (!isFrozen) {
-          const st = evalMoverState(mr.def, courseTime);
-          mr.mesh.rotation.y = st.angle;
+          const isStarted = !mr.def.activateGateId || openGateIdSet.has(mr.def.activateGateId);
+          if (mr.def.activateGateId) {
+            mr.spinScale += ((isStarted ? 1 : 0) - mr.spinScale) * Math.min(1, dt * 3.5);
+            mr.curAngle += dt * (mr.def.omega ?? 2.4) * mr.spinScale;
+            mr.mesh.rotation.y = mr.curAngle;
+          } else {
+            const st = evalMoverState(mr.def, moverTime);
+            mr.mesh.rotation.y = st.angle;
+          }
         }
       } else if (mr.def.kind === 'piston' || mr.def.kind === 'cannonCarriage' || mr.def.kind === 'cuckooHammer') {
         if (!isFrozen) {
-          const st = evalMoverState(mr.def, courseTime);
+          const st = evalMoverState(mr.def, moverTime);
           mr.mesh.position.set(st.cx, mr.def.y, st.cz);
           mr.updateCannonFx?.(st.ext, st.punching, realTime);
         } else {
           mr.updateCannonFx?.(0, false, realTime);
         }
       } else if (mr.def.kind === 'krakenTentacle') {
-        const st = isFrozen ? { theta: 0 } : evalMoverState(mr.def, courseTime);
+        const st = isFrozen ? { theta: 0 } : evalMoverState(mr.def, moverTime);
         mr.updateTentacle?.(st.theta ?? 0, isFrozen, realTime, dt);
       }
     }
@@ -2726,6 +3105,7 @@ export function buildCourseDiorama(course, mats, openedChestIndices = new Set())
         : activeOrStrength
         ? 1
         : 0;
+    puzzleVis.setLightBallActive?.(lightBallStrength);
   };
 
   const flashHiddenWall = (wallIdx) => {
@@ -2743,10 +3123,19 @@ export function buildCourseDiorama(course, mats, openedChestIndices = new Set())
     }
   };
 
-  const setOpenGates = (gateIds) => {
-    openGateIdSet.clear();
-    if (gateIds) {
-      for (const id of gateIds) openGateIdSet.add(id);
+  const setOpenGates = (gateIds, courseTime = 0) => {
+    const nextSet = new Set(gateIds || []);
+    for (const id of Array.from(openGateIdSet)) {
+      if (!nextSet.has(id)) {
+        openGateIdSet.delete(id);
+        openGateTimes.delete(id);
+      }
+    }
+    for (const id of nextSet) {
+      if (!openGateIdSet.has(id)) {
+        openGateIdSet.add(id);
+        openGateTimes.set(id, courseTime);
+      }
     }
   };
 
@@ -2823,7 +3212,14 @@ export function buildCourseDiorama(course, mats, openedChestIndices = new Set())
       }
     }
     activeCrystalState = phys.crystalState || 'blue';
-    setOpenGates(phys.openGates);
+    setOpenGates(phys.openGates, phys.courseTime || 0);
+    if (phys.gateOpenTimes) {
+      for (const [gid, t] of phys.gateOpenTimes) {
+        if (openGateIdSet.has(gid)) {
+          openGateTimes.set(gid, t);
+        }
+      }
+    }
     puzzleVis.syncFromPhysics(phys);
   };
 
@@ -2855,6 +3251,19 @@ export function buildCourseDiorama(course, mats, openedChestIndices = new Set())
     return null;
   };
 
+  const triggerLoopApex = (loopIdx) => {
+    loopRefs[loopIdx]?.triggerApex?.();
+  };
+
+  const setClockActivation = (activeParts, opts = {}) => {
+    clockActiveParts = Math.max(0, Math.min(18, activeParts));
+    grandfatherClockEnv?.setActiveParts?.(clockActiveParts, opts);
+    mainCupChute?.setPowered?.(clockActiveParts >= (course.id || 1));
+    if (grandClockCtrl && clockActiveParts >= 18 && opts.justActivated && clockFinaleTimer === 0) {
+      clockFinaleTimer = 0.001;
+    }
+  };
+
   return {
     root,
     update,
@@ -2877,6 +3286,8 @@ export function buildCourseDiorama(course, mats, openedChestIndices = new Set())
     syncFromPhysics,
     triggerCupChute,
     getArrivalChuteCurve,
+    triggerLoopApex,
+    setClockActivation,
     puzzleVis,
   };
 }

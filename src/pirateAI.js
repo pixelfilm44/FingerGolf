@@ -99,8 +99,55 @@ const STEAMPUNK_TAUNTS = {
   },
 };
 
+const MOUNTAIN_TAUNTS = {
+  playerHitPirate: [
+    'By the molten core! Watch your swing!',
+    'Trying to knock me into the lava?!',
+    'Mind the magma, challenger!',
+  ],
+  pirateHitPlayer: [
+    'Volcanic impact! Out of my way!',
+    'Feel the heat of the Earth’s Core!',
+    'Right toward the lava pit!',
+  ],
+  playerKnockedPirateOOB: [
+    'Argh! Back to the cavern entrance!',
+    'Scorched! Returning to the tee!',
+  ],
+  pirateKnockedPlayerOOB: [
+    'Into the magma with you!',
+    'Back to the starting ledge!',
+  ],
+  playerSunkPirate: [
+    'Ha! Thanks for knocking me right in!',
+    'Appreciated, delver!',
+  ],
+  pirateSunkPlayer: [
+    'Curses! I knocked you into the cup!',
+  ],
+  pirateBirdie: [
+    'Forged in fire! Lord Magmaputt strikes!',
+    'Master of the deep dungeons!',
+  ],
+  pirateCap: [
+    'Blasted fireballs! Taking the +3 cap...',
+  ],
+  pirateSpecial: {
+    curve: 'Lord Magmaputt loads a Curve Ball!',
+    cannon: 'Lord Magmaputt loads a Cannon Ball!',
+    magic: 'Lord Magmaputt invokes a Magic Ball!',
+    wing: 'Lord Magmaputt spreads a Wing Ball!',
+    light: 'Lord Magmaputt ignites a Light Ball!',
+  },
+};
+
 export function getPirateTaunt(event, extra = null, realmId = 'pirate') {
-  const bank = realmId === 'steampunk' ? STEAMPUNK_TAUNTS : TAUNTS;
+  const bank =
+    realmId === 'steampunk'
+      ? STEAMPUNK_TAUNTS
+      : realmId === 'mountain'
+      ? MOUNTAIN_TAUNTS
+      : TAUNTS;
   if (event === 'pirateSpecial' && extra && bank.pirateSpecial[extra]) {
     return bank.pirateSpecial[extra];
   }
@@ -130,12 +177,37 @@ function pickPrimaryTarget(course, piratePhysics) {
     if (best) return best;
   }
 
-  // 2. If cup is sealed or closed puzzle gates exist, target nearest relevant unactivated node
-  //    (preferring nodes on the ball's current elevation tier for multi-level courses!)
+  // 1b. If a closed lockedDoor exists whose key is on this hole and not yet owned, grab the key!
+  if (course.puzzleGates && course.dungeonKeys && course.dungeonKeys.length > 0) {
+    for (const g of course.puzzleGates) {
+      if (g.kind !== 'lockedDoor' || piratePhysics.openGates.has(g.id)) continue;
+      if (piratePhysics.ownedKeys?.has(g.requiredKey)) continue;
+      const keyObj = course.dungeonKeys.find((k) => k.id === g.requiredKey);
+      if (keyObj) {
+        return { x: keyObj.x, z: keyObj.z, kind: 'puzzle' };
+      }
+    }
+  }
+
+  // 1c. If there is an uncompleted vertical loop blocking the way, drive straight through its entrance!
+  if (course.loops && course.loops.length > 0) {
+    for (let i = 0; i < course.loops.length; i++) {
+      const lp = course.loops[i];
+      if (!piratePhysics.completedLoops?.has(i) && pz > lp.zCenter - 0.15) {
+        return { x: lp.entryX, z: lp.zCenter - 0.65, kind: 'loop' };
+      }
+    }
+  }
+
+  // 2. If cup is sealed, a dormant hydraulic lift needs power, or closed puzzle gates exist,
+  //    target nearest relevant unactivated node (preferring nodes on the ball's current elevation tier!)
   const hasClosedGate =
     course.puzzleGates &&
     course.puzzleGates.some((g) => !piratePhysics.openGates.has(g.id));
-  if ((piratePhysics.cupSealed || hasClosedGate) && course.puzzleNodes && course.puzzleNodes.length > 0) {
+  const hasDormantLift = (course.surfaces || []).some(
+    (s) => s.hydraulicLift?.activateGateId && !piratePhysics.openGates.has(s.hydraulicLift.activateGateId)
+  );
+  if ((piratePhysics.cupSealed || hasClosedGate || hasDormantLift) && course.puzzleNodes && course.puzzleNodes.length > 0) {
     const curY = piratePhysics.pos.y - 0.19;
     const isSameTier = (n) => Math.abs((n.y ?? 0) - curY) < 0.85;
 
@@ -167,6 +239,18 @@ function pickPrimaryTarget(course, piratePhysics) {
       }
       // Skip unlit braziers unless we have fire element, prefer already-lit fire source
       if (n.kind === 'brazier' && !n.lit && piratePhysics.ballElement !== 'fire') continue;
+      if (n.kind === 'impactPad' && Array.isArray(n.aiAimPoints) && n.aiAimPoints.length > 0) {
+        let bestRamp = null;
+        let bestRampD = Infinity;
+        for (const [ax, az] of n.aiAimPoints) {
+          const rd = Math.hypot(ax - px, az - pz);
+          if (rd < bestRampD) {
+            bestRampD = rd;
+            bestRamp = { x: ax, z: az - 2.2, kind: 'puzzle' };
+          }
+        }
+        if (bestRamp) return bestRamp;
+      }
       const d = Math.hypot(n.x - px, n.z - pz);
       if (isSameTier(n) && d < bestTierD) {
         bestTierD = d;

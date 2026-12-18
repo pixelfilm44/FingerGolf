@@ -5,7 +5,7 @@
  * water splashes, metallic cup rim clinks, slow-mo tension, and victory fanfares!
  */
 
-import { AdventureScore, SteampunkClockScore } from './music.js';
+import { AdventureScore, SteampunkClockScore, MountainDungeonScore } from './music.js';
 
 export class ProceduralAudio {
   constructor() {
@@ -15,8 +15,11 @@ export class ProceduralAudio {
     this.music = null;
     this.pirateMusic = null;
     this.steampunkMusic = null;
+    this.mountainMusic = null;
     this._musicTheme = 'pirate';
     this._clockZone = 'plinth';
+    this._clockActivation = 18;
+    this._mountainZone = 'snowPeak';
     this._musicWanted = false;
     this._musicDucked = false;
     this._slowMoActive = false;
@@ -111,10 +114,19 @@ export class ProceduralAudio {
     this.pirateMusic = new AdventureScore(this.ctx, this.noiseBuffer);
     this.steampunkMusic = new SteampunkClockScore(this.ctx, this.noiseBuffer);
     this.steampunkMusic.setZone(this._clockZone);
+    this.steampunkMusic.setActivationLevel(this._clockActivation);
+    this.mountainMusic = new MountainDungeonScore(this.ctx, this.noiseBuffer);
+    this.mountainMusic.setZone(this._mountainZone);
     this.pirateMusic.setMuted(this.muted);
     this.steampunkMusic.setMuted(this.muted);
+    this.mountainMusic.setMuted(this.muted);
     this._syncMusicDucking();
-    this.music = this._musicTheme === 'steampunk' ? this.steampunkMusic : this.pirateMusic;
+    this.music =
+      this._musicTheme === 'steampunk'
+        ? this.steampunkMusic
+        : this._musicTheme === 'mountain'
+        ? this.mountainMusic
+        : this.pirateMusic;
     if (this._musicWanted) {
       this.music.start();
     }
@@ -168,18 +180,32 @@ export class ProceduralAudio {
   _syncMusicDucking() {
     this.pirateMusic?.setDucked(this._musicDucked || this._slowMoActive);
     this.steampunkMusic?.setDucked(this._musicDucked, this._slowMoActive);
+    this.mountainMusic?.setDucked(this._musicDucked, this._slowMoActive);
   }
 
-  /** Switch background music & clock ticking soundscape between 'pirate' and 'steampunk' */
-  setMusicTheme(theme = 'pirate', clockZone = null) {
-    const nextTheme = theme === 'steampunk' ? 'steampunk' : 'pirate';
-    if (clockZone) {
-      this._clockZone = clockZone;
-      this.steampunkMusic?.setZone(clockZone);
+  /** Switch background music & soundscape between 'pirate', 'steampunk', and 'mountain' */
+  setMusicTheme(theme = 'pirate', zone = null) {
+    const nextTheme =
+      theme === 'steampunk' ? 'steampunk' : theme === 'mountain' ? 'mountain' : 'pirate';
+    if (zone) {
+      if (nextTheme === 'mountain') {
+        this._mountainZone = zone;
+        this.mountainMusic?.setZone(zone);
+      } else {
+        this._clockZone = zone;
+        this.steampunkMusic?.setZone(zone);
+      }
     }
+    const pickScore = () =>
+      this._musicTheme === 'steampunk'
+        ? this.steampunkMusic
+        : this._musicTheme === 'mountain'
+        ? this.mountainMusic
+        : this.pirateMusic;
+
     if (nextTheme === this._musicTheme) {
       if (this.ctx) {
-        this.music = this._musicTheme === 'steampunk' ? this.steampunkMusic : this.pirateMusic;
+        this.music = pickScore();
       }
       return;
     }
@@ -189,7 +215,7 @@ export class ProceduralAudio {
     prevMusic?.stop();
 
     if (this.ctx) {
-      this.music = this._musicTheme === 'steampunk' ? this.steampunkMusic : this.pirateMusic;
+      this.music = pickScore();
       this.music.setMuted(this.muted);
       this._syncMusicDucking();
       if (this._musicWanted) {
@@ -198,10 +224,17 @@ export class ProceduralAudio {
     }
   }
 
+  /** Set active clock part count (0..18) so clockwork music layers awaken progressively */
+  setClockActivation(level = 18) {
+    this._clockActivation = Math.max(0, Math.min(18, Number(level) || 0));
+    this.steampunkMusic?.setActivationLevel?.(this._clockActivation);
+  }
+
   setMuted(muted) {
     this.muted = muted;
     this.pirateMusic?.setMuted(muted);
     this.steampunkMusic?.setMuted(muted);
+    this.mountainMusic?.setMuted(muted);
     if (muted && this.ctx) {
       this.rollGain?.gain.setTargetAtTime(0, this.ctx.currentTime, 0.04);
       this.slowMoGain?.gain.setTargetAtTime(0, this.ctx.currentTime, 0.04);
@@ -212,11 +245,16 @@ export class ProceduralAudio {
     }
   }
 
-  /** Start the active realm's background instrumental score (+ Grandfather Clock ticking on Steampunk) */
+  /** Start the active realm's background instrumental score */
   startMusic() {
     this._musicWanted = true;
     this.unlock();
-    this.music = this._musicTheme === 'steampunk' ? this.steampunkMusic : this.pirateMusic;
+    this.music =
+      this._musicTheme === 'steampunk'
+        ? this.steampunkMusic
+        : this._musicTheme === 'mountain'
+        ? this.mountainMusic
+        : this.pirateMusic;
     if (this.music) {
       this.music.setMuted(this.muted);
       this._syncMusicDucking();
@@ -224,11 +262,12 @@ export class ProceduralAudio {
     }
   }
 
-  /** Smoothly stop the background score & clock ticking */
+  /** Smoothly stop the background score */
   stopMusic() {
     this._musicWanted = false;
     this.pirateMusic?.stop();
     this.steampunkMusic?.stop();
+    this.mountainMusic?.stop();
   }
 
   /** Duck the score volume gently during modals, pause, or victory fanfares */
@@ -1366,6 +1405,174 @@ export class ProceduralAudio {
     }
   }
 
+  /** Brass ratchet wind-up & ascending horological chime when a Grandfather Clock part starts running */
+  playClockPartStart(partNumber = 1) {
+    this.vibrate([12, 18, 14]);
+    if (this.muted) return;
+    this.unlock();
+    if (!this.ctx) return;
+    const t = this.ctx.currentTime;
+
+    // 3 quick brass ratchet clicks
+    for (let i = 0; i < 3; i++) {
+      const start = t + i * 0.055;
+      const osc = this.ctx.createOscillator();
+      osc.type = 'triangle';
+      osc.frequency.setValueAtTime(520 + i * 160, start);
+      osc.frequency.exponentialRampToValueAtTime(220, start + 0.04);
+      const g = this.ctx.createGain();
+      g.gain.setValueAtTime(0.11, start);
+      g.gain.exponentialRampToValueAtTime(0.001, start + 0.045);
+      osc.connect(g);
+      g.connect(this.ctx.destination);
+      osc.start(start);
+      osc.stop(start + 0.05);
+    }
+
+    // Warm ascending brass chime pair scaled gently by progress
+    const baseFreq = 440 * Math.pow(2, Math.min(12, partNumber) / 24);
+    [1, 1.5].forEach((ratio, idx) => {
+      const start = t + 0.15 + idx * 0.11;
+      const osc = this.ctx.createOscillator();
+      osc.type = 'sine';
+      osc.frequency.setValueAtTime(baseFreq * ratio, start);
+      const g = this.ctx.createGain();
+      g.gain.setValueAtTime(0.001, start);
+      g.gain.linearRampToValueAtTime(0.14, start + 0.015);
+      g.gain.exponentialRampToValueAtTime(0.001, start + 0.52);
+      osc.connect(g);
+      g.connect(this.ctx.destination);
+      osc.start(start);
+      osc.stop(start + 0.55);
+    });
+  }
+
+  /** Harmonic Westminster / brass chord flourish when an entire Clock Zone comes online */
+  playClockZoneOnline(zoneIndex = 1) {
+    this.vibrate([16, 22, 18, 22, 26]);
+    if (this.muted) return;
+    this.unlock();
+    if (!this.ctx) return;
+    const t = this.ctx.currentTime;
+
+    const base = 329.63 * Math.pow(2, Math.min(5, Math.max(0, zoneIndex - 1)) / 12);
+    const ratios = [1, 1.25, 1.5, 2.0];
+    ratios.forEach((ratio, idx) => {
+      const start = t + idx * 0.085;
+      const osc = this.ctx.createOscillator();
+      osc.type = idx === 0 ? 'triangle' : 'sine';
+      osc.frequency.setValueAtTime(base * ratio, start);
+      const g = this.ctx.createGain();
+      g.gain.setValueAtTime(0.001, start);
+      g.gain.linearRampToValueAtTime(idx === 3 ? 0.16 : 0.13, start + 0.015);
+      g.gain.exponentialRampToValueAtTime(0.001, start + 0.68);
+      osc.connect(g);
+      g.connect(this.ctx.destination);
+      osc.start(start);
+      osc.stop(start + 0.72);
+    });
+  }
+
+  /** Heavy floor plate slam + spring-loaded brass lid pop-off SFX (Hole 3) */
+  playLidPop() {
+    this.vibrate([24, 18, 28]);
+    if (this.muted) return;
+    this.unlock();
+    if (!this.ctx) return;
+    const t = this.ctx.currentTime;
+
+    // Deep brass floor impact thud
+    const thud = this.ctx.createOscillator();
+    thud.type = 'sine';
+    thud.frequency.setValueAtTime(165, t);
+    thud.frequency.exponentialRampToValueAtTime(48, t + 0.16);
+    const tg = this.ctx.createGain();
+    tg.gain.setValueAtTime(0.28, t);
+    tg.gain.exponentialRampToValueAtTime(0.001, t + 0.18);
+    thud.connect(tg);
+    tg.connect(this.ctx.destination);
+    thud.start(t);
+    thud.stop(t + 0.2);
+
+    // Spring-loaded lid pop-off upward whoop + steam hiss
+    const pop = this.ctx.createOscillator();
+    pop.type = 'triangle';
+    pop.frequency.setValueAtTime(240, t + 0.07);
+    pop.frequency.exponentialRampToValueAtTime(790, t + 0.22);
+    const pg = this.ctx.createGain();
+    pg.gain.setValueAtTime(0.001, t);
+    pg.gain.setValueAtTime(0.18, t + 0.07);
+    pg.gain.exponentialRampToValueAtTime(0.001, t + 0.28);
+    pop.connect(pg);
+    pg.connect(this.ctx.destination);
+    pop.start(t + 0.07);
+    pop.stop(t + 0.3);
+
+    if (this.noiseBuffer) {
+      const hiss = this.ctx.createBufferSource();
+      hiss.buffer = this.noiseBuffer;
+      const bp = this.ctx.createBiquadFilter();
+      bp.type = 'bandpass';
+      bp.frequency.setValueAtTime(2900, t + 0.06);
+      bp.Q.value = 1.6;
+      const hg = this.ctx.createGain();
+      hg.gain.setValueAtTime(0.12, t + 0.06);
+      hg.gain.exponentialRampToValueAtTime(0.001, t + 0.26);
+      hiss.connect(bp);
+      bp.connect(hg);
+      hg.connect(this.ctx.destination);
+      hiss.start(t + 0.06);
+      hiss.stop(t + 0.28);
+    }
+  }
+
+  /** Grand Westminster Quarters + Midnight Gong when all 18/18 Grandfather Clock parts awaken! */
+  playClockGrandFinale() {
+    this.vibrate([20, 30, 20, 30, 45]);
+    if (this.muted) return;
+    this.unlock();
+    if (!this.ctx) return;
+    const t = this.ctx.currentTime;
+
+    // Westminster Quarters melody: E5 -> D5 -> C5 -> G4, then resonant Midnight C4+C5 gong!
+    const notes = [
+      { freq: 659.25, offset: 0.0, dur: 0.55, amp: 0.14 },
+      { freq: 587.33, offset: 0.24, dur: 0.55, amp: 0.14 },
+      { freq: 523.25, offset: 0.48, dur: 0.55, amp: 0.14 },
+      { freq: 392.0, offset: 0.72, dur: 0.85, amp: 0.16 },
+      { freq: 261.63, offset: 1.08, dur: 1.6, amp: 0.22 },
+      { freq: 523.25, offset: 1.08, dur: 1.4, amp: 0.15 },
+    ];
+    for (const n of notes) {
+      const start = t + n.offset;
+      const osc = this.ctx.createOscillator();
+      osc.type = 'sine';
+      osc.frequency.setValueAtTime(n.freq, start);
+      const overtone = this.ctx.createOscillator();
+      overtone.type = 'triangle';
+      overtone.frequency.setValueAtTime(n.freq * 2.0, start);
+
+      const g = this.ctx.createGain();
+      g.gain.setValueAtTime(0.001, start);
+      g.gain.linearRampToValueAtTime(n.amp, start + 0.015);
+      g.gain.exponentialRampToValueAtTime(0.001, start + n.dur);
+
+      const og = this.ctx.createGain();
+      og.gain.setValueAtTime(0.001, start);
+      og.gain.linearRampToValueAtTime(n.amp * 0.28, start + 0.01);
+      og.gain.exponentialRampToValueAtTime(0.001, start + n.dur * 0.55);
+
+      osc.connect(g);
+      overtone.connect(og);
+      g.connect(this.ctx.destination);
+      og.connect(this.ctx.destination);
+      osc.start(start);
+      overtone.start(start);
+      osc.stop(start + n.dur + 0.04);
+      overtone.stop(start + n.dur * 0.6 + 0.04);
+    }
+  }
+
   /** Tactile realm-card preview chime on the Title Screen (Tick-Tock + Westminster Bell vs Ship's Bell) */
   playRealmSelect(theme = 'pirate') {
     this.vibrate(10);
@@ -1423,6 +1630,21 @@ export class ProceduralAudio {
         osc.start(start);
         osc.stop(start + 0.58);
       });
+    } else if (theme === 'mountain') {
+      [523.25, 659.25, 783.99].forEach((freq, idx) => {
+        const start = t + idx * 0.08;
+        const osc = this.ctx.createOscillator();
+        osc.type = 'triangle';
+        osc.frequency.setValueAtTime(freq, start);
+        const g = this.ctx.createGain();
+        g.gain.setValueAtTime(0.001, start);
+        g.gain.linearRampToValueAtTime(0.14, start + 0.012);
+        g.gain.exponentialRampToValueAtTime(0.001, start + 0.5);
+        osc.connect(g);
+        g.connect(this.ctx.destination);
+        osc.start(start);
+        osc.stop(start + 0.55);
+      });
     } else {
       // Nautical wooden helm tock + gleaming ship's bell D5
       const helm = this.ctx.createOscillator();
@@ -1452,5 +1674,127 @@ export class ProceduralAudio {
         osc.stop(start + 0.48);
       });
     }
+  }
+
+  playLavaSplash() {
+    this.vibrate([25, 30, 40]);
+    if (this.muted) return;
+    this.unlock();
+    if (!this.ctx) return;
+    const t = this.ctx.currentTime;
+    const osc = this.ctx.createOscillator();
+    osc.type = 'sawtooth';
+    osc.frequency.setValueAtTime(160, t);
+    osc.frequency.exponentialRampToValueAtTime(48, t + 0.45);
+    const g = this.ctx.createGain();
+    g.gain.setValueAtTime(0.24, t);
+    g.gain.exponentialRampToValueAtTime(0.001, t + 0.5);
+    osc.connect(g);
+    g.connect(this.ctx.destination);
+    osc.start(t);
+    osc.stop(t + 0.52);
+  }
+
+  playFireballBlast() {
+    this.vibrate([30, 20, 45]);
+    if (this.muted) return;
+    this.unlock();
+    if (!this.ctx) return;
+    const t = this.ctx.currentTime;
+    const osc = this.ctx.createOscillator();
+    osc.type = 'sawtooth';
+    osc.frequency.setValueAtTime(220, t);
+    osc.frequency.exponentialRampToValueAtTime(44, t + 0.36);
+    const g = this.ctx.createGain();
+    g.gain.setValueAtTime(0.28, t);
+    g.gain.exponentialRampToValueAtTime(0.001, t + 0.4);
+    osc.connect(g);
+    g.connect(this.ctx.destination);
+    osc.start(t);
+    osc.stop(t + 0.42);
+  }
+
+  playKeyPickup() {
+    this.vibrate([12, 18, 20]);
+    if (this.muted) return;
+    this.unlock();
+    if (!this.ctx) return;
+    const t = this.ctx.currentTime;
+    [783.99, 987.77, 1174.66, 1567.98].forEach((freq, i) => {
+      const start = t + i * 0.065;
+      const osc = this.ctx.createOscillator();
+      osc.type = 'sine';
+      osc.frequency.setValueAtTime(freq, start);
+      const g = this.ctx.createGain();
+      g.gain.setValueAtTime(0.001, start);
+      g.gain.linearRampToValueAtTime(0.14, start + 0.008);
+      g.gain.exponentialRampToValueAtTime(0.001, start + 0.38);
+      osc.connect(g);
+      g.connect(this.ctx.destination);
+      osc.start(start);
+      osc.stop(start + 0.4);
+    });
+  }
+
+  playDoorUnlock() {
+    this.vibrate([20, 25, 30]);
+    if (this.muted) return;
+    this.unlock();
+    if (!this.ctx) return;
+    const t = this.ctx.currentTime;
+    [392, 523.25, 659.25, 783.99].forEach((freq, i) => {
+      const start = t + i * 0.075;
+      const osc = this.ctx.createOscillator();
+      osc.type = 'triangle';
+      osc.frequency.setValueAtTime(freq, start);
+      const g = this.ctx.createGain();
+      g.gain.setValueAtTime(0.001, start);
+      g.gain.linearRampToValueAtTime(0.16, start + 0.01);
+      g.gain.exponentialRampToValueAtTime(0.001, start + 0.42);
+      osc.connect(g);
+      g.connect(this.ctx.destination);
+      osc.start(start);
+      osc.stop(start + 0.44);
+    });
+  }
+
+  playDoorLocked() {
+    this.vibrate(25);
+    if (this.muted) return;
+    this.unlock();
+    if (!this.ctx) return;
+    const t = this.ctx.currentTime;
+    [180, 145].forEach((freq, i) => {
+      const start = t + i * 0.09;
+      const osc = this.ctx.createOscillator();
+      osc.type = 'square';
+      osc.frequency.setValueAtTime(freq, start);
+      const g = this.ctx.createGain();
+      g.gain.setValueAtTime(0.11, start);
+      g.gain.exponentialRampToValueAtTime(0.001, start + 0.08);
+      osc.connect(g);
+      g.connect(this.ctx.destination);
+      osc.start(start);
+      osc.stop(start + 0.09);
+    });
+  }
+
+  playHiddenDoor() {
+    this.vibrate([18, 22, 26]);
+    if (this.muted) return;
+    this.unlock();
+    if (!this.ctx) return;
+    const t = this.ctx.currentTime;
+    const rumble = this.ctx.createOscillator();
+    rumble.type = 'triangle';
+    rumble.frequency.setValueAtTime(110, t);
+    rumble.frequency.exponentialRampToValueAtTime(52, t + 0.42);
+    const rg = this.ctx.createGain();
+    rg.gain.setValueAtTime(0.22, t);
+    rg.gain.exponentialRampToValueAtTime(0.001, t + 0.45);
+    rumble.connect(rg);
+    rg.connect(this.ctx.destination);
+    rumble.start(t);
+    rumble.stop(t + 0.48);
   }
 }

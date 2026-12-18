@@ -388,6 +388,58 @@ export class ParticleSystem {
     });
   }
 
+  emitLavaSplash(pos) {
+    this.spawnBurst(pos, {
+      count: 24,
+      colors: ['#ff5500', '#ff922b', '#fef08a', '#292524'],
+      speed: 4.2,
+      up: 5.8,
+      life: 0.85,
+      shape: 'sphere',
+      gravity: 13,
+      scale: 1.15,
+    });
+  }
+
+  emitFireballHit(pos) {
+    this.spawnBurst(pos, {
+      count: 28,
+      colors: ['#ef4444', '#ff6b1a', '#fef08a', '#ffffff'],
+      speed: 6.4,
+      up: 5.6,
+      life: 0.82,
+      shape: 'box',
+      gravity: 11,
+      scale: 1.25,
+    });
+  }
+
+  emitDoorReveal(pos, color = '#fde047') {
+    this.spawnBurst(pos, {
+      count: 24,
+      colors: [color, '#a8a29e', '#57534e', '#ffffff'],
+      speed: 4.5,
+      up: 4.8,
+      life: 0.85,
+      shape: 'box',
+      gravity: 12,
+      scale: 1.05,
+    });
+  }
+
+  emitKeyCollect(pos, color = '#38bdf8') {
+    this.spawnBurst(pos, {
+      count: 26,
+      colors: [color, '#fde047', '#ffffff'],
+      speed: 4.6,
+      up: 5.8,
+      life: 0.95,
+      shape: 'box',
+      gravity: 8.5,
+      scale: 1.0,
+    });
+  }
+
   update(dt) {
     for (let i = this.particles.length - 1; i >= 0; i--) {
       const p = this.particles[i];

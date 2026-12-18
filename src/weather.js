@@ -12,9 +12,27 @@ import { queryGround } from './physics.js';
  */
 
 const RAIN_COUNT = 320;
+const SNOW_COUNT = 260;
+const EMBER_COUNT = 140;
 const WIND_STREAK_COUNT = 28;
 const BOLT_DURATION = 0.85;
 const INTRO_STRIKE_DELAY = 1.85;
+
+function createSoftParticleTex(innerColor, outerColor) {
+  const c = document.createElement('canvas');
+  c.width = 32;
+  c.height = 32;
+  const ctx = c.getContext('2d');
+  const g = ctx.createRadialGradient(16, 16, 1, 16, 16, 15);
+  g.addColorStop(0, innerColor);
+  g.addColorStop(0.5, outerColor);
+  g.addColorStop(1, 'rgba(0,0,0,0)');
+  ctx.fillStyle = g;
+  ctx.fillRect(0, 0, 32, 32);
+  const tex = new THREE.CanvasTexture(c);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  return tex;
+}
 
 export class WeatherSystem {
   constructor(scene, callbacks = {}) {
@@ -43,8 +61,74 @@ export class WeatherSystem {
     this.scene.add(this.root);
 
     this.buildRain();
+    this.buildSnow();
+    this.buildEmbers();
     this.buildWindStreaks();
     this.buildLightningVisuals();
+  }
+
+  buildSnow() {
+    this.snowParticles = [];
+    const positions = new Float32Array(SNOW_COUNT * 3);
+    for (let i = 0; i < SNOW_COUNT; i++) {
+      const p = {
+        x: (Math.random() - 0.5) * 24,
+        y: Math.random() * 14,
+        z: (Math.random() - 0.5) * 28,
+        speed: 2.4 + Math.random() * 1.8,
+        phase: Math.random() * Math.PI * 2,
+      };
+      this.snowParticles.push(p);
+      positions[i * 3] = p.x;
+      positions[i * 3 + 1] = p.y;
+      positions[i * 3 + 2] = p.z;
+    }
+    this.snowGeo = new THREE.BufferGeometry();
+    this.snowGeo.setAttribute('position', new THREE.BufferAttribute(positions, 3));
+    this.snowMat = new THREE.PointsMaterial({
+      size: 0.28,
+      map: createSoftParticleTex('rgba(255,255,255,0.95)', 'rgba(224,242,254,0.45)'),
+      transparent: true,
+      opacity: 0.85,
+      depthWrite: false,
+      blending: THREE.AdditiveBlending,
+    });
+    this.snowPoints = new THREE.Points(this.snowGeo, this.snowMat);
+    this.snowPoints.frustumCulled = false;
+    this.snowPoints.visible = false;
+    this.root.add(this.snowPoints);
+  }
+
+  buildEmbers() {
+    this.emberParticles = [];
+    const positions = new Float32Array(EMBER_COUNT * 3);
+    for (let i = 0; i < EMBER_COUNT; i++) {
+      const p = {
+        x: (Math.random() - 0.5) * 22,
+        y: -3.5 + Math.random() * 14,
+        z: (Math.random() - 0.5) * 26,
+        speed: 1.4 + Math.random() * 2.0,
+        phase: Math.random() * Math.PI * 2,
+      };
+      this.emberParticles.push(p);
+      positions[i * 3] = p.x;
+      positions[i * 3 + 1] = p.y;
+      positions[i * 3 + 2] = p.z;
+    }
+    this.emberGeo = new THREE.BufferGeometry();
+    this.emberGeo.setAttribute('position', new THREE.BufferAttribute(positions, 3));
+    this.emberMat = new THREE.PointsMaterial({
+      size: 0.24,
+      map: createSoftParticleTex('rgba(255,237,160,1)', 'rgba(251,100,20,0.55)'),
+      transparent: true,
+      opacity: 0.88,
+      depthWrite: false,
+      blending: THREE.AdditiveBlending,
+    });
+    this.emberPoints = new THREE.Points(this.emberGeo, this.emberMat);
+    this.emberPoints.frustumCulled = false;
+    this.emberPoints.visible = false;
+    this.root.add(this.emberPoints);
   }
 
   buildRain() {
@@ -245,12 +329,20 @@ export class WeatherSystem {
       this.craterGroup.visible = false;
     }
 
-    // Configure rain & wind visibility
+    // Configure rain, snow, embers & wind visibility
     const rain = this.weather.rain || 0;
     this.rainLines.visible = rain > 0.01;
     this.rainMat.opacity = 0.22 + rain * 0.36;
     const isNight = this.weather.timeOfDay === 'moonlit' || this.weather.timeOfDay === 'tempest';
     this.rainMat.color.set(isNight ? '#a5d8ff' : '#e3f2fd');
+
+    const snow = this.weather.snow || 0;
+    this.snowPoints.visible = snow > 0.01;
+    this.snowMat.opacity = 0.45 + snow * 0.45;
+
+    const embers = this.weather.embers || 0;
+    this.emberPoints.visible = embers > 0.01;
+    this.emberMat.opacity = 0.45 + embers * 0.5;
 
     const mph = this.weather.wind?.mph || 0;
     this.windGroup.visible = mph > 0.5;
@@ -443,6 +535,62 @@ export class WeatherSystem {
           this.cb.onRainDrop?.(new THREE.Vector3(rx, g.y + 0.02, rz));
         }
       }
+    }
+
+    // 3b. Update 3D falling snow
+    const snow = this.weather.snow || 0;
+    if (snow > 0.01) {
+      const posAttr = this.snowGeo.attributes.position;
+      const arr = posAttr.array;
+      const activeCount = Math.floor(SNOW_COUNT * (0.3 + snow * 0.7));
+      const windDriftX = wind.x * wind.mph * 0.18;
+      const windDriftZ = wind.z * wind.mph * 0.18;
+      for (let i = 0; i < SNOW_COUNT; i++) {
+        const s = this.snowParticles[i];
+        if (i >= activeCount) {
+          arr[i * 3 + 1] = -999;
+          continue;
+        }
+        s.y -= s.speed * dt;
+        s.x += (windDriftX + Math.sin(realTime * 1.9 + s.phase) * 0.55) * dt;
+        s.z += (windDriftZ + Math.cos(realTime * 1.5 + s.phase) * 0.45) * dt;
+        if (s.y < -0.6) {
+          s.y = 12.0 + Math.random() * 3.5;
+          s.x = this.center.x + (Math.random() - 0.5) * this.spanX * 2;
+          s.z = this.center.z + (Math.random() - 0.5) * this.spanZ * 2;
+        }
+        arr[i * 3] = s.x;
+        arr[i * 3 + 1] = s.y;
+        arr[i * 3 + 2] = s.z;
+      }
+      posAttr.needsUpdate = true;
+    }
+
+    // 3c. Update rising volcanic embers
+    const embers = this.weather.embers || 0;
+    if (embers > 0.01) {
+      const posAttr = this.emberGeo.attributes.position;
+      const arr = posAttr.array;
+      const activeCount = Math.floor(EMBER_COUNT * (0.28 + embers * 0.72));
+      for (let i = 0; i < EMBER_COUNT; i++) {
+        const e = this.emberParticles[i];
+        if (i >= activeCount) {
+          arr[i * 3 + 1] = -999;
+          continue;
+        }
+        e.y += e.speed * dt;
+        e.x += Math.sin(realTime * 2.4 + e.phase) * 0.65 * dt;
+        e.z += Math.cos(realTime * 2.1 + e.phase) * 0.65 * dt;
+        if (e.y > 10.5) {
+          e.y = -3.8 - Math.random() * 1.5;
+          e.x = this.center.x + (Math.random() - 0.5) * this.spanX * 1.9;
+          e.z = this.center.z + (Math.random() - 0.5) * this.spanZ * 1.9;
+        }
+        arr[i * 3] = e.x;
+        arr[i * 3 + 1] = e.y;
+        arr[i * 3 + 2] = e.z;
+      }
+      posAttr.needsUpdate = true;
     }
 
     // 4. Update visible 3D wind streaks sweeping downwind across the island

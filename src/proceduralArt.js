@@ -1698,6 +1698,100 @@ export function createWaterMaterial() {
   });
 }
 
+/** Churning molten magma & cooling basalt crust shader for Realm III lava hazards & Earth Core */
+export function createLavaMaterial() {
+  return new THREE.ShaderMaterial({
+    transparent: false,
+    uniforms: {
+      uTime: { value: 0 },
+    },
+    vertexShader: /* glsl */ `
+      uniform float uTime;
+      varying vec2 vUv;
+      varying vec3 vWorldPos;
+      varying float vSwell;
+      void main() {
+        vUv = uv;
+        vec3 pos = position;
+        vec4 wp0 = modelMatrix * vec4(pos, 1.0);
+        float swell =
+          sin(wp0.x * 0.95 + wp0.z * 0.65 + uTime * 1.15) * 0.032 +
+          cos(wp0.x * 0.62 - wp0.z * 1.12 + uTime * 0.88) * 0.024;
+        pos.z += swell;
+        vSwell = swell;
+        vec4 wp = modelMatrix * vec4(pos, 1.0);
+        vWorldPos = wp.xyz;
+        gl_Position = projectionMatrix * viewMatrix * wp;
+      }
+    `,
+    fragmentShader: /* glsl */ `
+      uniform float uTime;
+      varying vec2 vUv;
+      varying vec3 vWorldPos;
+      varying float vSwell;
+
+      float hash21(vec2 p) {
+        p = fract(p * vec2(127.1, 311.7));
+        p += dot(p, p + 34.21);
+        return fract(p.x * p.y);
+      }
+
+      float valueNoise(vec2 p) {
+        vec2 i = floor(p);
+        vec2 f = fract(p);
+        vec2 u = f * f * (3.0 - 2.0 * f);
+        float a = hash21(i);
+        float b = hash21(i + vec2(1.0, 0.0));
+        float c = hash21(i + vec2(0.0, 1.0));
+        float d = hash21(i + vec2(1.0, 1.0));
+        return mix(mix(a, b, u.x), mix(c, d, u.x), u.y);
+      }
+
+      float fbm(vec2 p) {
+        float v = 0.0;
+        float a = 0.52;
+        mat2 rot = mat2(0.80, -0.60, 0.60, 0.80);
+        for (int i = 0; i < 4; i++) {
+          v += a * valueNoise(p);
+          p = rot * p * 2.05;
+          a *= 0.5;
+        }
+        return v;
+      }
+
+      void main() {
+        vec2 p = vWorldPos.xz * 0.52;
+        float t = uTime * 0.24;
+        vec2 warp = vec2(fbm(p + vec2(t, -t * 0.7)), fbm(p + vec2(-t * 0.8, t * 1.1) + 5.2));
+        float n1 = fbm(p + warp * 1.65 + vec2(t * 0.5, 0.0));
+        float n2 = fbm(p * 1.9 - warp * 1.25 - vec2(0.0, t * 0.6));
+        float heat = clamp(n1 * 0.65 + n2 * 0.45 + vSwell * 2.8, 0.0, 1.0);
+
+        // Dark cooling basalt crust islands floating over glowing orange-yellow magma fissures
+        float crust = smoothstep(0.56, 0.72, heat);
+        float core = smoothstep(0.32, 0.56, heat);
+        float whiteHot = smoothstep(0.20, 0.34, heat);
+
+        vec3 basalt = vec3(0.11, 0.05, 0.04);
+        vec3 crimson = vec3(0.76, 0.14, 0.02);
+        vec3 molten = vec3(1.0, 0.44, 0.04);
+        vec3 incandescent = vec3(1.0, 0.90, 0.42);
+
+        vec3 col = mix(crimson, molten, 1.0 - core);
+        col = mix(col, incandescent, 1.0 - whiteHot);
+        col = mix(col, basalt, crust * 0.88);
+
+        // Bright molten rim glow along edges of lava pools
+        float edge = min(min(vUv.x, 1.0 - vUv.x), min(vUv.y, 1.0 - vUv.y));
+        float rimGlow = smoothstep(0.12, 0.01, edge);
+        col = mix(col, molten * 1.15, rimGlow * 0.45);
+
+        gl_FragColor = vec4(col, 1.0);
+      }
+    `,
+  });
+}
+
 /**
  * Vast Open-Sea Moonlit Ocean Shader for the Pirate Galleon (Holes 1–7):
  * Multi-directional 3D ocean swells, 4-octave FBM wave normals, Schlick Fresnel night-sky
@@ -2299,7 +2393,90 @@ export function createMaterialLibrary() {
       metalness: 0.72,
     }),
     steampunkFlagTex: createSteampunkFlagTexture(),
+    mountainFlagTex: createMountainFlagTexture(),
+    snowGreen: new THREE.MeshStandardMaterial({
+      map: createSnowTurfTexture(),
+      roughness: 0.72,
+      metalness: 0.04,
+    }),
+    snowFast: new THREE.MeshStandardMaterial({
+      map: createGlacierIceTexture(),
+      roughness: 0.14,
+      metalness: 0.25,
+    }),
+    snowSand: new THREE.MeshStandardMaterial({
+      map: createDeepSnowTexture(),
+      roughness: 0.95,
+      metalness: 0.0,
+    }),
+    snowWall: new THREE.MeshStandardMaterial({
+      map: createAlpineStoneWallTexture(),
+      roughness: 0.78,
+      metalness: 0.08,
+    }),
+    snowWallCap: new THREE.MeshStandardMaterial({
+      color: '#f1f5f9',
+      roughness: 0.65,
+      metalness: 0.04,
+    }),
+    dungeonGreen: new THREE.MeshStandardMaterial({
+      map: createDungeonFlagstoneTexture(),
+      roughness: 0.76,
+      metalness: 0.08,
+    }),
+    dungeonFast: new THREE.MeshStandardMaterial({
+      map: createDungeonSlateTexture(),
+      roughness: 0.24,
+      metalness: 0.32,
+    }),
+    dungeonSand: new THREE.MeshStandardMaterial({
+      map: createDungeonAshTexture(),
+      roughness: 0.94,
+      metalness: 0.05,
+    }),
+    dungeonWall: new THREE.MeshStandardMaterial({
+      map: createDungeonAshlarWallTexture(),
+      roughness: 0.82,
+      metalness: 0.06,
+    }),
+    dungeonWallCap: new THREE.MeshStandardMaterial({
+      color: '#475569',
+      roughness: 0.62,
+      metalness: 0.18,
+    }),
+    coreGreen: new THREE.MeshStandardMaterial({
+      map: createCoreBasaltFloorTexture(),
+      emissive: new THREE.Color('#7c2d12'),
+      emissiveIntensity: 0.22,
+      roughness: 0.68,
+      metalness: 0.14,
+    }),
+    coreFast: new THREE.MeshStandardMaterial({
+      map: createObsidianFastTexture(),
+      roughness: 0.14,
+      metalness: 0.55,
+    }),
+    coreSand: new THREE.MeshStandardMaterial({
+      map: createVolcanicCinderTexture(),
+      emissive: new THREE.Color('#431407'),
+      emissiveIntensity: 0.28,
+      roughness: 0.92,
+      metalness: 0.12,
+    }),
+    coreWall: new THREE.MeshStandardMaterial({
+      map: createCoreBasaltWallTexture(),
+      emissive: new THREE.Color('#9a3412'),
+      emissiveIntensity: 0.26,
+      roughness: 0.74,
+      metalness: 0.16,
+    }),
+    coreWallCap: new THREE.MeshStandardMaterial({
+      color: '#292524',
+      roughness: 0.38,
+      metalness: 0.45,
+    }),
     water: createWaterMaterial(),
+    lava: createLavaMaterial(),
     moonlitOcean: createMoonlitOceanMaterial(),
   };
 }
@@ -2570,6 +2747,442 @@ export function createSteampunkWallTexture() {
   return tex;
 }
 
+
+/** Crisp alpine snow-dusted emerald turf texture for Snow Peak holes */
+export function createSnowTurfTexture() {
+  const size = 512;
+  const canvas = document.createElement('canvas');
+  canvas.width = size;
+  canvas.height = size;
+  const ctx = canvas.getContext('2d');
+
+  ctx.fillStyle = '#cbe6ea';
+  ctx.fillRect(0, 0, size, size);
+
+  const cells = 4;
+  const cw = size / cells;
+  for (let gx = 0; gx < cells; gx++) {
+    for (let gy = 0; gy < cells; gy++) {
+      ctx.fillStyle = (gx + gy) % 2 === 0 ? '#d8eef2' : '#bddce2';
+      ctx.fillRect(gx * cw + 2, gy * cw + 2, cw - 4, cw - 4);
+      ctx.strokeStyle = 'rgba(148, 197, 214, 0.45)';
+      ctx.lineWidth = 2;
+      ctx.strokeRect(gx * cw + 2, gy * cw + 2, cw - 4, cw - 4);
+    }
+  }
+
+  const rng = createRng(1301);
+  for (let i = 0; i < 3600; i++) {
+    const x = rng() * size;
+    const y = rng() * size;
+    ctx.fillStyle = rng() > 0.4 ? 'rgba(255, 255, 255, 0.55)' : 'rgba(94, 152, 168, 0.16)';
+    ctx.fillRect(x, y, 2.5, 2.5);
+  }
+
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
+  tex.anisotropy = 8;
+  return tex;
+}
+
+/** Gleaming blue glacier ice texture for Mountain 'fast' lanes */
+export function createGlacierIceTexture() {
+  const size = 256;
+  const canvas = document.createElement('canvas');
+  canvas.width = size;
+  canvas.height = size;
+  const ctx = canvas.getContext('2d');
+
+  const grad = ctx.createLinearGradient(0, 0, size, size);
+  grad.addColorStop(0, '#7dd3fc');
+  grad.addColorStop(0.5, '#bae6fd');
+  grad.addColorStop(1, '#60a5fa');
+  ctx.fillStyle = grad;
+  ctx.fillRect(0, 0, size, size);
+
+  ctx.strokeStyle = 'rgba(255, 255, 255, 0.65)';
+  ctx.lineWidth = 3;
+  for (let i = -size; i < size * 2; i += 48) {
+    ctx.beginPath();
+    ctx.moveTo(i, 0);
+    ctx.lineTo(i + 80, size);
+    ctx.stroke();
+  }
+
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
+  tex.anisotropy = 8;
+  return tex;
+}
+
+/** Deep powdery snowdrift texture for Mountain 'sand' traps */
+export function createDeepSnowTexture() {
+  const size = 256;
+  const canvas = document.createElement('canvas');
+  canvas.width = size;
+  canvas.height = size;
+  const ctx = canvas.getContext('2d');
+
+  ctx.fillStyle = '#e2e8f0';
+  ctx.fillRect(0, 0, size, size);
+
+  const rng = createRng(1307);
+  for (let i = 0; i < 2400; i++) {
+    ctx.fillStyle = rng() > 0.5 ? 'rgba(255, 255, 255, 0.85)' : 'rgba(148, 163, 184, 0.35)';
+    ctx.fillRect(rng() * size, rng() * size, 3, 3);
+  }
+
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
+  return tex;
+}
+
+/** Frosted alpine granite wall texture */
+export function createAlpineStoneWallTexture() {
+  const size = 256;
+  const canvas = document.createElement('canvas');
+  canvas.width = size;
+  canvas.height = size;
+  const ctx = canvas.getContext('2d');
+
+  ctx.fillStyle = '#64748b';
+  ctx.fillRect(0, 0, size, size);
+
+  const rng = createRng(1319);
+  for (let row = 0; row < 4; row++) {
+    const y = row * 64;
+    const offset = (row % 2) * 32;
+    for (let col = -1; col < 5; col++) {
+      const x = col * 64 + offset;
+      ctx.fillStyle = rng() > 0.5 ? '#75879e' : '#58677d';
+      ctx.fillRect(x + 2, y + 2, 60, 60);
+    }
+  }
+  // Snow frosting at the top edge
+  const snowGrad = ctx.createLinearGradient(0, 0, 0, 56);
+  snowGrad.addColorStop(0, 'rgba(241, 245, 249, 0.92)');
+  snowGrad.addColorStop(1, 'rgba(241, 245, 249, 0)');
+  ctx.fillStyle = snowGrad;
+  ctx.fillRect(0, 0, size, 56);
+
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
+  return tex;
+}
+
+/** Firelit dungeon flagstone floor texture */
+export function createDungeonFlagstoneTexture() {
+  const size = 512;
+  const canvas = document.createElement('canvas');
+  canvas.width = size;
+  canvas.height = size;
+  const ctx = canvas.getContext('2d');
+
+  ctx.fillStyle = '#1c1917';
+  ctx.fillRect(0, 0, size, size);
+
+  const rng = createRng(1409);
+  const cells = 4;
+  const cw = size / cells;
+  for (let gy = 0; gy < cells; gy++) {
+    const off = (gy % 2) * (cw * 0.5);
+    for (let gx = -1; gx <= cells; gx++) {
+      const x = gx * cw + off;
+      const y = gy * cw;
+      const tone = 62 + Math.floor(rng() * 22);
+      ctx.fillStyle = `rgb(${tone + 6}, ${tone + 2}, ${tone - 2})`;
+      ctx.fillRect(x + 4, y + 4, cw - 8, cw - 8);
+      ctx.strokeStyle = 'rgba(255, 224, 178, 0.09)';
+      ctx.lineWidth = 2;
+      ctx.strokeRect(x + 6, y + 6, cw - 12, cw - 12);
+    }
+  }
+  for (let i = 0; i < 3500; i++) {
+    ctx.fillStyle = rng() > 0.5 ? 'rgba(255, 240, 210, 0.05)' : 'rgba(0, 0, 0, 0.14)';
+    ctx.fillRect(rng() * size, rng() * size, 2.5, 2.5);
+  }
+
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
+  tex.anisotropy = 8;
+  return tex;
+}
+
+/** Polished dungeon slate fast lane */
+export function createDungeonSlateTexture() {
+  const size = 256;
+  const canvas = document.createElement('canvas');
+  canvas.width = size;
+  canvas.height = size;
+  const ctx = canvas.getContext('2d');
+
+  const grad = ctx.createLinearGradient(0, 0, size, 0);
+  grad.addColorStop(0, '#334155');
+  grad.addColorStop(0.5, '#64748b');
+  grad.addColorStop(1, '#334155');
+  ctx.fillStyle = grad;
+  ctx.fillRect(0, 0, size, size);
+
+  ctx.strokeStyle = 'rgba(248, 250, 252, 0.16)';
+  ctx.lineWidth = 2;
+  for (let y = 0; y < size; y += 64) {
+    ctx.strokeRect(4, y + 4, size - 8, 56);
+  }
+
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
+  return tex;
+}
+
+/** Dungeon rubble & gravel trap texture */
+export function createDungeonAshTexture() {
+  const size = 256;
+  const canvas = document.createElement('canvas');
+  canvas.width = size;
+  canvas.height = size;
+  const ctx = canvas.getContext('2d');
+
+  ctx.fillStyle = '#3f3833';
+  ctx.fillRect(0, 0, size, size);
+
+  const rng = createRng(1427);
+  for (let i = 0; i < 2800; i++) {
+    const r = rng();
+    ctx.fillStyle = r > 0.7 ? '#78716c' : r > 0.3 ? '#57534e' : '#292524';
+    ctx.fillRect(rng() * size, rng() * size, 3, 3);
+  }
+
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
+  return tex;
+}
+
+/** Chiseled ashlar stone dungeon wall texture */
+export function createDungeonAshlarWallTexture() {
+  const size = 256;
+  const canvas = document.createElement('canvas');
+  canvas.width = size;
+  canvas.height = size;
+  const ctx = canvas.getContext('2d');
+
+  ctx.fillStyle = '#1c1917';
+  ctx.fillRect(0, 0, size, size);
+
+  const rng = createRng(1439);
+  for (let row = 0; row < 4; row++) {
+    const y = row * 64;
+    const off = (row % 2) * 40;
+    for (let col = -1; col < 5; col++) {
+      const x = col * 80 + off;
+      const v = 56 + Math.floor(rng() * 24);
+      ctx.fillStyle = `rgb(${v + 4}, ${v}, ${v - 4})`;
+      ctx.fillRect(x + 3, y + 3, 74, 58);
+      ctx.strokeStyle = 'rgba(255, 224, 178, 0.1)';
+      ctx.lineWidth = 1.5;
+      ctx.strokeRect(x + 5, y + 5, 70, 54);
+    }
+  }
+
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
+  return tex;
+}
+
+/** Volcanic basalt tiles with glowing magma mortar seams for Center of the Earth */
+export function createCoreBasaltFloorTexture() {
+  const size = 512;
+  const canvas = document.createElement('canvas');
+  canvas.width = size;
+  canvas.height = size;
+  const ctx = canvas.getContext('2d');
+
+  ctx.fillStyle = '#ea580c';
+  ctx.fillRect(0, 0, size, size);
+
+  const rng = createRng(1511);
+  const cells = 4;
+  const cw = size / cells;
+  for (let gx = 0; gx < cells; gx++) {
+    for (let gy = 0; gy < cells; gy++) {
+      const x = gx * cw;
+      const y = gy * cw;
+      ctx.fillStyle = (gx + gy) % 2 === 0 ? '#2b2423' : '#241e1d';
+      ctx.fillRect(x + 3, y + 3, cw - 6, cw - 6);
+      ctx.strokeStyle = 'rgba(251, 146, 60, 0.25)';
+      ctx.lineWidth = 2;
+      ctx.strokeRect(x + 4, y + 4, cw - 8, cw - 8);
+    }
+  }
+  for (let i = 0; i < 2800; i++) {
+    ctx.fillStyle = rng() > 0.88 ? 'rgba(249, 115, 22, 0.22)' : 'rgba(12, 10, 9, 0.25)';
+    ctx.fillRect(rng() * size, rng() * size, 2.5, 2.5);
+  }
+
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
+  tex.anisotropy = 8;
+  return tex;
+}
+
+/** Glossy purple-black obsidian fast lane */
+export function createObsidianFastTexture() {
+  const size = 256;
+  const canvas = document.createElement('canvas');
+  canvas.width = size;
+  canvas.height = size;
+  const ctx = canvas.getContext('2d');
+
+  const grad = ctx.createLinearGradient(0, 0, size, size);
+  grad.addColorStop(0, '#1e1b2e');
+  grad.addColorStop(0.5, '#3b2d54');
+  grad.addColorStop(1, '#1e1b2e');
+  ctx.fillStyle = grad;
+  ctx.fillRect(0, 0, size, size);
+
+  ctx.strokeStyle = 'rgba(251, 146, 60, 0.28)';
+  ctx.lineWidth = 2;
+  for (let y = 0; y < size; y += 64) {
+    ctx.beginPath();
+    ctx.moveTo(0, y);
+    ctx.lineTo(size, y + 32);
+    ctx.stroke();
+  }
+
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
+  return tex;
+}
+
+/** Glowing volcanic cinder trap texture */
+export function createVolcanicCinderTexture() {
+  const size = 256;
+  const canvas = document.createElement('canvas');
+  canvas.width = size;
+  canvas.height = size;
+  const ctx = canvas.getContext('2d');
+
+  ctx.fillStyle = '#2c1914';
+  ctx.fillRect(0, 0, size, size);
+
+  const rng = createRng(1531);
+  for (let i = 0; i < 2800; i++) {
+    const r = rng();
+    ctx.fillStyle = r > 0.88 ? '#fb923c' : r > 0.5 ? '#57281a' : '#1c100d';
+    ctx.fillRect(rng() * size, rng() * size, 3, 3);
+  }
+
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
+  return tex;
+}
+
+/** Jagged basalt wall with ember fissure veins */
+export function createCoreBasaltWallTexture() {
+  const size = 256;
+  const canvas = document.createElement('canvas');
+  canvas.width = size;
+  canvas.height = size;
+  const ctx = canvas.getContext('2d');
+
+  ctx.fillStyle = '#1c1615';
+  ctx.fillRect(0, 0, size, size);
+
+  ctx.strokeStyle = '#f97316';
+  ctx.lineWidth = 3;
+  for (let i = 0; i < 6; i++) {
+    ctx.beginPath();
+    ctx.moveTo(i * 44, 0);
+    ctx.lineTo(i * 44 + 18, 90);
+    ctx.lineTo(i * 44 - 8, 175);
+    ctx.lineTo(i * 44 + 14, size);
+    ctx.stroke();
+  }
+  const rng = createRng(1549);
+  for (let i = 0; i < 2000; i++) {
+    ctx.fillStyle = rng() > 0.5 ? 'rgba(56, 44, 40, 0.5)' : 'rgba(14, 10, 10, 0.55)';
+    ctx.fillRect(rng() * size, rng() * size, 4, 4);
+  }
+
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
+  return tex;
+}
+
+/** Frostpeak Depths banner flag texture (alpine snow mountain & volcanic flame emblem) */
+export function createMountainFlagTexture() {
+  const w = 512;
+  const h = 300;
+  const canvas = document.createElement('canvas');
+  canvas.width = w;
+  canvas.height = h;
+  const ctx = canvas.getContext('2d');
+
+  const bg = ctx.createLinearGradient(0, 0, w, h);
+  bg.addColorStop(0, '#0f172a');
+  bg.addColorStop(0.55, '#1e293b');
+  bg.addColorStop(1, '#3b1510');
+  ctx.fillStyle = bg;
+  ctx.fillRect(0, 0, w, h);
+
+  ctx.fillStyle = '#f97316';
+  ctx.fillRect(0, 14, w, 6);
+  ctx.fillRect(0, h - 20, w, 6);
+
+  // Mountain peak silhouette with snow cap & ember core triangle
+  const cx = w * 0.44;
+  const cy = h * 0.56;
+  ctx.fillStyle = '#64748b';
+  ctx.beginPath();
+  ctx.moveTo(cx - 72, cy + 52);
+  ctx.lineTo(cx, cy - 68);
+  ctx.lineTo(cx + 72, cy + 52);
+  ctx.closePath();
+  ctx.fill();
+
+  ctx.fillStyle = '#f8fafc';
+  ctx.beginPath();
+  ctx.moveTo(cx - 28, cy - 22);
+  ctx.lineTo(cx, cy - 68);
+  ctx.lineTo(cx + 28, cy - 22);
+  ctx.lineTo(cx + 10, cy - 10);
+  ctx.lineTo(cx, cy - 24);
+  ctx.lineTo(cx - 12, cy - 10);
+  ctx.closePath();
+  ctx.fill();
+
+  ctx.fillStyle = '#fb923c';
+  ctx.beginPath();
+  ctx.moveTo(cx - 22, cy + 52);
+  ctx.lineTo(cx, cy + 6);
+  ctx.lineTo(cx + 22, cy + 52);
+  ctx.closePath();
+  ctx.fill();
+
+  paintFlagFabricDetails(ctx, w, h, {
+    headerWidth: 34,
+    headerColor: '#334155',
+    stitchColor: 'rgba(251, 146, 60, 0.52)',
+    hemInset: 11,
+    seed: 2029,
+  });
+
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.anisotropy = 8;
+  return tex;
+}
 
 /** Steampunk Victorian charcoal-obsidian & gold-gear pennant flag texture */
 export function createSteampunkFlagTexture() {
@@ -3354,7 +3967,226 @@ export const ATMOSPHERE_PRESETS = {
     exposure: 1.04,
     moonlitBall: true,
   },
+  alpine_summit: {
+    skyTop: '#0369a1',
+    skyMid: '#38bdf8',
+    skyHorizon: '#e0f2fe',
+    skyBottom: '#bae6fd',
+    sunDir: [0.55, 0.62, -0.56],
+    sunColor: '#fffbeb',
+    sunGlow: 1.0,
+    moonMode: 0,
+    stars: 0,
+    fogColor: '#bae6fd',
+    hemiSky: '#e0f2fe',
+    hemiGround: '#475569',
+    hemiInt: 0.96,
+    sunLightColor: '#fff7ed',
+    sunInt: 2.15,
+    sunPos: [16, 28, -14],
+    rimColor: '#7dd3fc',
+    rimInt: 0.65,
+    cloudColor: '#ffffff',
+    cloudEmissive: '#e0f2fe',
+    cloudEmissiveInt: 0.25,
+    waterDeep: '#0c4a6e',
+    waterShallow: '#38bdf8',
+    waterFoam: '#f8fafc',
+    exposure: 1.08,
+    moonlitBall: false,
+  },
+  alpine_blizzard: {
+    skyTop: '#0f172a',
+    skyMid: '#334155',
+    skyHorizon: '#94a3b8',
+    skyBottom: '#475569',
+    sunDir: [-0.4, 0.45, -0.78],
+    sunColor: '#e2e8f0',
+    sunGlow: 0.42,
+    moonMode: 0,
+    stars: 0,
+    fogColor: '#64748b',
+    hemiSky: '#cbd5e1',
+    hemiGround: '#334155',
+    hemiInt: 0.88,
+    sunLightColor: '#e2e8f0',
+    sunInt: 1.45,
+    sunPos: [-14, 24, 10],
+    rimColor: '#38bdf8',
+    rimInt: 0.72,
+    cloudColor: '#94a3b8',
+    cloudEmissive: '#475569',
+    cloudEmissiveInt: 0.2,
+    waterDeep: '#0f2942',
+    waterShallow: '#0284c7',
+    waterFoam: '#e2e8f0',
+    exposure: 1.02,
+    moonlitBall: false,
+  },
+  ice_cavern: {
+    skyTop: '#061121',
+    skyMid: '#0d2038',
+    skyHorizon: '#1a365d',
+    skyBottom: '#071324',
+    sunDir: [-0.35, 0.45, -0.8],
+    sunColor: '#93c5fd',
+    sunGlow: 0.35,
+    moonMode: 0.25,
+    stars: 0,
+    fogColor: '#0e223d',
+    hemiSky: '#7dd3fc',
+    hemiGround: '#291a14',
+    hemiInt: 0.56,
+    sunLightColor: '#bae6fd',
+    sunInt: 0.78,
+    sunPos: [-10, 20, 8],
+    rimColor: '#fb923c',
+    rimInt: 0.65,
+    cloudColor: '#1e3a5f',
+    cloudEmissive: '#0c1929',
+    cloudEmissiveInt: 0.15,
+    waterDeep: '#082f49',
+    waterShallow: '#0ea5e9',
+    waterFoam: '#e0f2fe',
+    exposure: 1.06,
+    moonlitBall: false,
+    firelitBall: true,
+  },
+  dungeon_firelight: {
+    skyTop: '#080504',
+    skyMid: '#140b07',
+    skyHorizon: '#2a150b',
+    skyBottom: '#080504',
+    sunDir: [0.35, 0.45, -0.82],
+    sunColor: '#ffb366',
+    sunGlow: 0.45,
+    moonMode: 0,
+    stars: 0,
+    fogColor: '#180c07',
+    hemiSky: '#ffbe7a',
+    hemiGround: '#2b1408',
+    hemiInt: 0.48,
+    sunLightColor: '#ffba73',
+    sunInt: 0.66,
+    sunPos: [8, 18, 8],
+    rimColor: '#fb923c',
+    rimInt: 0.75,
+    cloudColor: '#3b1f10',
+    cloudEmissive: '#1c0c04',
+    cloudEmissiveInt: 0.15,
+    waterDeep: '#091a24',
+    waterShallow: '#164e63',
+    waterFoam: '#fed7aa',
+    exposure: 1.08,
+    moonlitBall: false,
+    firelitBall: true,
+  },
+  obsidian_crypt: {
+    skyTop: '#0d0403',
+    skyMid: '#240b05',
+    skyHorizon: '#4d1709',
+    skyBottom: '#140603',
+    sunDir: [-0.35, 0.35, -0.86],
+    sunColor: '#ff9248',
+    sunGlow: 0.65,
+    moonMode: 0,
+    stars: 0,
+    fogColor: '#260c05',
+    hemiSky: '#fdba74',
+    hemiGround: '#b43403',
+    hemiInt: 0.56,
+    sunLightColor: '#ffad66',
+    sunInt: 0.76,
+    sunPos: [-10, 17, 6],
+    rimColor: '#f97316',
+    rimInt: 0.85,
+    cloudColor: '#4a1b0d',
+    cloudEmissive: '#7c2d12',
+    cloudEmissiveInt: 0.2,
+    waterDeep: '#1a0a05',
+    waterShallow: '#7c2d12',
+    waterFoam: '#fdba74',
+    exposure: 1.08,
+    moonlitBall: false,
+    firelitBall: true,
+  },
+  magma_core: {
+    skyTop: '#160302',
+    skyMid: '#450a03',
+    skyHorizon: '#9a2408',
+    skyBottom: '#2b0702',
+    sunDir: [0.3, 0.38, -0.88],
+    sunColor: '#ff8c38',
+    sunGlow: 1.15,
+    moonMode: 0,
+    stars: 0,
+    fogColor: '#450e04',
+    hemiSky: '#ffba7a',
+    hemiGround: '#ff4500',
+    hemiInt: 0.80,
+    sunLightColor: '#ffd199',
+    sunInt: 1.12,
+    sunPos: [10, 18, 6],
+    rimColor: '#ff5500',
+    rimInt: 0.98,
+    cloudColor: '#7c2d12',
+    cloudEmissive: '#ea580c',
+    cloudEmissiveInt: 0.35,
+    waterDeep: '#2b0903',
+    waterShallow: '#ea580c',
+    waterFoam: '#fef08a',
+    exposure: 1.10,
+    moonlitBall: false,
+    firelitBall: true,
+  },
 };
+
+/** Firelit Dungeon & Molten Core PMREM environment map for metallic keys, locks & obsidian */
+export function createDungeonEnvMap(renderer) {
+  const w = 512;
+  const h = 256;
+  const canvas = document.createElement('canvas');
+  canvas.width = w;
+  canvas.height = h;
+  const ctx = canvas.getContext('2d');
+
+  const bg = ctx.createLinearGradient(0, 0, 0, h);
+  bg.addColorStop(0.0, '#0a0709');
+  bg.addColorStop(0.32, '#1f1210');
+  bg.addColorStop(0.50, '#9a3412');
+  bg.addColorStop(0.58, '#ea580c');
+  bg.addColorStop(0.75, '#3b1508');
+  bg.addColorStop(1.0, '#160805');
+  ctx.fillStyle = bg;
+  ctx.fillRect(0, 0, w, h);
+
+  const hotspots = [
+    [w * 0.20, h * 0.44, 52, 'rgba(255, 237, 213, 0.9)', 'rgba(251, 146, 60, 0.48)'],
+    [w * 0.50, h * 0.42, 60, 'rgba(255, 243, 199, 0.92)', 'rgba(249, 115, 22, 0.52)'],
+    [w * 0.80, h * 0.44, 52, 'rgba(255, 237, 213, 0.9)', 'rgba(251, 146, 60, 0.48)'],
+  ];
+  for (const [hx, hy, hr, inner, mid] of hotspots) {
+    const g = ctx.createRadialGradient(hx, hy, 2, hx, hy, hr);
+    g.addColorStop(0, inner);
+    g.addColorStop(0.45, mid);
+    g.addColorStop(1, 'rgba(154, 52, 18, 0)');
+    ctx.fillStyle = g;
+    ctx.beginPath();
+    ctx.arc(hx, hy, hr, 0, Math.PI * 2);
+    ctx.fill();
+  }
+
+  const equirectTex = new THREE.CanvasTexture(canvas);
+  equirectTex.mapping = THREE.EquirectangularReflectionMapping;
+  equirectTex.colorSpace = THREE.SRGBColorSpace;
+
+  const pmrem = new THREE.PMREMGenerator(renderer);
+  pmrem.compileEquirectangularShader();
+  const envTex = pmrem.fromEquirectangular(equirectTex).texture;
+  equirectTex.dispose();
+  pmrem.dispose();
+  return envTex;
+}
 
 /** Warm Steampunk PMREM environment map for rich metallic brass & copper reflections */
 export function createSteampunkEnvMap(renderer) {
@@ -3517,10 +4349,13 @@ export function applyAtmosphere(scene, renderer, lighting, skyDome, clouds, mats
   mats.wood.roughness = 0.70 - wet * 0.42;
   mats.wood.metalness = 0.04 + wet * 0.12;
 
-  // 7. Subtle moonlit rim glow on standard white ball so it pops crisply at night
+  // 7. Subtle moonlit or firelit rim glow on standard white ball so it pops crisply in dark caves
   if (p.moonlitBall) {
     mats.ball.emissive.set('#46688a');
     mats.ball.emissiveIntensity = 0.32;
+  } else if (p.firelitBall) {
+    mats.ball.emissive.set('#ff9e5e');
+    mats.ball.emissiveIntensity = 0.22;
   } else {
     mats.ball.emissive.set('#000000');
     mats.ball.emissiveIntensity = 0;

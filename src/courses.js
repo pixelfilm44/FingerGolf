@@ -1783,7 +1783,10 @@ COURSES.forEach((c) => {
   c.pirates = HOLE_PIRATES[c.id] || [];
 });
 
-import { STEAMPUNK_COURSES, STEAMPUNK_TOTAL_PAR } from './steampunkCourses.js';
+import { STEAMPUNK_COURSES, STEAMPUNK_TOTAL_PAR, STEAMPUNK_ZONES } from './steampunkCourses.js';
+import { MOUNTAIN_COURSES, MOUNTAIN_TOTAL_PAR, DUNGEON_KEY_DEFS } from './mountainCourses.js';
+
+export { DUNGEON_KEY_DEFS, STEAMPUNK_ZONES };
 
 export const TOTAL_PAR = COURSES.reduce((acc, c) => acc + c.par, 0);
 
@@ -1831,5 +1834,27 @@ export const REALMS = {
     storageKey: 'finger_golf_steampunk_18_v1',
     courses: STEAMPUNK_COURSES,
     totalPar: STEAMPUNK_TOTAL_PAR,
+  },
+  mountain: {
+    id: 'mountain',
+    numeral: 'REALM III',
+    name: 'Frostpeak Depths',
+    eyebrow: 'REALM III · FROSTPEAK DEPTHS · 18 CHAMBERS',
+    subtitle: "Snow Peak to Earth's Core",
+    scorecardKicker: '18-CHAMBER SUBTERRANEAN DESCENT',
+    scorecardTitle: "Delver's Expedition Log",
+    front9Label: 'FRONT 9 · SNOW PEAK TO TORCHLIGHT DUNGEON',
+    back9Label: 'BACK 9 · OBSIDIAN CRYPT TO EARTH CORE',
+    resetBtnLabel: 'NEW EXPEDITION',
+    completeKicker: '18-CHAMBER DESCENT COMPLETE',
+    completeTitle: 'CORE CONQUEROR!',
+    rivalName: 'Lord Magmaputt',
+    rivalShort: 'MAGMA',
+    rivalIcon: '🌋',
+    vsModalTitle: 'MOLTEN CORE DUEL',
+    vsStartLabel: 'CHALLENGE LORD MAGMAPUTT',
+    storageKey: 'finger_golf_mountain_18_v1',
+    courses: MOUNTAIN_COURSES,
+    totalPar: MOUNTAIN_TOTAL_PAR,
   },
 };

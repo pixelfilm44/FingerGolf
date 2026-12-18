@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { REALMS } from './courses.js';
+import { REALMS, DUNGEON_KEY_DEFS, STEAMPUNK_ZONES } from './courses.js';
 import {
   createMaterialLibrary,
   createSkyDome,
@@ -7,6 +7,7 @@ import {
   setupLighting,
   applyAtmosphere,
   createSteampunkEnvMap,
+  createDungeonEnvMap,
   CLOTH_SHADER_UNIFORMS,
 } from './proceduralArt.js';
 import { buildCourseDiorama } from './courseBuilder.js';
@@ -36,7 +37,8 @@ import {
 const REALM_PREF_KEY = 'finger_golf_active_realm_v1';
 let activeRealmId = (() => {
   try {
-    return localStorage.getItem(REALM_PREF_KEY) === 'steampunk' ? 'steampunk' : 'pirate';
+    const saved = localStorage.getItem(REALM_PREF_KEY);
+    return saved === 'steampunk' || saved === 'mountain' ? saved : 'pirate';
   } catch {
     return 'pirate';
   }
@@ -59,13 +61,23 @@ function loadSave() {
         maxUnlockedHoleIdx: 0,
         vsUnlocked: false,
         pirateWarned: false,
+        collectedKeys: [],
+        unlockedDoors: [],
         ...parsed,
       };
     }
   } catch {
     // ignore
   }
-  return { bestRound: null, bestHoles: {}, maxUnlockedHoleIdx: 0, vsUnlocked: false, pirateWarned: false };
+  return {
+    bestRound: null,
+    bestHoles: {},
+    maxUnlockedHoleIdx: 0,
+    vsUnlocked: false,
+    pirateWarned: false,
+    collectedKeys: [],
+    unlockedDoors: [],
+  };
 }
 
 function writeSave(data) {
@@ -221,6 +233,17 @@ const statusBallLight = document.getElementById('status-ball-light');
 const titleEyebrow = document.getElementById('title-eyebrow');
 const btnRealmPirate = document.getElementById('btn-realm-pirate');
 const btnRealmSteampunk = document.getElementById('btn-realm-steampunk');
+const btnRealmMountain = document.getElementById('btn-realm-mountain');
+const hudKeysEl = document.getElementById('hud-keys');
+const hudClockProgressEl = document.getElementById('hud-clock-progress');
+const hudClockCountEl = document.getElementById('hud-clock-count');
+const hudClockTimeEl = document.getElementById('hud-clock-time');
+const hudClockHourEl = document.getElementById('hud-clock-hour');
+const hudClockMinEl = document.getElementById('hud-clock-min');
+const clockSchematicModal = document.getElementById('clock-schematic-modal');
+const clockSchematicTitle = document.getElementById('clock-schematic-title');
+const clockSchematicList = document.getElementById('clock-schematic-list');
+const btnCloseClockSchematic = document.getElementById('btn-close-clock-schematic');
 const vsModalSkull = document.getElementById('vs-modal-skull');
 const vsModalKicker = document.getElementById('vs-modal-kicker');
 const vsModeTitle = document.getElementById('vs-mode-title');
@@ -283,6 +306,7 @@ scene.add(clouds);
 
 const mats = createMaterialLibrary();
 let steampunkEnvMap = null;
+let dungeonEnvMap = null;
 const particles = new ParticleSystem(scene);
 const audio = new ProceduralAudio();
 
@@ -593,6 +617,198 @@ const BALL_DISPLAY_NAMES = {
   light: 'Light Ball',
 };
 let openedChestsByHole = {}; // holeId -> Set<number>
+let collectedDungeonKeys = new Set(Array.isArray(saveData.collectedKeys) ? saveData.collectedKeys : []);
+let unlockedDungeonDoors = new Set(Array.isArray(saveData.unlockedDoors) ? saveData.unlockedDoors : []);
+
+let holeClockPartStarted = false;
+let zoneOnlineToastTimer = null;
+let clockFinalePan = null;
+
+function getActiveClockParts() {
+  if (!currentCourse || currentCourse.theme !== 'steampunk') return 0;
+  const base = Math.max(0, (currentCourse.id || 1) - 1);
+  return Math.min(18, base + (holeClockPartStarted ? 1 : 0));
+}
+
+function getClockTimeForParts(activeCount) {
+  if (activeCount >= 18) return { hours: 12, mins: 0, label: '12:00' };
+  if (activeCount === 17) return { hours: 11, mins: 59, label: '11:59' };
+  const totalMins = Math.round(360 + (Math.max(0, Math.min(16, activeCount)) / 16) * 339);
+  const hours = Math.floor(totalMins / 60);
+  const mins = totalMins % 60;
+  return { hours, mins, label: `${hours}:${String(mins).padStart(2, '0')}` };
+}
+
+function updateClockProgressHud(justActivated = false) {
+  if (!hudClockProgressEl) return;
+  if (activeRealmId !== 'steampunk') {
+    hudClockProgressEl.classList.add('hidden');
+    return;
+  }
+  hudClockProgressEl.classList.remove('hidden');
+  const activeCount = getActiveClockParts();
+  const timeInfo = getClockTimeForParts(activeCount);
+  if (hudClockCountEl) hudClockCountEl.textContent = `${activeCount}/18`;
+  if (hudClockTimeEl) hudClockTimeEl.textContent = timeInfo.label;
+
+  if (hudClockHourEl) {
+    const hourDeg = ((timeInfo.hours % 12) + timeInfo.mins / 60) * 30;
+    hudClockHourEl.style.transform = `rotate(${hourDeg}deg)`;
+  }
+  if (hudClockMinEl) {
+    const minDeg = timeInfo.mins * 6;
+    hudClockMinEl.style.transform = `rotate(${minDeg}deg)`;
+  }
+
+  const currentZoneId = currentCourse?.grandfatherClock?.zone;
+  hudClockProgressEl.querySelectorAll('.clock-arc').forEach((arc) => {
+    const zIdx = Number(arc.dataset.zone);
+    const zDef = STEAMPUNK_ZONES.find((z) => z.index === zIdx);
+    const isLit = Boolean(zDef && activeCount >= zDef.milestoneHole);
+    const isCurrent = Boolean(zDef && zDef.id === currentZoneId && !isLit);
+    arc.classList.toggle('lit', isLit);
+    arc.classList.toggle('active', isCurrent);
+  });
+
+  if (justActivated) {
+    hudClockProgressEl.classList.remove('pulse-gold');
+    void hudClockProgressEl.offsetWidth;
+    hudClockProgressEl.classList.add('pulse-gold');
+  }
+}
+
+function isClockSchematicOpen() {
+  return Boolean(clockSchematicModal && !clockSchematicModal.classList.contains('hidden'));
+}
+
+function openClockSchematicModal() {
+  if (!clockSchematicModal || activeRealmId !== 'steampunk') return;
+  const activeCount = getActiveClockParts();
+  const timeInfo = getClockTimeForParts(activeCount);
+  if (clockSchematicTitle) {
+    clockSchematicTitle.textContent = `The Grand Chronometer · ${activeCount}/18 Online · ${timeInfo.label}`;
+  }
+  if (clockSchematicList) {
+    const courses = REALMS.steampunk.courses;
+    const currentId = currentCourse?.id || 1;
+    clockSchematicList.innerHTML = STEAMPUNK_ZONES.map((z) => {
+      const zoneOnline = activeCount >= z.milestoneHole;
+      const zoneCurrent = z.holes.includes(currentId) && !zoneOnline;
+      const cardCls = zoneOnline ? 'zone-lit' : zoneCurrent ? 'zone-current' : '';
+      const statusText = zoneOnline ? 'ONLINE' : zoneCurrent ? 'ACTIVE' : 'DORMANT';
+      const rows = z.holes
+        .map((hid) => {
+          const c = courses.find((hc) => hc.id === hid);
+          const partName = c?.grandfatherClock?.clockPart?.name || `Floor ${hid}`;
+          const partOnline = activeCount >= hid;
+          const partCurrent = hid === currentId && !partOnline;
+          const rowCls = partOnline ? 'part-online' : partCurrent ? 'part-current' : '';
+          const icon = partOnline ? '✅' : partCurrent ? '⚙️' : '🔒';
+          return `<div class="clock-part-row ${rowCls}"><span>${hid}. ${partName}</span><span>${icon}</span></div>`;
+        })
+        .join('');
+      return `
+        <div class="clock-zone-card ${cardCls}">
+          <div class="clock-zone-head">
+            <span>Z${z.index} · ${z.name}</span>
+            <span class="clock-zone-status">${statusText}</span>
+          </div>
+          ${rows}
+        </div>
+      `;
+    }).join('');
+  }
+  swipe.cancelAim();
+  swipe.enabled = false;
+  holesModal?.classList.add('hidden');
+  clockSchematicModal.classList.remove('hidden');
+  syncPanningHudState();
+}
+
+function closeClockSchematicModal() {
+  if (!clockSchematicModal) return;
+  clockSchematicModal.classList.add('hidden');
+  if (
+    mode === 'playing' &&
+    !isPaused &&
+    !isParOrDieOpen &&
+    !isVsModalOpen &&
+    !isInstructionsOpen &&
+    !isUnlockModalOpen &&
+    holesModal.classList.contains('hidden') &&
+    lightningIntroTimer <= 0 &&
+    isHumanTurn()
+  ) {
+    swipe.enabled = true;
+  }
+  syncPanningHudState();
+}
+
+function activateCurrentClockPart(opts = {}) {
+  if (!currentCourse || currentCourse.theme !== 'steampunk' || holeClockPartStarted) return false;
+  holeClockPartStarted = true;
+  const count = getActiveClockParts();
+  const part = currentCourse.grandfatherClock?.clockPart;
+  currentDiorama?.setClockActivation?.(count, { justActivated: true });
+  audio.setClockActivation(count);
+  if (count >= 18) {
+    audio.playClockGrandFinale();
+  } else {
+    audio.playClockPartStart(count);
+  }
+  updateClockProgressHud(true);
+
+  if (!opts.silentToast) {
+    if (count >= 18) {
+      showToast('🕰️ 18/18 — THE GRAND CHRONOMETER IS ALIVE!', 3400, 'gold');
+    } else if (part?.name) {
+      showToast(`⚙️ ${part.name} Started! (${count}/18)`, 2500, 'gold');
+    }
+  }
+
+  const milestoneZone = STEAMPUNK_ZONES.find((z) => z.milestoneHole === count && count < 18);
+  if (milestoneZone) {
+    clearTimeout(zoneOnlineToastTimer);
+    zoneOnlineToastTimer = setTimeout(() => {
+      if (mode !== 'playing' || currentCourse?.theme !== 'steampunk') return;
+      audio.playClockZoneOnline(milestoneZone.index);
+      if (!opts.suppressZoneToast) {
+        showToast(milestoneZone.onlineMessage, 3200, 'gold');
+      }
+    }, 900);
+  }
+  return true;
+}
+
+function updateKeyRingHud() {
+  if (!hudKeysEl) return;
+  if (activeRealmId !== 'mountain' || collectedDungeonKeys.size === 0) {
+    hudKeysEl.classList.add('hidden');
+    hudKeysEl.innerHTML = '';
+    return;
+  }
+  const chips = [];
+  for (const keyId of collectedDungeonKeys) {
+    const def = DUNGEON_KEY_DEFS?.[keyId];
+    if (!def || def.crossHole === false) continue;
+    chips.push(
+      `<span class="key-chip" style="--key-color:${def.color}" title="${def.name} (Unlocks Hole ${def.usedOnHole})">🗝️ ${def.shortName}</span>`
+    );
+  }
+  if (chips.length === 0) {
+    hudKeysEl.classList.add('hidden');
+    hudKeysEl.innerHTML = '';
+    return;
+  }
+  hudKeysEl.innerHTML = chips.join('');
+  hudKeysEl.classList.remove('hidden');
+}
+
+function syncDungeonProgressToSave() {
+  saveData.collectedKeys = Array.from(collectedDungeonKeys);
+  saveData.unlockedDoors = Array.from(unlockedDungeonDoors);
+  writeSave(saveData);
+}
 let uncommittedHoleLoot = {
   holeId: null,
   chestIndices: new Set(),
@@ -654,6 +870,7 @@ function portraitDistanceScale() {
 }
 
 function resetCameraToHole(course, instant = false) {
+  clockFinalePan = null;
   const scale = portraitDistanceScale();
   camState.targetYaw = course.camera.yaw;
   camState.targetPitch = course.camera.pitch;
@@ -840,7 +1057,8 @@ function skipLightningIntro() {
       !isUnlockModalOpen &&
       !lightningRestartPending &&
       lightningIntroTimer <= 0 &&
-      holesModal.classList.contains('hidden')
+      holesModal.classList.contains('hidden') &&
+      !isClockSchematicOpen()
     ) {
       swipe.enabled = true;
     }
@@ -854,11 +1072,12 @@ function syncPanningHudState() {
     isVsModalOpen ||
     isInstructionsOpen ||
     isUnlockModalOpen ||
-    !holesModal.classList.contains('hidden');
+    !holesModal.classList.contains('hidden') ||
+    isClockSchematicOpen();
   const isAutoPanning =
     mode === 'playing' &&
     !modalBlocking &&
-    (Boolean(holeIntroPan) || lightningIntroTimer > 0);
+    (Boolean(holeIntroPan) || Boolean(clockFinalePan) || lightningIntroTimer > 0);
   const shouldHide = mode === 'playing' && !modalBlocking && (isUserPanning || isAutoPanning);
   if (shouldHide === isHudHiddenForPan) return;
   isHudHiddenForPan = shouldHide;
@@ -1052,6 +1271,12 @@ function computeVsTotals() {
 function resetVoyageLoot() {
   specialBalls = { curve: 'locked', cannon: 'locked', magic: 'locked', wing: 'locked', light: 'locked' };
   openedChestsByHole = {};
+  collectedDungeonKeys = new Set();
+  unlockedDungeonDoors = new Set();
+  saveData.collectedKeys = [];
+  saveData.unlockedDoors = [];
+  writeSave(saveData);
+  updateKeyRingHud();
   uncommittedHoleLoot = { holeId: null, chestIndices: new Set(), prevBallStates: {} };
   lastLostLootItems = [];
   pendingPlayerShortcut = false;
@@ -1448,6 +1673,18 @@ const physics = new GolfPhysics({
       audio.playSealBreak();
       particles.emitPuzzleBurst(pos, '#2dd4bf');
       shakeIntensity = Math.max(shakeIntensity, 0.2);
+    } else if (info.type === 'underGear') {
+      audio.playSwitchClick();
+      audio.playHydraulicLift(info.count || 1);
+      particles.emitPuzzleBurst(pos, '#fbbf24');
+      shakeIntensity = Math.max(shakeIntensity, 0.16);
+      if (info.count < info.total) {
+        showToast(`⚙️ Gear ${info.count}/${info.total} Spinning! Roll under the other!`, 2300, 'info');
+      }
+    } else if (info.type === 'impactPad') {
+      audio.playLidPop();
+      particles.emitPuzzleBurst(pos, '#fde047');
+      shakeIntensity = Math.max(shakeIntensity, 0.36);
     }
   },
   onCrystalToggle(state, index, pos) {
@@ -1457,7 +1694,7 @@ const physics = new GolfPhysics({
   },
   onClockWheelTurn(index, node, pos, info) {
     currentDiorama?.puzzleVis?.turnClockWheel(index);
-    currentDiorama?.setOpenGates(physics.openGates);
+    currentDiorama?.setOpenGates(physics.openGates, physics.courseTime);
     for (const gid of node.toggleGateIds || []) {
       currentDiorama?.puzzleVis?.setGateOpen(gid, physics.openGates.has(gid));
     }
@@ -1478,10 +1715,18 @@ const physics = new GolfPhysics({
     if (info.closed.length) parts.push(`Closed ${info.closed.map((id) => labelMap[id] || id).join(' & ')}`);
     const wheelLabel = node.label || 'Clock Wheel';
     const allOpen = (currentCourse.puzzleGates || []).every((g) => physics.openGates.has(g.id));
+    let activatedPartToast = false;
+    if (
+      currentCourse?.theme === 'steampunk' &&
+      node.clockPartOnOpen &&
+      (node.toggleGateIds || []).every((gid) => physics.openGates.has(gid))
+    ) {
+      activatedPartToast = activateCurrentClockPart({ silentToast: allOpen });
+    }
     if (allOpen) {
       audio.playZeldaSecret();
       showToast(`⚙️ ${wheelLabel} Turned! All Clockwork Doors Open!`, 2600, 'info');
-    } else if (parts.length) {
+    } else if (!activatedPartToast && parts.length) {
       showToast(`⚙️ ${wheelLabel}: ${parts.join(' · ')}`, 2400, 'info');
     }
   },
@@ -1511,7 +1756,7 @@ const physics = new GolfPhysics({
       showToast(action.message, 2600, 'info');
     }
     if (action.openGateIds) {
-      currentDiorama?.setOpenGates(physics.openGates);
+      currentDiorama?.setOpenGates(physics.openGates, physics.courseTime);
       for (const id of action.openGateIds) {
         currentDiorama?.puzzleVis?.openGate(id, Boolean(action.wallShatter));
       }
@@ -1541,6 +1786,26 @@ const physics = new GolfPhysics({
     if (action.clearLightning) {
       weatherSys.clearLightningCrater();
     }
+    if (
+      currentCourse?.theme === 'steampunk' &&
+      (action.clockPart || currentCourse.grandfatherClock?.clockPart?.trigger === 'puzzle')
+    ) {
+      activateCurrentClockPart({ silentToast: Boolean(action.message) });
+    }
+  },
+  onLoopEnter(_loopIdx, _loop, pos) {
+    audio.playHydraulicLift(0);
+    particles.emitPuzzleBurst(pos, '#fbbf24');
+  },
+  onLoopApex(loopIdx, _loop, pos) {
+    currentDiorama?.triggerLoopApex?.(loopIdx);
+    particles.emitPuzzleBurst(pos, '#fde047');
+    shakeIntensity = Math.max(shakeIntensity, 0.24);
+    activateCurrentClockPart({ silentToast: true });
+  },
+  onLoopComplete(_loopIdx, _loop, pos) {
+    audio.playHydraulicLift(2);
+    particles.emitPuzzleBurst(pos, '#34d399');
   },
   onCannonSmash(kind, index, pos) {
     if (kind === 'bumper') {
@@ -1584,6 +1849,15 @@ const physics = new GolfPhysics({
     particles.emitPuzzleBurst(inPos, color || '#38bdf8');
     particles.emitPuzzleBurst(outPos, color || '#38bdf8');
     shakeIntensity = Math.max(shakeIntensity, 0.16);
+    if (tb?.openGateIds) {
+      currentDiorama?.setOpenGates(physics.openGates, physics.courseTime);
+      for (const gid of tb.openGateIds) {
+        currentDiorama?.puzzleVis?.openGate(gid, false);
+      }
+    }
+    if (currentCourse?.theme === 'steampunk' && tb?.clockPart) {
+      activateCurrentClockPart({ silentToast: Boolean(tb.label) });
+    }
     if (tb?.label) {
       showToast(
         tb.hidden ? `🌀 Secret Tunnel: ${tb.label}!` : `💨 ${tb.label}!`,
@@ -1625,10 +1899,88 @@ const physics = new GolfPhysics({
     shakeIntensity = Math.max(shakeIntensity, 0.12);
   },
   onHazard(kind, pos) {
-    audio.playSplash();
-    if (kind === 'water') {
-      particles.emitSplash(pos);
+    if (kind === 'lava') {
+      audio.playLavaSplash();
+      particles.emitLavaSplash(pos);
+      shakeIntensity = Math.max(shakeIntensity, 0.22);
+      showToast('🌋 Lava Hazard! +1', 1600, 'danger');
+    } else if (kind === 'fireball') {
+      audio.playFireballBlast();
+      particles.emitFireballHit(pos);
+      shakeIntensity = Math.max(shakeIntensity, 0.32);
+      showToast('🔥 Scorched by a Fireball! +1', 1700, 'danger');
+    } else {
+      audio.playSplash();
+      if (kind === 'water') {
+        particles.emitSplash(pos);
+      }
     }
+  },
+  onKeyCollect(keyDef, pos) {
+    const meta = DUNGEON_KEY_DEFS?.[keyDef.id];
+    if (!meta || meta.crossHole !== false) {
+      collectedDungeonKeys.add(keyDef.id);
+      syncDungeonProgressToSave();
+      saveRoundProgress(currentHoleIdx);
+      updateKeyRingHud();
+    }
+    currentDiorama?.puzzleVis?.collectKey?.(keyDef.id);
+    audio.playKeyPickup();
+    particles.emitKeyCollect(pos, keyDef.color || '#38bdf8');
+    shakeIntensity = Math.max(shakeIntensity, 0.16);
+    if (meta && meta.crossHole !== false) {
+      showToast(`🗝️ Found ${meta.name}! Unlocks sealed door on Hole ${meta.usedOnHole}!`, 3000, 'gold');
+    } else if (meta) {
+      showToast(`🗝️ Found ${meta.name}!`, 2200, 'gold');
+    } else {
+      showToast('🗝️ Dungeon Key Collected!', 2200, 'gold');
+    }
+  },
+  onHiddenDoorReveal(gate, pos) {
+    currentDiorama?.setOpenGates?.(physics.openGates);
+    currentDiorama?.puzzleVis?.openGate?.(gate.id, false);
+    audio.playHiddenDoor();
+    particles.emitDoorReveal(pos, gate.color || '#fde047');
+    shakeIntensity = Math.max(shakeIntensity, 0.24);
+    showToast('🚪 Secret Door Discovered!', 2300, 'gold');
+  },
+  onLockedDoorUnlock(gate, pos) {
+    if (gate.crossHole) {
+      unlockedDungeonDoors.add(gate.id);
+      syncDungeonProgressToSave();
+      saveRoundProgress(currentHoleIdx);
+    }
+    currentDiorama?.setOpenGates?.(physics.openGates);
+    currentDiorama?.puzzleVis?.openGate?.(gate.id, false);
+    audio.playDoorUnlock();
+    audio.playZeldaSecret();
+    particles.emitDoorReveal(pos, gate.color || '#38bdf8');
+    shakeIntensity = Math.max(shakeIntensity, 0.22);
+    const meta = DUNGEON_KEY_DEFS?.[gate.requiredKey];
+    showToast(`🔓 Unlocked with the ${meta?.name || 'Dungeon Key'}!`, 2500, 'gold');
+  },
+  onLockedDoorBlocked(gate) {
+    currentDiorama?.puzzleVis?.shakeLockedDoor?.(gate.id);
+    audio.playDoorLocked();
+    shakeIntensity = Math.max(shakeIntensity, 0.12);
+    const meta = DUNGEON_KEY_DEFS?.[gate.requiredKey];
+    if (meta && meta.crossHole !== false) {
+      showToast(
+        `🔒 Locked! Find the ${meta.name} on Hole ${meta.foundOnHole} (use Hole Select to explore).`,
+        3200,
+        'info'
+      );
+    } else if (meta) {
+      showToast(`🔒 Locked! Find the ${meta.name} on this hole.`, 2400, 'info');
+    } else {
+      showToast('🔒 Locked Door! A Dungeon Key is required.', 2400, 'info');
+    }
+  },
+  onFireballDeflect(idx, pos) {
+    audio.playMagicShimmer();
+    particles.emitMagicSparkle(pos);
+    particles.emitPuzzleBurst(pos, '#34d399');
+    showToast('✨ Magic Ball deflected the Fireball!', 1800, 'info');
   },
   onMechanismStuck(stuckPos, teePos) {
     audio.playMechanismReset();
@@ -1749,6 +2101,9 @@ const physics = new GolfPhysics({
           splashed: false,
         };
       }
+      if (currentCourse?.theme === 'steampunk') {
+        activateCurrentClockPart({ silentToast: viaShortcut || info?.wasKnocked });
+      }
       updateHud();
       checkVsBothSettled();
       return;
@@ -1801,6 +2156,30 @@ const physics = new GolfPhysics({
         new THREE.Vector3(activeCup.x, (activeCup.y ?? 0) + 0.35, activeCup.z),
         isHoleInOne
       );
+      let grandClockFinale = false;
+      if (currentCourse?.theme === 'steampunk') {
+        const started = activateCurrentClockPart({ silentToast: viaShortcut });
+        if (currentCourse.id === 18 && started) {
+          grandClockFinale = true;
+          particles.emitConfetti(new THREE.Vector3(0, 4.4, -12.2), true);
+          particles.emitConfetti(new THREE.Vector3(0, 5.2, -23.7), true);
+          clockFinalePan = {
+            elapsed: 0,
+            duration: 2.8,
+            startYaw: camState.yaw,
+            startPitch: camState.pitch,
+            startDistance: camState.distance,
+            startLook: camState.currentLook.clone(),
+            endYaw: 0.12,
+            endPitch: 0.42,
+            endDistance: 14.8,
+            endLook: new THREE.Vector3(0, 6.6, -22.2),
+            firedT2: false,
+            firedT3: false,
+            firedT4: false,
+          };
+        }
+      }
       if (viaShortcut) {
         showToast(
           currentCourse.grandfatherClock
@@ -1842,7 +2221,7 @@ const physics = new GolfPhysics({
     }
     updateHud();
 
-    const modalDelay = sinkChuteAnim ? 1220 : 950;
+    const modalDelay = currentCourse?.id === 18 && currentCourse?.theme === 'steampunk' && !overPar ? 3400 : sinkChuteAnim ? 1220 : 950;
     clearTimeout(holeCompleteTimer);
     holeCompleteTimer = setTimeout(() => {
       if (mode !== 'playing') return;
@@ -1926,7 +2305,12 @@ const piratePhysics = new GolfPhysics({
   },
   onPuzzleNode(index, node, pos, info) {
     if (vsTurn === 'pirate') currentDiorama?.puzzleVis?.activateNode(index, info);
-    audio.playSwitchClick();
+    if (info?.type === 'impactPad') {
+      audio.playLidPop();
+      shakeIntensity = Math.max(shakeIntensity, 0.28);
+    } else {
+      audio.playSwitchClick();
+    }
     particles.emitPuzzleBurst(pos, '#fde047');
   },
   onCrystalToggle(state, index, pos) {
@@ -1937,9 +2321,16 @@ const piratePhysics = new GolfPhysics({
   onClockWheelTurn(index, node, pos) {
     if (vsTurn === 'pirate') {
       currentDiorama?.puzzleVis?.turnClockWheel(index);
-      currentDiorama?.setOpenGates(piratePhysics.openGates);
+      currentDiorama?.setOpenGates(piratePhysics.openGates, piratePhysics.courseTime);
       for (const gid of node.toggleGateIds || []) {
         currentDiorama?.puzzleVis?.setGateOpen(gid, piratePhysics.openGates.has(gid));
+      }
+      if (
+        currentCourse?.theme === 'steampunk' &&
+        node.clockPartOnOpen &&
+        (node.toggleGateIds || []).every((gid) => piratePhysics.openGates.has(gid))
+      ) {
+        activateCurrentClockPart({ silentToast: true, suppressZoneToast: true });
       }
     }
     audio.playSwitchClick();
@@ -1949,11 +2340,22 @@ const piratePhysics = new GolfPhysics({
     audio.playWindShift();
     particles.emitPuzzleBurst(pos, '#e2e8f0');
   },
-  onTubeTransport(tubeIdx, inPos, outPos, color) {
+  onTubeTransport(tubeIdx, inPos, outPos, color, tb = null) {
     pirateTrailPts.length = 0;
     audio.playZeldaSecret();
     particles.emitPuzzleBurst(inPos, color || '#38bdf8');
     particles.emitPuzzleBurst(outPos, color || '#38bdf8');
+    if (vsTurn === 'pirate') {
+      if (tb?.openGateIds) {
+        currentDiorama?.setOpenGates(piratePhysics.openGates, piratePhysics.courseTime);
+        for (const gid of tb.openGateIds) {
+          currentDiorama?.puzzleVis?.openGate(gid, false);
+        }
+      }
+      if (currentCourse?.theme === 'steampunk' && tb?.clockPart) {
+        activateCurrentClockPart({ silentToast: true, suppressZoneToast: true });
+      }
+    }
   },
   onBellRing(index, node, correct, progress, pos) {
     if (correct) {
@@ -1970,6 +2372,7 @@ const piratePhysics = new GolfPhysics({
     if (vsTurn === 'pirate') {
       currentDiorama?.puzzleVis?.markSolved();
       if (action.openGateIds) {
+        currentDiorama?.setOpenGates(piratePhysics.openGates, piratePhysics.courseTime);
         for (const id of action.openGateIds) {
           currentDiorama?.puzzleVis?.openGate(id, Boolean(action.wallShatter));
         }
@@ -1983,8 +2386,29 @@ const piratePhysics = new GolfPhysics({
         }
       }
       if (action.unsealCup) currentDiorama?.puzzleVis?.unsealCup();
+      if (
+        currentCourse?.theme === 'steampunk' &&
+        (action.clockPart || currentCourse.grandfatherClock?.clockPart?.trigger === 'puzzle')
+      ) {
+        activateCurrentClockPart({ silentToast: true });
+      }
     }
     particles.emitPuzzleBurst(pos, '#fde047');
+  },
+  onLoopEnter(_loopIdx, _loop, pos) {
+    audio.playHydraulicLift(0);
+    particles.emitPuzzleBurst(pos, '#fbbf24');
+  },
+  onLoopApex(loopIdx, _loop, pos) {
+    if (vsTurn === 'pirate') {
+      currentDiorama?.triggerLoopApex?.(loopIdx);
+      activateCurrentClockPart({ silentToast: true });
+    }
+    particles.emitPuzzleBurst(pos, '#fde047');
+  },
+  onLoopComplete(_loopIdx, _loop, pos) {
+    audio.playHydraulicLift(2);
+    particles.emitPuzzleBurst(pos, '#34d399');
   },
   onCannonSmash(kind, index, pos) {
     if (vsTurn === 'pirate') {
@@ -2017,8 +2441,45 @@ const piratePhysics = new GolfPhysics({
     audio.playCupRim(strength01);
   },
   onHazard(kind, pos) {
-    audio.playSplash();
-    if (kind === 'water') particles.emitSplash(pos);
+    if (kind === 'lava') {
+      audio.playLavaSplash();
+      particles.emitLavaSplash(pos);
+    } else if (kind === 'fireball') {
+      audio.playFireballBlast();
+      particles.emitFireballHit(pos);
+    } else {
+      audio.playSplash();
+      if (kind === 'water') particles.emitSplash(pos);
+    }
+  },
+  onKeyCollect(keyDef, pos) {
+    if (vsTurn === 'pirate') currentDiorama?.puzzleVis?.collectKey?.(keyDef.id);
+    audio.playKeyPickup();
+    particles.emitKeyCollect(pos, keyDef.color || '#38bdf8');
+  },
+  onHiddenDoorReveal(gate, pos) {
+    if (vsTurn === 'pirate') {
+      currentDiorama?.setOpenGates?.(piratePhysics.openGates);
+      currentDiorama?.puzzleVis?.openGate?.(gate.id, false);
+    }
+    audio.playHiddenDoor();
+    particles.emitDoorReveal(pos, gate.color || '#fde047');
+  },
+  onLockedDoorUnlock(gate, pos) {
+    if (vsTurn === 'pirate') {
+      currentDiorama?.setOpenGates?.(piratePhysics.openGates);
+      currentDiorama?.puzzleVis?.openGate?.(gate.id, false);
+    }
+    audio.playDoorUnlock();
+    particles.emitDoorReveal(pos, gate.color || '#38bdf8');
+  },
+  onLockedDoorBlocked(gate) {
+    if (vsTurn === 'pirate') currentDiorama?.puzzleVis?.shakeLockedDoor?.(gate.id);
+    audio.playDoorLocked();
+  },
+  onFireballDeflect(idx, pos) {
+    audio.playMagicShimmer();
+    particles.emitMagicSparkle(pos);
   },
   onMechanismStuck(stuckPos, teePos) {
     audio.playMechanismReset();
@@ -2236,7 +2697,7 @@ function checkVsBothSettled() {
     pirateAimGroup.visible = false;
     swipe.ballMode = armedBall || 'standard';
     syncVsDioramaToActiveTurn();
-    if (!isPaused && !isVsModalOpen && !isInstructionsOpen && !isUnlockModalOpen && holesModal.classList.contains('hidden')) {
+    if (!isPaused && !isVsModalOpen && !isInstructionsOpen && !isUnlockModalOpen && holesModal.classList.contains('hidden') && !isClockSchematicOpen()) {
       swipe.enabled = true;
     }
   } else if (isLocalVs()) {
@@ -2251,7 +2712,7 @@ function checkVsBothSettled() {
     pirateAimGroup.visible = false;
     swipe.ballMode = pirateArmedBall || 'standard';
     syncVsDioramaToActiveTurn();
-    if (!isPaused && !isVsModalOpen && !isInstructionsOpen && !isUnlockModalOpen && holesModal.classList.contains('hidden')) {
+    if (!isPaused && !isVsModalOpen && !isInstructionsOpen && !isUnlockModalOpen && holesModal.classList.contains('hidden') && !isClockSchematicOpen()) {
       swipe.enabled = true;
     }
   } else {
@@ -2276,6 +2737,7 @@ function checkVsBothSettled() {
   }
 
   updateHud();
+  updateKeyRingHud();
   updateSpecialHud();
   updateBottomHint();
 }
@@ -2630,6 +3092,7 @@ function updateHud() {
     hudTotal.textContent = formatVsPar(diff);
     updateTurnVignette();
   }
+  updateClockProgressHud();
 }
 
 function serializeOpenedChests() {
@@ -2695,17 +3158,21 @@ function saveRoundProgress(holeIdxOverride = null) {
     specialBalls: savedSpecialBalls,
     armedBall: savedArmedBall,
     openedChestsByHole: serializedChests,
+    collectedKeys: Array.from(collectedDungeonKeys),
+    unlockedDoors: Array.from(unlockedDungeonDoors),
     hasStartedPlaying,
     pendingPlayerShortcut,
   };
   writeSave(saveData);
   updateTitleButtons();
+  updateClockProgressHud();
 }
 
 function clearRoundProgress() {
   saveData.inProgress = null;
   writeSave(saveData);
   updateTitleButtons();
+  updateClockProgressHud();
 }
 
 function restoreRoundProgress() {
@@ -2729,6 +3196,16 @@ function restoreRoundProgress() {
       }
     }
   }
+  if (Array.isArray(p.collectedKeys) && p.collectedKeys.length > 0) {
+    collectedDungeonKeys = new Set(p.collectedKeys);
+  } else if (Array.isArray(saveData.collectedKeys)) {
+    collectedDungeonKeys = new Set(saveData.collectedKeys);
+  }
+  if (Array.isArray(p.unlockedDoors) && p.unlockedDoors.length > 0) {
+    unlockedDungeonDoors = new Set(p.unlockedDoors);
+  } else if (Array.isArray(saveData.unlockedDoors)) {
+    unlockedDungeonDoors = new Set(saveData.unlockedDoors);
+  }
   armedBall = p.armedBall && isSpecialBallAvailable(p.armedBall) ? p.armedBall : null;
   swipe.ballMode = armedBall || 'standard';
   hasStartedPlaying = Boolean(p.hasStartedPlaying);
@@ -2749,6 +3226,10 @@ function applyRealmUI() {
     btnRealmSteampunk.classList.toggle('selected', activeRealmId === 'steampunk');
     btnRealmSteampunk.setAttribute('aria-pressed', activeRealmId === 'steampunk' ? 'true' : 'false');
   }
+  if (btnRealmMountain) {
+    btnRealmMountain.classList.toggle('selected', activeRealmId === 'mountain');
+    btnRealmMountain.setAttribute('aria-pressed', activeRealmId === 'mountain' ? 'true' : 'false');
+  }
   if (vsModalSkull) vsModalSkull.textContent = `⚔️${r.rivalIcon}`;
   if (vsModalKicker) vsModalKicker.textContent = `VS MODE · ${r.rivalName.toUpperCase()}`;
   if (vsModeTitle) vsModeTitle.textContent = r.vsModalTitle;
@@ -2765,7 +3246,12 @@ function applyRealmUI() {
     vsUnlockCopy.innerHTML = `You conquered all 18 holes! Challenge <strong>${r.rivalName}</strong> in a head-to-head duel where you can hit each other's balls.`;
   }
   if (btnNewRoundIconLead) {
-    btnNewRoundIconLead.textContent = activeRealmId === 'steampunk' ? 'schedule' : 'sailing';
+    btnNewRoundIconLead.textContent =
+      activeRealmId === 'steampunk'
+        ? 'schedule'
+        : activeRealmId === 'mountain'
+        ? 'landscape'
+        : 'sailing';
   }
   applyVsModeCopy();
 }
@@ -2818,11 +3304,14 @@ function selectRealm(realmId) {
   vsPirateScores = new Array(COURSES.length).fill(null);
   resetVoyageLoot();
   resetPirateVoyageLoot();
+  collectedDungeonKeys = new Set(Array.isArray(saveData.collectedKeys) ? saveData.collectedKeys : []);
+  unlockedDungeonDoors = new Set(Array.isArray(saveData.unlockedDoors) ? saveData.unlockedDoors : []);
   const restored = restoreRoundProgress();
   currentHoleIdx = restored ? currentHoleIdx : 0;
   applyRealmUI();
   updateTitleButtons();
   updateBestBanner();
+  updateKeyRingHud();
   loadHole(currentHoleIdx, true);
   audio.playRealmSelect(activeRealmId);
 }
@@ -2910,8 +3399,11 @@ function loadHole(index, instantCam = false, { isReplay = false, fromChute = fal
   piratePhaseTimer = 0;
   clearTimeout(vsHoleCompleteTimeout);
   clearTimeout(holeCompleteTimer);
+  clearTimeout(zoneOnlineToastTimer);
   sinkChuteAnim = null;
   arrivalChuteAnim = null;
+  clockFinalePan = null;
+  clockSchematicModal?.classList.add('hidden');
   pendingUnlockModal = null;
   deferHoleCompleteForUnlock = false;
   lightBallTimeRemaining = 0;
@@ -2935,15 +3427,26 @@ function loadHole(index, instantCam = false, { isReplay = false, fromChute = fal
     }
     scene.environment = steampunkEnvMap;
     scene.environmentIntensity = 0.85;
+  } else if (currentCourse.theme === 'mountain' && currentCourse.mountainDungeon?.zone !== 'snowPeak') {
+    if (!dungeonEnvMap) {
+      dungeonEnvMap = createDungeonEnvMap(renderer);
+    }
+    scene.environment = dungeonEnvMap;
+    scene.environmentIntensity = 0.72;
   } else {
     scene.environment = null;
   }
   clouds.visible =
-    currentCourse.theme !== 'steampunk' || currentCourse.grandfatherClock?.zone === 'belfryCrown';
+    (currentCourse.theme !== 'steampunk' || currentCourse.grandfatherClock?.zone === 'belfryCrown') &&
+    (currentCourse.theme !== 'mountain' || currentCourse.mountainDungeon?.zone === 'snowPeak');
   weatherSys.loadCourse(currentCourse);
   audio.setMusicTheme(
-    currentCourse.theme === 'steampunk' ? 'steampunk' : 'pirate',
-    currentCourse.grandfatherClock?.zone || null
+    currentCourse.theme === 'steampunk'
+      ? 'steampunk'
+      : currentCourse.theme === 'mountain'
+      ? 'mountain'
+      : 'pirate',
+    currentCourse.grandfatherClock?.zone || currentCourse.mountainDungeon?.zone || null
   );
   audio.setWeatherAmbience(currentCourse.weather?.rain || 0, currentCourse.weather?.wind?.mph || 0);
 
@@ -2953,8 +3456,13 @@ function loadHole(index, instantCam = false, { isReplay = false, fromChute = fal
   }
   particles.clear();
   const openedChests = getOpenedChestsForHole(currentCourse.id);
-  currentDiorama = buildCourseDiorama(currentCourse, mats, openedChests);
+  currentDiorama = buildCourseDiorama(currentCourse, mats, openedChests, collectedDungeonKeys);
   scene.add(currentDiorama.root);
+  holeClockPartStarted = false;
+  const initialClockParts = getActiveClockParts();
+  currentDiorama.setClockActivation?.(initialClockParts);
+  audio.setClockActivation(initialClockParts);
+  updateClockProgressHud();
 
   const usePlayerShortcut =
     Boolean((fromChute && pendingPlayerShortcut) || (isReplay && holeStartedOnShortcut)) &&
@@ -2964,7 +3472,11 @@ function loadHole(index, instantCam = false, { isReplay = false, fromChute = fal
     pendingPlayerShortcut = false;
   }
 
-  physics.loadCourse(currentCourse, openedChests, { useShortcutTee: usePlayerShortcut });
+  physics.loadCourse(currentCourse, openedChests, {
+    useShortcutTee: usePlayerShortcut,
+    ownedKeys: collectedDungeonKeys,
+    unlockedDoors: unlockedDungeonDoors,
+  });
   ballTrailPts.length = 0;
   pirateTrailPts.length = 0;
 
@@ -2972,7 +3484,10 @@ function loadHole(index, instantCam = false, { isReplay = false, fromChute = fal
     const pirateChests = getPirateOpenedChestsForHole(currentCourse.id);
     const usePirateShortcut = Boolean(fromChute && pendingPirateShortcut && currentCourse.shortcutTee);
     pendingPirateShortcut = false;
-    piratePhysics.loadCourse(currentCourse, pirateChests, { useShortcutTee: usePirateShortcut });
+    piratePhysics.loadCourse(currentCourse, pirateChests, {
+      useShortcutTee: usePirateShortcut,
+      autoUnlockCrossHoleDoors: true,
+    });
     // Honors: whoever won previous hole tees off first (player on Hole 1 or tie)
     vsTurn = index === 0 ? 'player' : vsLastHoleWinner;
     if (vsTurn === 'player') {
@@ -3007,11 +3522,11 @@ function loadHole(index, instantCam = false, { isReplay = false, fromChute = fal
 
   resetCameraToHole(currentCourse, instantCam);
 
-  // Overhead Arrival Chute Drop (Pirate Ship) OR Floor Hydraulic Elevator Rise (Grandfather Clock)!
+  // Overhead Arrival Chute Drop (Pirate Ship / Mountain Dungeon) OR Floor Hydraulic Elevator Rise (Grandfather Clock)!
   if (
     fromChute &&
     mode === 'playing' &&
-    (currentCourse.pirateShip || currentCourse.grandfatherClock) &&
+    (currentCourse.pirateShip || currentCourse.grandfatherClock || currentCourse.mountainDungeon) &&
     index > 0 &&
     !currentCourse.weather?.lightningSpot
   ) {
@@ -3039,6 +3554,8 @@ function loadHole(index, instantCam = false, { isReplay = false, fromChute = fal
         );
       } else if (currentCourse.grandfatherClock?.floorLabel) {
         showToast(`🕰️ ${currentCourse.grandfatherClock.floorLabel}`, 1800, 'info');
+      } else if (currentCourse.mountainDungeon?.depthLabel) {
+        showToast(`🏔️ ${currentCourse.mountainDungeon.depthLabel}`, 1800, 'info');
       } else if (currentCourse.pirateShip?.deckLabel) {
         showToast(`⚓ ${currentCourse.pirateShip.deckLabel}`, 1800, 'info');
       }
@@ -3092,6 +3609,7 @@ function loadHole(index, instantCam = false, { isReplay = false, fromChute = fal
 
   swipe.showTutorialGhost = !hasStartedPlaying && index === 0;
   updateHud();
+  updateKeyRingHud();
   updateSpecialHud();
   updateBottomHint();
   syncPanningHudState();
@@ -3217,8 +3735,12 @@ function startVsMode(holeIndex = 0, { showVsIntro = true, fromChute = false, opp
   const targetVsCourse = COURSES[safeHoleIndex] || currentCourse;
   audio.unlock();
   audio.setMusicTheme(
-    targetVsCourse?.theme === 'steampunk' ? 'steampunk' : 'pirate',
-    targetVsCourse?.grandfatherClock?.zone || null
+    targetVsCourse?.theme === 'steampunk'
+      ? 'steampunk'
+      : targetVsCourse?.theme === 'mountain'
+      ? 'mountain'
+      : 'pirate',
+    targetVsCourse?.grandfatherClock?.zone || targetVsCourse?.mountainDungeon?.zone || null
   );
   audio.setMusicDucked(false);
   audio.startMusic();
@@ -3227,6 +3749,7 @@ function startVsMode(holeIndex = 0, { showVsIntro = true, fromChute = false, opp
   pauseModal.classList.add('hidden');
   holeCompleteScreen.classList.add('hidden');
   holesModal.classList.add('hidden');
+  clockSchematicModal?.classList.add('hidden');
   roundCompleteScreen.classList.add('hidden');
   unlockModal.classList.add('hidden');
   parOrDieModal.classList.add('hidden');
@@ -3269,8 +3792,12 @@ function startPlaying(
   const targetCourse = COURSES[safeHoleIndex] || currentCourse;
   audio.unlock();
   audio.setMusicTheme(
-    targetCourse?.theme === 'steampunk' ? 'steampunk' : 'pirate',
-    targetCourse?.grandfatherClock?.zone || null
+    targetCourse?.theme === 'steampunk'
+      ? 'steampunk'
+      : targetCourse?.theme === 'mountain'
+      ? 'mountain'
+      : 'pirate',
+    targetCourse?.grandfatherClock?.zone || targetCourse?.mountainDungeon?.zone || null
   );
   audio.setMusicDucked(false);
   audio.startMusic();
@@ -3279,6 +3806,7 @@ function startPlaying(
   pauseModal.classList.add('hidden');
   holeCompleteScreen.classList.add('hidden');
   holesModal.classList.add('hidden');
+  clockSchematicModal?.classList.add('hidden');
   roundCompleteScreen.classList.add('hidden');
   unlockModal.classList.add('hidden');
   parOrDieModal.classList.add('hidden');
@@ -3377,8 +3905,10 @@ function returnToMainMenu() {
   clearTimeout(lightningRestartTimer);
   clearTimeout(vsHoleCompleteTimeout);
   clearTimeout(holeCompleteTimer);
+  clearTimeout(zoneOnlineToastTimer);
   sinkChuteAnim = null;
   arrivalChuteAnim = null;
+  clockFinalePan = null;
   playerBeaconRing.visible = false;
   pirateBallMesh.visible = false;
   pirateBeaconRing.visible = false;
@@ -3397,6 +3927,7 @@ function returnToMainMenu() {
   btnRestart?.classList.add('hidden');
   holeCompleteScreen.classList.add('hidden');
   holesModal.classList.add('hidden');
+  clockSchematicModal?.classList.add('hidden');
   roundCompleteScreen.classList.add('hidden');
   unlockModal.classList.add('hidden');
   parOrDieModal.classList.add('hidden');
@@ -3468,6 +3999,8 @@ function showHoleComplete() {
       ? 'VIEW MATCH RESULT →'
       : currentCourse.grandfatherClock
       ? `LIFT TO LEVEL ${currentCourse.id + 1} →`
+      : currentCourse.mountainDungeon
+      ? `DESCEND TO CHAMBER ${currentCourse.id + 1} →`
       : currentCourse.pirateShip
       ? `DROP TO DECK ${currentCourse.id + 1} →`
       : 'NEXT HOLE →';
@@ -3530,6 +4063,8 @@ function showHoleComplete() {
         ? pendingPlayerShortcut
           ? `★ EXPRESS LIFT TO LEVEL ${currentCourse.id + 1} →`
           : `LIFT TO LEVEL ${currentCourse.id + 1} →`
+        : currentCourse.mountainDungeon
+        ? `DESCEND TO CHAMBER ${currentCourse.id + 1} →`
         : currentCourse.pirateShip
         ? pendingPlayerShortcut
           ? `★ SHORTCUT TO DECK ${currentCourse.id + 1} →`
@@ -3680,11 +4215,20 @@ function openHolesModal() {
     const openedSet = getOpenedChestsForHole(c.id);
     const hasUnopenedChest =
       unlocked && c.chests && c.chests.some((_, ci) => !openedSet.has(ci));
+    const uncollectedCrossKey =
+      unlocked &&
+      c.dungeonKeys &&
+      c.dungeonKeys.find(
+        (k) => DUNGEON_KEY_DEFS?.[k.id]?.crossHole !== false && !collectedDungeonKeys.has(k.id)
+      );
+    const keyMeta = uncollectedCrossKey ? DUNGEON_KEY_DEFS?.[uncollectedCrossKey.id] : null;
     const extraTag = !unlocked
       ? `<span class="ht-lock">🔒 LOCKED</span>`
-      : hasUnopenedChest
-      ? `<span class="ht-loot">★ TREASURE CHEST</span>`
-      : '';
+      : `${
+          keyMeta
+            ? `<span class="ht-key">🗝️ ${keyMeta.shortName.toUpperCase()} KEY</span>`
+            : ''
+        }${hasUnopenedChest ? `<span class="ht-loot">★ TREASURE CHEST</span>` : ''}`;
     const wIcon = unlocked ? c.weather?.icon || '☀️' : '🔒';
     return `
       <button class="hole-tile ${idx === currentHoleIdx ? 'current' : ''} ${unlocked ? '' : 'locked'}" data-hole="${idx}" ${unlocked ? '' : 'disabled aria-disabled="true"'}>
@@ -3712,6 +4256,7 @@ function openHolesModal() {
 
   swipe.cancelAim();
   swipe.enabled = false;
+  clockSchematicModal?.classList.add('hidden');
   holesModal.classList.remove('hidden');
 }
 
@@ -3891,8 +4436,25 @@ document.getElementById('btn-holes').addEventListener('click', () => {
   openHolesModal();
 });
 
+hudClockProgressEl?.addEventListener('click', () => {
+  audio.vibrate(6);
+  openClockSchematicModal();
+});
+
+btnCloseClockSchematic?.addEventListener('click', () => {
+  audio.vibrate(6);
+  closeClockSchematicModal();
+});
+
+clockSchematicModal?.addEventListener('click', (e) => {
+  if (e.target === clockSchematicModal) {
+    closeClockSchematicModal();
+  }
+});
+
 document.getElementById('btn-close-holes').addEventListener('click', () => {
   holesModal.classList.add('hidden');
+  clockSchematicModal?.classList.add('hidden');
   if (
     mode === 'playing' &&
     !isParOrDieOpen &&
@@ -4053,6 +4615,7 @@ btnBallLight.addEventListener('click', () => {
 
 btnRealmPirate?.addEventListener('click', () => selectRealm('pirate'));
 btnRealmSteampunk?.addEventListener('click', () => selectRealm('steampunk'));
+btnRealmMountain?.addEventListener('click', () => selectRealm('mountain'));
 
 curveSlider.addEventListener('input', () => {
   updateCurveReadout();
@@ -4197,6 +4760,11 @@ window.addEventListener('keydown', (e) => {
     return;
   }
   if (e.key === 'Escape' && mode === 'playing') {
+    if (isClockSchematicOpen()) {
+      e.preventDefault();
+      closeClockSchematicModal();
+      return;
+    }
     if (isPaused) {
       closePauseModal();
     } else if (!isParOrDieOpen && !isInstructionsOpen && !isUnlockModalOpen && holesModal.classList.contains('hidden')) {
@@ -4809,6 +5377,32 @@ function animate(now) {
       currentCourse.tee.y + 0.2 + (spot.y + 0.85 - (currentCourse.tee.y + 0.2)) * smoothPan,
       currentCourse.tee.z + (spot.z - currentCourse.tee.z) * smoothPan
     );
+  } else if (clockFinalePan) {
+    clockFinalePan.elapsed += realDt;
+    const scale = portraitDistanceScale();
+    const u = Math.min(1, clockFinalePan.elapsed / Math.max(0.01, clockFinalePan.duration));
+    const s = u * u * (3 - 2 * u);
+    camState.targetYaw = clockFinalePan.startYaw + (clockFinalePan.endYaw - clockFinalePan.startYaw) * s;
+    camState.targetPitch = clockFinalePan.startPitch + (clockFinalePan.endPitch - clockFinalePan.startPitch) * s;
+    camState.targetDistance =
+      (clockFinalePan.startDistance + (clockFinalePan.endDistance - clockFinalePan.startDistance) * s) * scale;
+    camState.targetLook.lerpVectors(clockFinalePan.startLook, clockFinalePan.endLook, s);
+
+    if (clockFinalePan.elapsed >= 0.35 && !clockFinalePan.firedT2) {
+      clockFinalePan.firedT2 = true;
+      particles.emitPuzzleBurst(new THREE.Vector3(0, 2.2, 1.5), '#fbbf24');
+    }
+    if (clockFinalePan.elapsed >= 0.85 && !clockFinalePan.firedT3) {
+      clockFinalePan.firedT3 = true;
+      particles.emitPuzzleBurst(new THREE.Vector3(0, 4.0, -12.2), '#fde047');
+      particles.emitConfetti(new THREE.Vector3(0, 4.2, -12.2), true);
+    }
+    if (clockFinalePan.elapsed >= 1.35 && !clockFinalePan.firedT4) {
+      clockFinalePan.firedT4 = true;
+      particles.emitPuzzleBurst(new THREE.Vector3(0, 8.6, -25.2), '#facc15');
+      particles.emitConfetti(new THREE.Vector3(0, 8.8, -25.2), true);
+      shakeIntensity = Math.max(shakeIntensity, 0.28);
+    }
   } else if (holeIntroPan) {
     const canAdvancePan =
       mode === 'playing' &&

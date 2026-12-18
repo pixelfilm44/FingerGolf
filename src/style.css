@@ -1504,6 +1504,243 @@ textarea {
   margin-top: 1px;
 }
 
+.ht-key {
+  font-size: 10px;
+  font-weight: 800;
+  color: #0284c7;
+  letter-spacing: 0.05em;
+  margin-top: 1px;
+}
+
+.hud-keys {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px;
+  margin-left: 2px;
+}
+
+.hud-keys.hidden {
+  display: none;
+}
+
+.key-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  padding: 4px 8px;
+  border-radius: 999px;
+  font-size: 11px;
+  font-weight: 800;
+  letter-spacing: 0.04em;
+  color: #f8fafc;
+  background: rgba(15, 23, 42, 0.82);
+  border: 1.5px solid var(--key-color, #38bdf8);
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.35), inset 0 0 8px color-mix(in srgb, var(--key-color, #38bdf8) 28%, transparent);
+  backdrop-filter: blur(8px);
+}
+
+.hud-clock-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 10px 4px 6px;
+  border-radius: 999px;
+  background: linear-gradient(145deg, rgba(43, 21, 13, 0.92), rgba(20, 12, 8, 0.94));
+  border: 1.5px solid #d4a347;
+  color: #fef3c7;
+  cursor: pointer;
+  pointer-events: auto;
+  box-shadow: 0 2px 10px rgba(0, 0, 0, 0.42), inset 0 0 10px rgba(245, 158, 11, 0.18);
+  backdrop-filter: blur(8px);
+  transition: transform 140ms ease, box-shadow 180ms ease, border-color 180ms ease;
+}
+
+.hud-clock-btn:hover {
+  transform: translateY(-1px);
+  border-color: #fde047;
+  box-shadow: 0 4px 14px rgba(245, 158, 11, 0.34), inset 0 0 12px rgba(251, 191, 36, 0.25);
+}
+
+.hud-clock-btn.hidden {
+  display: none;
+}
+
+.hud-clock-btn.pulse-gold {
+  animation: clockPulseGold 0.85s ease-out;
+}
+
+@keyframes clockPulseGold {
+  0% {
+    transform: scale(1);
+    box-shadow: 0 0 0 0 rgba(250, 204, 21, 0.85);
+  }
+  45% {
+    transform: scale(1.1);
+    box-shadow: 0 0 18px 4px rgba(250, 204, 21, 0.55);
+  }
+  100% {
+    transform: scale(1);
+    box-shadow: 0 2px 10px rgba(0, 0, 0, 0.42);
+  }
+}
+
+.hud-clock-svg {
+  display: block;
+  flex-shrink: 0;
+}
+
+.clock-dial-bg {
+  fill: #1a1109;
+  stroke: rgba(212, 163, 71, 0.35);
+  stroke-width: 1.2;
+}
+
+.clock-arc {
+  fill: none;
+  stroke: rgba(148, 163, 184, 0.28);
+  stroke-width: 2.8;
+  stroke-linecap: round;
+  transition: stroke 260ms ease, filter 260ms ease;
+}
+
+.clock-arc.active {
+  stroke: rgba(245, 158, 11, 0.68);
+}
+
+.clock-arc.lit {
+  stroke: #facc15;
+  filter: drop-shadow(0 0 2.5px rgba(250, 204, 21, 0.85));
+}
+
+.clock-hand {
+  stroke-linecap: round;
+  transform-origin: 18px 18px;
+  transition: transform 420ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.clock-hand-hour {
+  stroke: #f59e0b;
+  stroke-width: 2;
+}
+
+.clock-hand-min {
+  stroke: #fef08a;
+  stroke-width: 1.4;
+}
+
+.clock-center-pin {
+  fill: #fde047;
+}
+
+.hud-clock-text {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  line-height: 1.05;
+}
+
+.hud-clock-count {
+  font-size: 11px;
+  font-weight: 800;
+  letter-spacing: 0.04em;
+  color: #fde68a;
+}
+
+.hud-clock-time {
+  font-size: 9px;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  color: #fbbf24;
+  opacity: 0.9;
+}
+
+.clock-schematic-list {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+  max-height: 52vh;
+  overflow-y: auto;
+  padding-right: 4px;
+  -webkit-overflow-scrolling: touch;
+  touch-action: pan-y;
+}
+
+.clock-zone-card {
+  padding: 10px 12px;
+  border-radius: 14px;
+  background: var(--surface-low);
+  border: 1.5px solid rgba(125, 87, 0, 0.28);
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.clock-zone-card.zone-lit {
+  border-color: rgba(217, 119, 6, 0.65);
+  background: rgba(254, 243, 199, 0.45);
+}
+
+.clock-zone-card.zone-current {
+  border-color: #d97706;
+  box-shadow: 0 2px 10px rgba(217, 119, 6, 0.16);
+}
+
+.clock-zone-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  font-size: 12px;
+  font-weight: 800;
+  color: var(--ink);
+}
+
+.clock-zone-status {
+  font-size: 10px;
+  font-weight: 800;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+  padding: 2px 7px;
+  border-radius: 999px;
+  background: rgba(148, 163, 184, 0.22);
+  color: var(--ink-muted);
+}
+
+.clock-zone-card.zone-lit .clock-zone-status {
+  background: rgba(245, 158, 11, 0.24);
+  color: #92400e;
+}
+
+.clock-zone-card.zone-current .clock-zone-status {
+  background: rgba(56, 189, 248, 0.22);
+  color: #0369a1;
+}
+
+.clock-part-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  font-size: 11px;
+  padding: 4px 6px;
+  border-radius: 8px;
+  background: rgba(255, 255, 255, 0.35);
+  color: var(--ink-muted);
+}
+
+.clock-part-row.part-online {
+  color: #78350f;
+  font-weight: 700;
+  background: rgba(253, 224, 71, 0.22);
+}
+
+.clock-part-row.part-current {
+  color: #0c4a6e;
+  font-weight: 700;
+  background: rgba(186, 230, 253, 0.45);
+}
+
 .scorecard-footer {
   display: flex;
   align-items: center;
@@ -2570,6 +2807,24 @@ textarea {
   color: var(--brass-ink);
 }
 
+.realm-card.realm-mountain {
+  grid-column: 1 / -1;
+}
+
+.realm-card.realm-mountain.selected {
+  border-color: #ea580c;
+  background: linear-gradient(180deg, rgba(251, 146, 60, 0.16) 0%, rgba(234, 88, 12, 0.24) 100%);
+  box-shadow: 0 0 0 2px rgba(234, 88, 12, 0.18);
+}
+
+.realm-card.realm-mountain.selected .realm-card-num {
+  color: #c2410c;
+}
+
+.realm-card.realm-mountain.selected .realm-card-name {
+  color: #7c2d12;
+}
+
 .realm-card-icon {
   font-size: 19px;
   line-height: 1;
@@ -2618,7 +2873,8 @@ textarea {
 
 @media (max-width: 600px) {
   .hole-grid,
-  .round-breakdown {
+  .round-breakdown,
+  .clock-schematic-list {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
   .scorecard-footer {
@@ -2636,6 +2892,20 @@ textarea {
   .hud-left,
   .hud-right {
     gap: 4px;
+  }
+  .hud-clock-btn {
+    padding: 3px 7px 3px 4px;
+    gap: 4px;
+  }
+  .hud-clock-svg {
+    width: 22px;
+    height: 22px;
+  }
+  .hud-clock-time {
+    display: none;
+  }
+  .clock-schematic-list {
+    grid-template-columns: 1fr;
   }
   .icon-btn {
     min-width: 42px;
