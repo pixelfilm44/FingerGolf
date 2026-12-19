@@ -235,15 +235,6 @@ const btnRealmPirate = document.getElementById('btn-realm-pirate');
 const btnRealmSteampunk = document.getElementById('btn-realm-steampunk');
 const btnRealmMountain = document.getElementById('btn-realm-mountain');
 const hudKeysEl = document.getElementById('hud-keys');
-const hudClockProgressEl = document.getElementById('hud-clock-progress');
-const hudClockCountEl = document.getElementById('hud-clock-count');
-const hudClockTimeEl = document.getElementById('hud-clock-time');
-const hudClockHourEl = document.getElementById('hud-clock-hour');
-const hudClockMinEl = document.getElementById('hud-clock-min');
-const clockSchematicModal = document.getElementById('clock-schematic-modal');
-const clockSchematicTitle = document.getElementById('clock-schematic-title');
-const clockSchematicList = document.getElementById('clock-schematic-list');
-const btnCloseClockSchematic = document.getElementById('btn-close-clock-schematic');
 const vsModalSkull = document.getElementById('vs-modal-skull');
 const vsModalKicker = document.getElementById('vs-modal-kicker');
 const vsModeTitle = document.getElementById('vs-mode-title');
@@ -630,120 +621,6 @@ function getActiveClockParts() {
   return Math.min(18, base + (holeClockPartStarted ? 1 : 0));
 }
 
-function getClockTimeForParts(activeCount) {
-  if (activeCount >= 18) return { hours: 12, mins: 0, label: '12:00' };
-  if (activeCount === 17) return { hours: 11, mins: 59, label: '11:59' };
-  const totalMins = Math.round(360 + (Math.max(0, Math.min(16, activeCount)) / 16) * 339);
-  const hours = Math.floor(totalMins / 60);
-  const mins = totalMins % 60;
-  return { hours, mins, label: `${hours}:${String(mins).padStart(2, '0')}` };
-}
-
-function updateClockProgressHud(justActivated = false) {
-  if (!hudClockProgressEl) return;
-  if (activeRealmId !== 'steampunk') {
-    hudClockProgressEl.classList.add('hidden');
-    return;
-  }
-  hudClockProgressEl.classList.remove('hidden');
-  const activeCount = getActiveClockParts();
-  const timeInfo = getClockTimeForParts(activeCount);
-  if (hudClockCountEl) hudClockCountEl.textContent = `${activeCount}/18`;
-  if (hudClockTimeEl) hudClockTimeEl.textContent = timeInfo.label;
-
-  if (hudClockHourEl) {
-    const hourDeg = ((timeInfo.hours % 12) + timeInfo.mins / 60) * 30;
-    hudClockHourEl.style.transform = `rotate(${hourDeg}deg)`;
-  }
-  if (hudClockMinEl) {
-    const minDeg = timeInfo.mins * 6;
-    hudClockMinEl.style.transform = `rotate(${minDeg}deg)`;
-  }
-
-  const currentZoneId = currentCourse?.grandfatherClock?.zone;
-  hudClockProgressEl.querySelectorAll('.clock-arc').forEach((arc) => {
-    const zIdx = Number(arc.dataset.zone);
-    const zDef = STEAMPUNK_ZONES.find((z) => z.index === zIdx);
-    const isLit = Boolean(zDef && activeCount >= zDef.milestoneHole);
-    const isCurrent = Boolean(zDef && zDef.id === currentZoneId && !isLit);
-    arc.classList.toggle('lit', isLit);
-    arc.classList.toggle('active', isCurrent);
-  });
-
-  if (justActivated) {
-    hudClockProgressEl.classList.remove('pulse-gold');
-    void hudClockProgressEl.offsetWidth;
-    hudClockProgressEl.classList.add('pulse-gold');
-  }
-}
-
-function isClockSchematicOpen() {
-  return Boolean(clockSchematicModal && !clockSchematicModal.classList.contains('hidden'));
-}
-
-function openClockSchematicModal() {
-  if (!clockSchematicModal || activeRealmId !== 'steampunk') return;
-  const activeCount = getActiveClockParts();
-  const timeInfo = getClockTimeForParts(activeCount);
-  if (clockSchematicTitle) {
-    clockSchematicTitle.textContent = `The Grand Chronometer · ${activeCount}/18 Online · ${timeInfo.label}`;
-  }
-  if (clockSchematicList) {
-    const courses = REALMS.steampunk.courses;
-    const currentId = currentCourse?.id || 1;
-    clockSchematicList.innerHTML = STEAMPUNK_ZONES.map((z) => {
-      const zoneOnline = activeCount >= z.milestoneHole;
-      const zoneCurrent = z.holes.includes(currentId) && !zoneOnline;
-      const cardCls = zoneOnline ? 'zone-lit' : zoneCurrent ? 'zone-current' : '';
-      const statusText = zoneOnline ? 'ONLINE' : zoneCurrent ? 'ACTIVE' : 'DORMANT';
-      const rows = z.holes
-        .map((hid) => {
-          const c = courses.find((hc) => hc.id === hid);
-          const partName = c?.grandfatherClock?.clockPart?.name || `Floor ${hid}`;
-          const partOnline = activeCount >= hid;
-          const partCurrent = hid === currentId && !partOnline;
-          const rowCls = partOnline ? 'part-online' : partCurrent ? 'part-current' : '';
-          const icon = partOnline ? '✅' : partCurrent ? '⚙️' : '🔒';
-          return `<div class="clock-part-row ${rowCls}"><span>${hid}. ${partName}</span><span>${icon}</span></div>`;
-        })
-        .join('');
-      return `
-        <div class="clock-zone-card ${cardCls}">
-          <div class="clock-zone-head">
-            <span>Z${z.index} · ${z.name}</span>
-            <span class="clock-zone-status">${statusText}</span>
-          </div>
-          ${rows}
-        </div>
-      `;
-    }).join('');
-  }
-  swipe.cancelAim();
-  swipe.enabled = false;
-  holesModal?.classList.add('hidden');
-  clockSchematicModal.classList.remove('hidden');
-  syncPanningHudState();
-}
-
-function closeClockSchematicModal() {
-  if (!clockSchematicModal) return;
-  clockSchematicModal.classList.add('hidden');
-  if (
-    mode === 'playing' &&
-    !isPaused &&
-    !isParOrDieOpen &&
-    !isVsModalOpen &&
-    !isInstructionsOpen &&
-    !isUnlockModalOpen &&
-    holesModal.classList.contains('hidden') &&
-    lightningIntroTimer <= 0 &&
-    isHumanTurn()
-  ) {
-    swipe.enabled = true;
-  }
-  syncPanningHudState();
-}
-
 function activateCurrentClockPart(opts = {}) {
   if (!currentCourse || currentCourse.theme !== 'steampunk' || holeClockPartStarted) return false;
   holeClockPartStarted = true;
@@ -756,7 +633,6 @@ function activateCurrentClockPart(opts = {}) {
   } else {
     audio.playClockPartStart(count);
   }
-  updateClockProgressHud(true);
 
   if (!opts.silentToast) {
     if (count >= 18) {
@@ -1057,8 +933,7 @@ function skipLightningIntro() {
       !isUnlockModalOpen &&
       !lightningRestartPending &&
       lightningIntroTimer <= 0 &&
-      holesModal.classList.contains('hidden') &&
-      !isClockSchematicOpen()
+      holesModal.classList.contains('hidden')
     ) {
       swipe.enabled = true;
     }
@@ -1072,8 +947,7 @@ function syncPanningHudState() {
     isVsModalOpen ||
     isInstructionsOpen ||
     isUnlockModalOpen ||
-    !holesModal.classList.contains('hidden') ||
-    isClockSchematicOpen();
+    !holesModal.classList.contains('hidden');
   const isAutoPanning =
     mode === 'playing' &&
     !modalBlocking &&
@@ -2697,7 +2571,7 @@ function checkVsBothSettled() {
     pirateAimGroup.visible = false;
     swipe.ballMode = armedBall || 'standard';
     syncVsDioramaToActiveTurn();
-    if (!isPaused && !isVsModalOpen && !isInstructionsOpen && !isUnlockModalOpen && holesModal.classList.contains('hidden') && !isClockSchematicOpen()) {
+    if (!isPaused && !isVsModalOpen && !isInstructionsOpen && !isUnlockModalOpen && holesModal.classList.contains('hidden')) {
       swipe.enabled = true;
     }
   } else if (isLocalVs()) {
@@ -2712,7 +2586,7 @@ function checkVsBothSettled() {
     pirateAimGroup.visible = false;
     swipe.ballMode = pirateArmedBall || 'standard';
     syncVsDioramaToActiveTurn();
-    if (!isPaused && !isVsModalOpen && !isInstructionsOpen && !isUnlockModalOpen && holesModal.classList.contains('hidden') && !isClockSchematicOpen()) {
+    if (!isPaused && !isVsModalOpen && !isInstructionsOpen && !isUnlockModalOpen && holesModal.classList.contains('hidden')) {
       swipe.enabled = true;
     }
   } else {
@@ -3092,7 +2966,6 @@ function updateHud() {
     hudTotal.textContent = formatVsPar(diff);
     updateTurnVignette();
   }
-  updateClockProgressHud();
 }
 
 function serializeOpenedChests() {
@@ -3165,14 +3038,12 @@ function saveRoundProgress(holeIdxOverride = null) {
   };
   writeSave(saveData);
   updateTitleButtons();
-  updateClockProgressHud();
 }
 
 function clearRoundProgress() {
   saveData.inProgress = null;
   writeSave(saveData);
   updateTitleButtons();
-  updateClockProgressHud();
 }
 
 function restoreRoundProgress() {
@@ -3403,7 +3274,6 @@ function loadHole(index, instantCam = false, { isReplay = false, fromChute = fal
   sinkChuteAnim = null;
   arrivalChuteAnim = null;
   clockFinalePan = null;
-  clockSchematicModal?.classList.add('hidden');
   pendingUnlockModal = null;
   deferHoleCompleteForUnlock = false;
   lightBallTimeRemaining = 0;
@@ -3462,7 +3332,6 @@ function loadHole(index, instantCam = false, { isReplay = false, fromChute = fal
   const initialClockParts = getActiveClockParts();
   currentDiorama.setClockActivation?.(initialClockParts);
   audio.setClockActivation(initialClockParts);
-  updateClockProgressHud();
 
   const usePlayerShortcut =
     Boolean((fromChute && pendingPlayerShortcut) || (isReplay && holeStartedOnShortcut)) &&
@@ -3749,7 +3618,6 @@ function startVsMode(holeIndex = 0, { showVsIntro = true, fromChute = false, opp
   pauseModal.classList.add('hidden');
   holeCompleteScreen.classList.add('hidden');
   holesModal.classList.add('hidden');
-  clockSchematicModal?.classList.add('hidden');
   roundCompleteScreen.classList.add('hidden');
   unlockModal.classList.add('hidden');
   parOrDieModal.classList.add('hidden');
@@ -3806,7 +3674,6 @@ function startPlaying(
   pauseModal.classList.add('hidden');
   holeCompleteScreen.classList.add('hidden');
   holesModal.classList.add('hidden');
-  clockSchematicModal?.classList.add('hidden');
   roundCompleteScreen.classList.add('hidden');
   unlockModal.classList.add('hidden');
   parOrDieModal.classList.add('hidden');
@@ -3927,7 +3794,6 @@ function returnToMainMenu() {
   btnRestart?.classList.add('hidden');
   holeCompleteScreen.classList.add('hidden');
   holesModal.classList.add('hidden');
-  clockSchematicModal?.classList.add('hidden');
   roundCompleteScreen.classList.add('hidden');
   unlockModal.classList.add('hidden');
   parOrDieModal.classList.add('hidden');
@@ -4256,7 +4122,6 @@ function openHolesModal() {
 
   swipe.cancelAim();
   swipe.enabled = false;
-  clockSchematicModal?.classList.add('hidden');
   holesModal.classList.remove('hidden');
 }
 
@@ -4436,25 +4301,8 @@ document.getElementById('btn-holes').addEventListener('click', () => {
   openHolesModal();
 });
 
-hudClockProgressEl?.addEventListener('click', () => {
-  audio.vibrate(6);
-  openClockSchematicModal();
-});
-
-btnCloseClockSchematic?.addEventListener('click', () => {
-  audio.vibrate(6);
-  closeClockSchematicModal();
-});
-
-clockSchematicModal?.addEventListener('click', (e) => {
-  if (e.target === clockSchematicModal) {
-    closeClockSchematicModal();
-  }
-});
-
 document.getElementById('btn-close-holes').addEventListener('click', () => {
   holesModal.classList.add('hidden');
-  clockSchematicModal?.classList.add('hidden');
   if (
     mode === 'playing' &&
     !isParOrDieOpen &&
@@ -4760,11 +4608,6 @@ window.addEventListener('keydown', (e) => {
     return;
   }
   if (e.key === 'Escape' && mode === 'playing') {
-    if (isClockSchematicOpen()) {
-      e.preventDefault();
-      closeClockSchematicModal();
-      return;
-    }
     if (isPaused) {
       closePauseModal();
     } else if (!isParOrDieOpen && !isInstructionsOpen && !isUnlockModalOpen && holesModal.classList.contains('hidden')) {
