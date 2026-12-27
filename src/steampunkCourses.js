@@ -1500,7 +1500,7 @@ export const STEAMPUNK_COURSES = [
   },
 
   // =========================================================================
-  // HOLE 18: The Finial Chronometer (Par 10) — +64m 4-Level Pinnacle of the Clock!
+  // HOLE 18: The Finial Chronometer (Par 20) — +64m 4-Level Pinnacle of the Clock!
   // Ascend all 4 tiers in order: Pendulum Vault (y=0) -> Steam-Foundry Mezzanine (y=1.6)
   // -> The Great Roman Clock Face (y=3.2) -> The Astral Finial Sanctuary (y=4.8)!
   // =========================================================================
@@ -1508,7 +1508,7 @@ export const STEAMPUNK_COURSES = [
     id: 18,
     theme: 'steampunk',
     name: 'The Finial Chronometer',
-    par: 14,
+    par: 20,
     grandClock: true,
     cupSealed: true,
     grandfatherClock: {
