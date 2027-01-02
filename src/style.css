@@ -1513,11 +1513,18 @@ textarea {
 }
 
 .hud-keys {
+  position: absolute;
+  top: calc(100% + 6px);
+  left: 50%;
+  transform: translateX(-50%);
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 4px;
-  margin-left: 2px;
+  justify-content: center;
+  gap: 5px;
+  width: max-content;
+  max-width: calc(100vw - 24px);
+  pointer-events: none;
 }
 
 .hud-keys.hidden {
@@ -1538,6 +1545,8 @@ textarea {
   border: 1.5px solid var(--key-color, #38bdf8);
   box-shadow: 0 2px 8px rgba(0, 0, 0, 0.35), inset 0 0 8px color-mix(in srgb, var(--key-color, #38bdf8) 28%, transparent);
   backdrop-filter: blur(8px);
+  white-space: nowrap;
+  pointer-events: auto;
 }
 
 .scorecard-footer {
@@ -2737,5 +2746,14 @@ textarea {
   }
   .vs-turn-tag {
     font-size: 7px;
+  }
+  .hud-keys {
+    top: calc(100% + 5px);
+    gap: 4px;
+    max-width: calc(100vw - 16px);
+  }
+  .key-chip {
+    padding: 3px 7px;
+    font-size: 10px;
   }
 }
